@@ -1,0 +1,29 @@
+# Corrections to the USA -> Japan map that the ROMs alone do not give, each
+# with its evidence. Read by region_map.py (--overrides) before anything else.
+#
+#   <A address> <B address> <kind>  # why
+#
+# kinds: checked  memory contents agree (ram_evidence.py), or read in the code
+#        guess    the best reading of weak evidence; look again before relying on it
+#        heap     the address is in the heap: where it is depends on the screen.
+#                 B is where it was at the moments named; code that uses it
+#                 needs its own check in its own context.
+
+02016440 020163C0 checked  # the height grid: 4 KB identical there at 20 moments; the map's "near" had it unmoved
+02008440 020083C0 guess    # the map mirror: images say 020083C0 at 4 moments and 02007F6C at 4 (a mirror matches its source too); -80 is what every static buffer around it moved by
+02014B50 02014AD0 guess    # no literal near it and its contents repeat every 0x80, so the images cannot tell; -80 as the buffers on both sides (02008440.., 02016440, 02018440)
+020376A0 020380D4 heap     # the Yes/No box (kol_vs_bot): +A34 at the 3 moments that have it
+02037B40 02038574 heap     # the unit list (kol_vs_bot): 02038574 in battle (11 moments), 02038520 on the Training setup screen (2)
+
+# Offsets inside the window control block / the battle's work block
+# (kol_region.h usa_ctl; read by make_ctl_table.py). These four are the
+# battle's weapon and spell lists (kol_unit_data.cpp battle_list_row), checked
+# in both games' memory with the ARMS list and the TALENT list open
+# (battle_list_evidence.py, states b_arms and b_talent): each is the USA
+# offset less 0x54, as the block's other offsets are. The changes report's
+# votes for them (1E94 at 1FF6; 2047 at 2002, 1FF3 or 2001) mix in other
+# structures' constants.
+ctl 1E94 1E40 checked  # the list's ids: 2E 52 (ARMS) and 57 (TALENT) there, the only place in the block with both
+ctl 203C 1FE8 checked  # the acting record: 02001B00 there, the Japanese game's copy of the USA 02001420
+ctl 2047 1FF3 checked  # the mode byte: 3 there with either list open
+ctl 206C 2018 checked  # the list's window object: 0x20 bytes equal to the USA ones but for two heap pointers, titles 0x22F and 0x255

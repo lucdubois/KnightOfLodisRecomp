@@ -1,0 +1,758 @@
+files 34, literals in code 723, distinct 404
+  123 kol_hd_map.inc
+            6: {0x0816987Cu, 0, 57, 3.97f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // lead (songs 4, 5, 10, 13):
+            7: {0x08168974u, 0, 70, -20.06f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // reed: Bassoon (matcher #
+            8: {0x0816987Cu, 0, 69, 3.97f, 0.0f, -1, 0.0f, 0.7f, 0x0823E048u, 0.0f, 0.0f, 0},   // song 19 only: the lead as 
+            8: {0x0816987Cu, 0, 69, 3.97f, 0.0f, -1, 0.0f, 0.7f, 0x0823E048u, 0.0f, 0.0f, 0},   // song 19 only: the lead as 
+            9: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08245BD0u, 0.0f, 0.0f, 0},   // song 29 only: the bass sam
+            9: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08245BD0u, 0.0f, 0.0f, 0},   // song 29 only: the bass sam
+           10: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08240150u, 0.0f, 0.0f, 0},   // song 24 only (the intro): 
+           10: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08240150u, 0.0f, 0.0f, 0},   // song 24 only (the intro): 
+           11: {0x08171D58u, 0, 47, 15.0f, 0.0f, -1, 0.0f, 0.7f, 0x0823AD90u, 0.0f, 0.0f, 0},   // song 8 only: the bass samp
+           11: {0x08171D58u, 0, 47, 15.0f, 0.0f, -1, 0.0f, 0.7f, 0x0823AD90u, 0.0f, 0.0f, 0},   // song 8 only: the bass samp
+           12: {0x08171D58u, 0, 47, 25.0f, 0.0f, -1, 0.0f, 0.7f, 0x08243918u, 0.0f, 0.0f, 0},   // song 27 only: the bass sam
+           12: {0x08171D58u, 0, 47, 25.0f, 0.0f, -1, 0.0f, 0.7f, 0x08243918u, 0.0f, 0.0f, 0},   // song 27 only: the bass sam
+           13: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08244584u, 7.2f, -40.0f, 1},   // song 28 only (the intro 
+           13: {0x08171D58u, 0, 47, 13.0f, 0.0f, -1, 0.0f, 0.7f, 0x08244584u, 7.2f, -40.0f, 1},   // song 28 only (the intro 
+           14: {0x0816B198u, 0, -1, 4.1f, 0.0f, -1, 0.0f, 0.7f, 0x08240150u, 0.0f, 0.0f, 0},   // song 24 only: the bell samp
+           14: {0x0816B198u, 0, -1, 4.1f, 0.0f, -1, 0.0f, 0.7f, 0x08240150u, 0.0f, 0.0f, 0},   // song 24 only: the bell samp
+           15: {0x0816B198u, 0, 14, 0.0f, -4.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // bell (songs 7, 11, 17, 21,
+           16: {0x08171D58u, 0, 32, 0.0f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // bass: Acoustic Bass
+           17: {0x081753B4u, 0, 73, 20.3f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // near-sine, slow attack: Fl
+           18: {0x08176318u, 0, 49, 20.0f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // high strings: String Ensem
+           19: {0x081792FCu, 0, 48, 8.0f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // low strings: String Ensembl
+           20: {0x0817C848u, 0, 47, -12.0f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // timpani-like: Timpani (un
+           21: {0x0818B914u, 0, 47, 0.0f, 0.0f, -1, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // pitched drum (kit keys 48-6
+           22: {0x0817F87Cu, 128, 48, 0.0f, -1.94f, 57, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // gong-like cymbal: Orche
+           23: {0x08192084u, 128, 48, 0.0f, -1.94f, 59, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // bright cymbal: Orchestr
+           24: {0x08194994u, 128, 48, 0.0f, -1.94f, 57, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // ride-like cymbal (3 not
+           25: {0x0818EF70u, 128, 48, 0.0f, -1.94f, 38, 0.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // snare: Orchestra Kit co
+           26: {0x08190C54u, 128, 48, 0.0f, -1.94f, 38, 16.0f, 0.7f, 0x00000000u, 0.0f, 0.0f, 0},   // looped snare roll (8 H
+           30: {0x08238980u, 0, 0, 48, 0.0f, 0.0f},   // battle: square 1 chords, String Ensemble 1
+           31: {0x08238980u, 1, 0, 48, 0.0f, 0.0f},   // battle: square 2 chords, String Ensemble 1
+           32: {0x08238980u, 2, 0, 45, -12.0f, 0.0f},   // battle: sawtooth bass, Pizzicato
+           33: {0x0823B288u, 0, 0, 73, 0.0f, 0.0f},   // world map: square 1 melody, Flute
+           34: {0x0823B288u, 1, 0, 68, 0.0f, 0.0f},   // world map: square 2 answer, Oboe (the user's pick over Clarinet)
+           35: {0x0823B288u, 2, 0, 48, -12.0f, 0.0f},   // world map: square-wave drone, String Ensemble 1
+           36: {0x08239904u, 0, 0, 60, 0.0f, 0.0f},   // song 6: square 1 harmony, French Horn
+           37: {0x08239904u, 1, 0, 60, 0.0f, 0.0f},   // song 6: square 2 harmony, French Horn
+           38: {0x08239904u, 2, 0, 45, -12.0f, 0.0f},   // song 6: sawtooth bass, Pizzicato
+           39: {0x08244584u, 0, 0, 60, 0.0f, 0.0f},   // title: square 1 long held notes, French Horn (the user's call: horns
+           40: {0x08244584u, 1, 0, 60, 0.0f, 0.0f},   // title: square 2 harmony, French Horn
+           41: {0x08244584u, 2, 0, 48, -12.0f, 0.0f},   // title: pulse-wave low part, String Ensemble 1
+           42: {0x0823B05Cu, 0, 0, 69, 0.0f, 0.0f},   // battle preparation: square 1 melody, English Horn (the user's pick o
+           43: {0x0823B05Cu, 1, 0, 48, 0.0f, 0.0f},   // battle preparation: square 2 middle line, String Ensemble 1
+           44: {0x0823B05Cu, 2, 0, 45, -12.0f, 0.0f},   // battle preparation: square-wave bass, Pizzicato
+           45: {0x08240150u, 0, 0, 73, 0.0f, 0.0f},   // opening (boat, archers' town): square 1 upper line, Flute (the user'
+           46: {0x08240150u, 1, 0, 68, 0.0f, 0.0f},   // opening: square 2, a fifth under, Oboe
+           47: {0x08240150u, 2, 0, 48, -12.0f, 0.0f},   // opening: wave drone, String Ensemble 1
+           48: {0x08236530u, 0, 0, 48, 0.0f, 0.0f},   // battle (song 1): square 1 high line, String Ensemble 1 (the user's p
+           49: {0x08236530u, 1, 0, 48, 0.0f, 0.0f},   // battle (song 1): square 2 high line, String Ensemble 1
+           50: {0x08236530u, 2, 0, 45, -12.0f, 0.0f},   // battle (song 1): wave bass, Pizzicato
+           51: {0x0823746Cu, 0, 0, 48, 0.0f, 0.0f},   // battle (song 2): square 1 low/high line, String Ensemble 1 (the user
+           52: {0x0823746Cu, 1, 0, 73, 0.0f, 0.0f},   // battle (song 2): square 2 fast high part, Flute
+           53: {0x0823746Cu, 2, 0, 45, -12.0f, 0.0f},   // battle (song 2): wave bass, Pizzicato
+           54: {0x08238034u, 0, 0, 48, 0.0f, 0.0f},   // battle (song 3): square 1 inner part, String Ensemble 1 (the user's 
+           55: {0x08238034u, 1, 0, 46, 0.0f, 0.0f},   // battle (song 3): square 2, Orchestral Harp
+           56: {0x08238034u, 2, 0, 73, -12.0f, 0.0f},   // battle (song 3): wave high melody, Flute
+           57: {0x08238F78u, 0, 0, 73, 0.0f, 0.0f},   // battle (song 5): square 1 fast high notes, Flute (the user's pick B 
+           58: {0x08238F78u, 1, 0, 72, 0.0f, 0.0f},   // battle (song 5): square 2 fast high notes, Piccolo
+           59: {0x08238F78u, 2, 0, 48, -12.0f, 0.0f},   // battle (song 5): wave drone, String Ensemble 1
+           60: {0x08239FB8u, 0, 0, 60, 0.0f, 0.0f},   // castle battle (song 7): square 1 upper line, French Horn (the user's
+           61: {0x08239FB8u, 1, 0, 60, 0.0f, 0.0f},   // castle battle (song 7): square 2 middle line, French Horn
+           62: {0x08239FB8u, 2, 0, 42, -12.0f, 0.0f},   // castle battle (song 7): wave low part, Cello
+           63: {0x0823B7F4u, 0, 0, 69, 0.0f, 0.0f},   // ruins battle (song 13): square 1 melody, English Horn (the user's pi
+           64: {0x0823B7F4u, 1, 0, 48, 0.0f, 0.0f},   // ruins battle (song 13): square 2 low-middle part, String Ensemble 1
+           65: {0x0823B7F4u, 2, 0, 48, -12.0f, 0.0f},   // ruins battle (song 13): wave drone, String Ensemble 1
+           66: {0x0823F3CCu, 0, 0, 48, 0.0f, 0.0f},   // fortune teller (song 22): square 1 middle line, String Ensemble 1 (t
+           67: {0x0823F3CCu, 1, 0, 69, 0.0f, 0.0f},   // fortune teller (song 22): square 2, English Horn
+           68: {0x0823F3CCu, 2, 0, 46, -12.0f, 0.0f},   // fortune teller (song 22): wave quick high notes, Orchestral Harp
+           69: {0x0823AD90u, 0, 0, 45, 0.0f, 0.0f},   // song 8: square 1 fast runs, Pizzicato Strings (the user's pick C of 
+           70: {0x0823AD90u, 1, 0, 45, 0.0f, 0.0f},   // song 8: square 2 fast runs, Pizzicato Strings
+           71: {0x0823AD90u, 2, 0, 48, -12.0f, 0.0f},   // song 8: wave held line, String Ensemble 1
+           72: {0x0823C020u, 0, 0, 69, 0.0f, 0.0f},   // song 14: square 1 held note and melody, English Horn (the user's pic
+           73: {0x0823C020u, 1, 0, 48, 0.0f, 0.0f},   // song 14: square 2 low held part, String Ensemble 1
+           74: {0x0823C020u, 2, 0, 48, -12.0f, 0.0f},   // song 14: wave, String Ensemble 1
+           75: {0x0823C560u, 0, 0, 48, 0.0f, 0.0f},   // song 15 (march): square 1 chords, String Ensemble 1 (the user's pick
+           76: {0x0823C560u, 1, 0, 48, 0.0f, 0.0f},   // song 15: square 2 chords, String Ensemble 1
+           77: {0x0823C560u, 2, 0, 42, -12.0f, 0.0f},   // song 15: wave middle line, Cello
+           78: {0x0823CD7Cu, 0, 0, 60, 0.0f, 0.0f},   // song 16: square 1 main line, French Horn (the user's pick D of six)
+           79: {0x0823CD7Cu, 1, 0, 73, 0.0f, 0.0f},   // song 16: square 2 higher line, Flute
+           80: {0x0823CD7Cu, 2, 0, 48, -12.0f, 0.0f},   // song 16: wave bass, String Ensemble 1
+           81: {0x0823D1BCu, 0, 0, 60, 0.0f, 0.0f},   // song 17: square 1 sparse notes, French Horn (the user's pick B of si
+           82: {0x0823D1BCu, 1, 0, 42, 0.0f, 0.0f},   // song 17: square 2 low repeated notes, Cello
+           83: {0x0823D1BCu, 2, 0, 45, -12.0f, 0.0f},   // song 17: wave low repeated notes, Pizzicato
+           84: {0x0823D7D0u, 0, 0, 52, 0.0f, 0.0f},   // song 18: square 1 long held notes, Choir Aahs (the user's pick: B's 
+           85: {0x0823D7D0u, 1, 0, 52, 0.0f, 0.0f},   // song 18: square 2 long held notes, Choir Aahs
+           86: {0x0823D7D0u, 2, 0, 43, -12.0f, 0.0f},   // song 18: wave quick low notes, Contrabass (B's Cello sounded like 
+           87: {0x0823E048u, 0, 0, 45, 0.0f, 0.0f},   // song 19: square 1 rhythmic chords, Pizzicato Strings (the user's pic
+           88: {0x0823E048u, 1, 0, 45, 0.0f, 0.0f},   // song 19: square 2 rhythmic chords, Pizzicato Strings
+           89: {0x0823E048u, 2, 0, 43, -12.0f, 0.0f},   // song 19: wave long bass, Contrabass
+           90: {0x0823ECD4u, 0, 0, 46, 0.0f, 0.0f},   // song 20: square 1 melody, Orchestral Harp (the user's pick D of six)
+           91: {0x0823ECD4u, 1, 0, 46, 0.0f, 0.0f},   // song 20: square 2 the melody's echo, Orchestral Harp
+           92: {0x0823ECD4u, 2, 0, 42, -12.0f, 0.0f},   // song 20: wave counter-melody, Cello
+           93: {0x0823EEECu, 0, 0, 73, 0.0f, 0.0f},   // song 21: square 1 long high notes, Flute (the user's pick C of six)
+           94: {0x0823EEECu, 1, 0, 73, 0.0f, 0.0f},   // song 21: square 2 long high notes, Flute
+           95: {0x0823EEECu, 2, 0, 48, -12.0f, 0.0f},   // song 21: wave drone, String Ensemble 1
+           96: {0x0823F840u, 0, 0, 48, 0.0f, 0.0f},   // song 23: square 1 harmony, String Ensemble 1 (the user's pick A of s
+           97: {0x0823F840u, 1, 0, 48, 0.0f, 0.0f},   // song 23: square 2 harmony, String Ensemble 1
+           98: {0x0823F840u, 2, 0, 45, -12.0f, 0.0f},   // song 23: wave bass, Pizzicato
+           99: {0x08242020u, 0, 0, 69, 0.0f, 0.0f},   // song 25: square 1 harmony, English Horn (the user's pick C of six)
+          100: {0x08242020u, 1, 0, 69, 0.0f, 0.0f},   // song 25: square 2 harmony, English Horn
+          101: {0x08242020u, 2, 0, 43, -12.0f, 0.0f},   // song 25: wave bass, Contrabass
+          102: {0x08242C08u, 0, 0, 68, 0.0f, 0.0f},   // song 26: square 1 high melody, Oboe (the user's pick B of six)
+          103: {0x08242C08u, 1, 0, 68, 0.0f, 0.0f},   // song 26: square 2 the melody's echo, Oboe
+          104: {0x08242C08u, 2, 0, 42, -12.0f, 0.0f},   // song 26: wave bass and middle, Cello
+          105: {0x08243918u, 0, 0, 45, 0.0f, 0.0f},   // song 27: square 1 fast notes, Pizzicato Strings (the user's pick A o
+          106: {0x08243918u, 1, 0, 45, 0.0f, 0.0f},   // song 27: square 2 fast notes, Pizzicato Strings
+          107: {0x08243918u, 2, 0, 48, -12.0f, 0.0f},   // song 27: wave, String Ensemble 1
+          108: {0x08245BD0u, 0, 0, 69, 0.0f, 0.0f},   // song 29: square 1, English Horn (the user's pick D of six)
+          109: {0x08245BD0u, 1, 0, 69, 0.0f, 0.0f},   // song 29: square 2, English Horn
+          110: {0x08245BD0u, 2, 0, 42, -12.0f, 0.0f},   // song 29: wave long bass, Cello
+          111: {0x082464F8u, 0, 0, 46, 0.0f, 0.0f},   // song 30: square 1 low rippling pattern, Orchestral Harp (the user's 
+          112: {0x082464F8u, 1, 0, 46, 0.0f, 0.0f},   // song 30: square 2 the pattern's echo, Orchestral Harp
+          113: {0x08246858u, 0, 0, 46, 0.0f, 0.0f},   // song 31: square 1 pattern, Orchestral Harp (the user's pick A of six
+          114: {0x08246858u, 1, 0, 46, 0.0f, 0.0f},   // song 31: square 2 the pattern's echo, Orchestral Harp
+          115: {0x08246858u, 2, 0, 43, -12.0f, 0.0f},   // song 31: wave long drone, Contrabass
+          116: {0x08246B08u, 0, 0, 46, 0.0f, 0.0f},   // song 32 (song 31's calmer variation): square 1, Orchestral Harp (the
+          117: {0x08246B08u, 1, 0, 46, 0.0f, 0.0f},   // song 32: square 2 echo, Orchestral Harp
+          118: {0x08246B08u, 2, 0, 43, -12.0f, 0.0f},   // song 32: wave long drone, Contrabass
+          119: {0x0823B444u, 0, 0, 8, 0.0f, 0.0f},   // jingle (song 11): square 1, Celesta (the user's pick F of six)
+          120: {0x0823B444u, 1, 0, 8, 0.0f, 0.0f},   // jingle (song 11): square 2, Celesta
+          121: {0x0823B444u, 2, 0, 48, -12.0f, 0.0f},   // jingle (song 11): wave slow bass, String Ensemble 1
+          122: {0x0823B584u, 0, 0, 56, 0.0f, 0.0f},   // fanfare (song 12): square 1 chords, Trumpet (the user's pick E of si
+          123: {0x0823B584u, 1, 0, 60, 0.0f, 0.0f},   // fanfare (song 12): square 2 chords, French Horn
+          124: {0x0823B584u, 2, 0, 47, -12.0f, 0.0f},   // fanfare (song 12): wave short notes, Timpani
+   77 kol_actions.cpp
+           79: constexpr std::uint32_t kHandler = 0x080745A4u;   // hold-L state machine
+           80: constexpr std::uint32_t kSelect = 0x08074338u;    // select(cmd): 0 next, 1 previous
+           81: constexpr std::uint32_t kCtlPtr = 0x0202AB8Cu;    // u32 -> battle control
+           82: constexpr std::uint32_t kFlags = 0x0202A900u;     // u32 battle flags
+           83: constexpr std::uint32_t kObjPtr = 0x0202A238u;    // u32 -> map objects
+           91: constexpr std::uint32_t kCursorMode = 0x03000FD5u;
+           92: constexpr std::uint32_t kCursorLock = 0x03000FD6u;  // 0xFF while selecting
+           93: constexpr std::uint32_t kCursorCellX = 0x03000FDCu;  // cursor (0x03000FA0) +0x3C
+           94: constexpr std::uint32_t kCursorCellY = 0x03000FE0u;  // +0x40
+           97: constexpr std::uint32_t kShortcutA = 0x02001330u;   // option 8: 0 Next .. 4 Level Up
+           98: constexpr std::uint32_t kShortcutB = 0x02001331u;   // option 9
+          100: constexpr std::uint32_t kShortcutEnd = 0x0806D970u;  // (2) after the restore, as the game
+          103: constexpr std::uint32_t kStatusTask = 0x0803A0D0u;
+          104: constexpr std::uint32_t kWinPtr = 0x02002B1Cu;    // u32 -> window control
+          111: constexpr std::uint32_t kArmy = 0x02000030u;
+          116: constexpr std::uint32_t kBattle = 0x02001420u;
+          117: constexpr std::uint32_t kBattleEntries = 0x02001AA0u;
+          126: constexpr std::uint32_t kRosterTask = 0x08034498u;
+          131: constexpr std::uint32_t kRefreshSprite = 0x0803A964u;
+          139: constexpr std::uint32_t kLoadPalettes = 0x0802A7A0u;
+          259: bus_read_u16(0x03000FDCu), bus_read_u16(0x03000FE0u),
+          259: bus_read_u16(0x03000FDCu), bus_read_u16(0x03000FE0u),
+          469: constexpr std::uint32_t kWorldMap = 0x02029C5Cu;      // u32 -> world map control
+          471: constexpr std::uint32_t kRoamTask = 0x08128D9Cu;
+          473: constexpr std::uint32_t kCommandTask = 0x08128220u;
+          476: constexpr std::uint32_t kCommandNext = 0x02029C54u;   // u16 the state after the fade
+          477: constexpr std::uint32_t kTaskStart = 0x08002D38u;     // (slots, i, fn|1)
+          478: constexpr std::uint32_t kTaskSuspend = 0x08002E7Cu;   // (slots, i)
+          491: constexpr std::uint32_t kKeyRead = 0x0803AD4Cu;
+          492: constexpr std::uint32_t kGridKeyReadReturn = 0x08032A5Au, kRMenuKeyReadReturn = 0x0802BEACu;
+          492: constexpr std::uint32_t kGridKeyReadReturn = 0x08032A5Au, kRMenuKeyReadReturn = 0x0802BEACu;
+          500: constexpr KeyContext kUnitContext{0x08035F9Cu, 0x08034068u, 0x61CEu};
+          500: constexpr KeyContext kUnitContext{0x08035F9Cu, 0x08034068u, 0x61CEu};
+          504: constexpr std::uint32_t kRMenuDraw = 0x080414C0u, kGridSprites = 0x0804096Cu;
+          504: constexpr std::uint32_t kRMenuDraw = 0x080414C0u, kGridSprites = 0x0804096Cu;
+          522: constexpr std::uint32_t kKeysNew = 0x03000822u;       // the window's 0x0803AD4C reads A, then B
+          526: constexpr std::uint32_t kCommandDraw = 0x08127F7Cu;
+          527: constexpr std::uint32_t kPlaySound = 0x0814506Cu;     // (id)
+          550: constexpr std::uint32_t kPlaceKnown = 0x0200119Eu, kPlaceRecords = 0x08621228u;
+          550: constexpr std::uint32_t kPlaceKnown = 0x0200119Eu, kPlaceRecords = 0x08621228u;
+          551: constexpr std::uint32_t kPlaceHere = 0x02001197u, kStoryFlags = 0x0200122Cu;
+          551: constexpr std::uint32_t kPlaceHere = 0x02001197u, kStoryFlags = 0x0200122Cu;
+          670: const std::uint32_t rec = kPlaceRecords - 0x08000000u + place * 0x2Cu + 2u;
+         1009: constexpr std::uint32_t kRoomPaletteLoad = 0x080286ECu;
+         1010: constexpr std::uint32_t kRoomPaletteTable = 0x085E710Cu;
+         1011: constexpr std::uint32_t kMapHeaderPtr = 0x02029CC0u;
+         1012: constexpr std::uint32_t kMapNumberAt = 0x02029D40u;
+         1028: if (hdr < 0x02000000u) return 0;
+         1220: constexpr std::uint32_t kTextPoll = 0x0801670Cu;
+         1221: constexpr std::uint32_t kShopBuyPollReturn = 0x08133A10u;   // the magic shop (kol_shop_buy.cpp)
+         1222: constexpr std::uint32_t kMoveNaviReturn = 0x080662F4u;
+         1229: constexpr std::uint32_t kMoveMessageReturn = 0x08066B2Cu;
+         1232: constexpr std::uint32_t kTextFetch = 0x08015D50u;
+         1249: constexpr std::uint32_t kPrepTask = 0x0807EC78u;
+         1250: constexpr std::uint32_t kPrepCtlPtr = 0x0202B2A8u;
+         1252: constexpr std::uint32_t kOptionFlags = 0x0200132Fu;   // option byte 3: bit 0 Navigation ON
+         1253: constexpr std::uint32_t kTutorialFlags = 0x020011D5u; // event flag 0x4A: bit 2 (0x020011CC + 9)
+         1254: constexpr std::uint32_t kBattleMode = 0x020012E0u;
+         1256: constexpr std::uint32_t kNaviBank = 0x0875D99Au;
+         1269: constexpr std::uint32_t kPrepWarnFetchReturn = 0x0807F200u;
+         1270: constexpr std::uint32_t kPrepWarnOpenReturn = 0x0807F208u;
+         1271: constexpr std::uint32_t kPrepWarnPollReturn = 0x0807F20Cu;
+         1272: constexpr std::uint32_t kPrepWaitPollReturn = 0x0807EF9Cu;
+         1273: constexpr std::uint32_t kTextWindow = 0x08019088u;
+         1296: constexpr std::uint32_t kRandomChance = 0x08021A40u;
+         1317: constexpr std::uint32_t kBattleMapPick = 0x08118B4Cu;
+         1335: constexpr std::uint32_t kSceneMapLoad = 0x0811C77Cu;
+         1336: constexpr std::uint32_t kMapNumberAddr = 0x02029D40u;
+         1360: constexpr std::uint32_t kMapHeader = 0x08021B68u;
+         1362: constexpr std::uint32_t kMapOpens[] = {0x08047ABAu, 0x08047BE8u, 0x08047CB4u, 0x08047D3Cu, 0x0811C780u};
+         1362: constexpr std::uint32_t kMapOpens[] = {0x08047ABAu, 0x08047BE8u, 0x08047CB4u, 0x08047D3Cu, 0x0811C780u};
+         1362: constexpr std::uint32_t kMapOpens[] = {0x08047ABAu, 0x08047BE8u, 0x08047CB4u, 0x08047D3Cu, 0x0811C780u};
+         1362: constexpr std::uint32_t kMapOpens[] = {0x08047ABAu, 0x08047BE8u, 0x08047CB4u, 0x08047D3Cu, 0x0811C780u};
+         1362: constexpr std::uint32_t kMapOpens[] = {0x08047ABAu, 0x08047BE8u, 0x08047CB4u, 0x08047D3Cu, 0x0811C780u};
+         1386: constexpr std::uint32_t kSceneWalk = 0x0811978Cu;
+         1479: constexpr std::uint32_t kCameraX = 0x02026C78u;
+         1511: if (bus_read_u8(0x02016440u + static_cast<std::uint32_t>((z * 32 + x) * 4)) != 0xFF) {
+   72 kol_terrain_probe.cpp
+           37: constexpr std::uint32_t kTableBase = 0x0861CA5Cu;
+           44: 0x0804BFC8u,
+           45: 0x0804C0D6u,
+           46: 0x0804C432u,
+           47: 0x0804C4FAu,
+           48: 0x0804C59Au,
+           49: 0x0804CC6Cu,
+           50: 0x0804D58Cu,
+           51: 0x0804DD3Au,
+           52: 0x08058620u,
+           53: 0x08058C4Cu,
+           54: 0x08059AC2u,
+           55: 0x08059BA2u,
+           56: 0x08059D06u,
+           57: 0x0805AFACu,
+           58: 0x0805B436u,
+           59: 0x0805BFC2u,
+           60: 0x0805F8B2u,
+           61: 0x0805F9D6u,
+           62: 0x08064248u,
+           63: 0x0806598Eu,
+           64: 0x08065A74u,
+           65: 0x0806C9EAu,
+           66: 0x0806D3E6u,
+           67: 0x0806DB42u,
+           68: 0x0806F868u,
+           69: 0x0807226Au,
+           70: 0x0807595Au,
+           71: 0x0807BA0Eu,
+           72: 0x08084144u,
+           73: 0x0808431Cu,
+           74: 0x08084426u,
+           75: 0x080846EAu,
+           76: 0x08084D7Au,
+           77: 0x08084DE2u,
+           78: 0x080858E2u,
+           79: 0x08085C50u,
+           80: 0x08085E9Eu,
+           81: 0x08089164u,
+           82: 0x0808926Cu,
+           83: 0x0808A5D8u,
+           84: 0x0808A872u,
+           85: 0x0808A932u,
+           86: 0x0808CB12u,
+           87: 0x0808CB9Au,
+           88: 0x0808CBF0u,
+           89: 0x0808D55Eu,
+           90: 0x0808D756u,
+           91: 0x0808E6C8u,
+           92: 0x0808E712u,
+           93: 0x0808F2F4u,
+           94: 0x0809763Eu,
+           95: 0x08099CC6u,
+           96: 0x08099DF2u,
+           97: 0x0809D278u,
+           98: 0x0809F3FCu,
+           99: 0x080A5BE0u,
+          100: 0x080A71EAu,
+          101: 0x080A7634u,
+          102: 0x080AEA4Cu,
+          103: 0x080B09A6u,
+          104: 0x080B2AB8u,
+          105: 0x0811E228u,
+          106: 0x0813BA60u,
+          107: 0x0813CA70u,
+          108: 0x0813CBE0u,
+          109: 0x0813D4BCu,
+          110: 0x0813DBEEu,
+          111: 0x0813DC92u
+          178: const std::uint32_t off = (kTableBase - 0x08000000u) + idx * kStride + kModsOff;
+          228: const std::uint32_t mo = (kTableBase - 0x08000000u) + id * kStride + kModsOff;
+         1233: (kTableBase - 0x08000000u) + static_cast<std::uint32_t>(id) * kStride +
+   71 kol_unit_data.cpp
+           34: constexpr std::uint32_t kEwramBase = 0x02000000u;
+           35: constexpr std::uint32_t kEwramEnd  = 0x02040000u;
+           36: constexpr std::uint32_t kHighlightedUnitPtr = 0x02028960u;
+           37: constexpr std::uint32_t kRomBase = 0x08000000u;
+           52: constexpr std::uint32_t kEmblemClassOf = 0x086148A0u;   // 20 bytes per kind (+0x4E)
+           53: constexpr std::uint32_t kClassTable  = 0x08615228u; constexpr std::uint32_t kClassStride  = 88u;
+           54: constexpr std::uint32_t kItemTable   = 0x08616F60u; constexpr std::uint32_t kItemStride   = 36u;
+           55: constexpr std::uint32_t kTalentTable = 0x0861A8F0u; constexpr std::uint32_t kTalentStride = 64u;
+           56: constexpr std::uint32_t kNamePtrs    = 0x08623678u; constexpr std::uint32_t kNameCount    = 489u;
+           78: constexpr std::uint32_t kEscTable = 0x0860D088u;
+           79: constexpr std::uint32_t kEscPixels = 0x086A2AB0u;
+          411: constexpr std::uint32_t kMadeItems = 0x02000D30u;
+          412: constexpr std::uint32_t kMadeItemsOther = 0x02001C60u;   // accessor side 1 (0x081437E2)
+          498: constexpr std::uint32_t kRoster = 0x02001420u;
+          504: constexpr std::uint32_t kStoryFlags = 0x020011CCu;     // bit 0: gauge applies (0x08142F50(0))
+          630: constexpr std::uint32_t kObjects = 0x0202A238u;
+          658: if (static_cast<std::uint8_t>(c.u8(0x020013BCu) - 0x30u) <= 1u) return 0;
+          679: constexpr std::uint32_t kMode = 0x020012E0u;        // == 4 enables a variant rule
+          680: constexpr std::uint32_t kVariants = 0x0200122Cu;    // story variant per character
+          681: constexpr std::uint32_t kCharTable = 0x086148A0u;   // 20 bytes per character
+          682: constexpr std::uint32_t kPortraitRecs = 0x08613C5Cu;   // 20 bytes per portrait
+          774: constexpr std::uint32_t kWinCtl = 0x02002B1Cu;
+          791: constexpr std::uint32_t kHelpBank = 0x0874B6DCu;
+          792: constexpr std::uint32_t kHelpBank2 = 0x0875976Cu;
+          795: constexpr std::uint32_t kNaviBank = 0x0875D99Au;
+          802: constexpr std::uint32_t kCharNames = 0x086254D8u;   // u32 per character
+          813: constexpr std::uint32_t kStrTable = 0x08623678u;  // u32 string pointers
+          814: constexpr std::uint32_t kMoveTable = 0x0861C8C4u; // movement types, 8 bytes
+          815: constexpr std::uint32_t kMonthDays = 0x0861C8B4u;
+          816: constexpr std::uint32_t kStoryFlags = 0x020011CCu;
+          836: base = c.u8((side1 ? 0x02001C60u : kMadeItems) +
+          868: static_cast<std::uint8_t>(kind - 13u) > 1u && bus_read_u8(0x03001029u) == 0u) {
+          893: if (c.u8(0x0202A5B0u + 0x27Eu) != 0x2Eu) return -1;
+          894: const std::uint32_t block = c.u32(0x0202A5B0u + 0x1A0u);
+          907: return c.u8((side1 ? 0x02001C60u : kMadeItems) + ((id + 0x38u) & 0xFFu) * kMadeStride + 0x16u);
+          927: const std::int32_t ln = static_cast<std::int32_t>(rom32(0x085F5EC4u + ((f + 80u) & 0xFFFFu) * 4u));
+          952: const int m = c.u8(0x0200118Bu), d = c.u8(0x0200118Cu);
+          952: const int m = c.u8(0x0200118Bu), d = c.u8(0x0200118Cu);
+         1106: c.u8(0x020012E0u) != 4u && (entry_flags & 1u)) {
+         1108: : who == 5u ? (c.u8(0x020013BCu) == 0x24u ? 365u : 366u)
+         1185: const std::uint32_t b = c.u32(0x0202B26Cu);
+         1454: constexpr std::uint32_t kBattleRecs = 0x02001420u;
+         2082: const std::uint32_t v = 0x0200122Cu + 0x18u - kEwramBase;
+         2240: acting_object(), ew32(0x0202B710u), ew32(0x0202B714u), ew32(0x0203C734u),
+         2240: acting_object(), ew32(0x0202B710u), ew32(0x0202B714u), ew32(0x0203C734u),
+         2240: acting_object(), ew32(0x0202B710u), ew32(0x0202B714u), ew32(0x0203C734u),
+         2241: ew32(0x0203C738u), perspective_combat_camera() ? 1 : 0,
+         2242: damage_number_object(), ew32(0x02029D80u), ew32(0x02029D84u),
+         2242: damage_number_object(), ew32(0x02029D80u), ew32(0x02029D84u),
+         2243: static_cast<int>(ew32(0x02029DA0u)), ew32(0x02029DA8u),
+         2243: static_cast<int>(ew32(0x02029DA0u)), ew32(0x02029DA8u),
+         2244: static_cast<int>(ew32(0x02029EC0u)), ew32(0x02029EC4u), ew32(0x02029EC8u),
+         2244: static_cast<int>(ew32(0x02029EC0u)), ew32(0x02029EC4u), ew32(0x02029EC8u),
+         2244: static_cast<int>(ew32(0x02029EC0u)), ew32(0x02029EC4u), ew32(0x02029EC8u),
+         2245: static_cast<int>(ew32(0x02029ECCu)), static_cast<int>(ew32(0x020013D0u) & 0xFFu));
+         2245: static_cast<int>(ew32(0x02029ECCu)), static_cast<int>(ew32(0x020013D0u) & 0xFFu));
+         2368: constexpr std::uint32_t kSheetPal = 0x0861DFE8u;   // BG palette bank 4
+         2371: 0x086FCD51u, 0x086FCD71u, 0x086FCD92u, 0x086FCDB2u,
+         2371: 0x086FCD51u, 0x086FCD71u, 0x086FCD92u, 0x086FCDB2u,
+         2371: 0x086FCD51u, 0x086FCD71u, 0x086FCD92u, 0x086FCDB2u,
+         2371: 0x086FCD51u, 0x086FCD71u, 0x086FCD92u, 0x086FCDB2u,
+         2372: 0x086FCDD3u, 0x086FCDF3u, 0x086FCE14u, 0x086FCE34u,
+         2372: 0x086FCDD3u, 0x086FCDF3u, 0x086FCE14u, 0x086FCE34u,
+         2372: 0x086FCDD3u, 0x086FCDF3u, 0x086FCE14u, 0x086FCE34u,
+         2372: 0x086FCDD3u, 0x086FCDF3u, 0x086FCE14u, 0x086FCE34u,
+         2373: 0x086B7834u, 0x086B7855u, 0x086B7875u, 0x086B7896u,
+         2373: 0x086B7834u, 0x086B7855u, 0x086B7875u, 0x086B7896u,
+         2373: 0x086B7834u, 0x086B7855u, 0x086B7875u, 0x086B7896u,
+         2373: 0x086B7834u, 0x086B7855u, 0x086B7875u, 0x086B7896u,
+         2483: constexpr std::uint32_t kShopPtr = 0x02029CACu - kEwramBase;
+         2500: constexpr std::uint32_t kShopPtr = 0x02029CACu - kEwramBase;
+   35 kol_menu.cpp
+           48: constexpr std::uint32_t kRomBase = 0x08000000u;
+           53: constexpr std::uint32_t kBaseArchive = 0x086B75B4u;  // BG tiles from tile 0:
+           56: constexpr std::uint32_t kOptionTab = 0x086BBB2Cu;    // "OPTION", 4 tiles
+           57: constexpr std::uint32_t kHandTiles = 0x086D7F61u;    // hand cursor, 16x8 sprite
+           58: constexpr std::uint32_t kArrowTile = 0x086D7FC2u;    // scroll arrow (points up)
+           66: constexpr std::uint32_t kBusyArchive = 0x086DB348u;
+           68: constexpr std::uint32_t kIconArchive = 0x086DA2E4u;  // the R bar's icons, 16x16
+           78: constexpr std::uint32_t kRosterIconArchive = 0x086DCE04u;
+           83: constexpr std::uint32_t kIconBanks = 0x086DA298u;
+           84: constexpr std::uint32_t kBgPalette = 0x0861DF68u;
+           85: constexpr std::uint32_t kObjPalette = 0x0861E288u;
+           88: constexpr std::uint32_t kGlyphs = 0x0815DEC4u;       // font: 64 bytes a glyph
+           89: constexpr std::uint32_t kGlyphWidths = 0x0815DE6Cu;
+           97: constexpr std::uint32_t kNames = 0x0875F238u;
+           98: constexpr std::uint32_t kHelps = 0x0875F4B6u;
+           99: constexpr std::uint32_t kOptionDefs = 0x0860D3D4u;
+          106: constexpr std::uint32_t kSettings = 0x0200132Cu;
+          107: constexpr std::uint32_t kMenuWork = 0x02028950u;   // -> the open menu's work area
+          112: constexpr std::uint32_t kSoundMain = 0x0815B838u;  // MP2K SoundMain, every frame
+         1080: return ew ? ew[kSettings - 0x02000000u + i] : kDefaults[i < 7 ? i : 0];
+         1954: constexpr std::uint32_t kPlaySound = 0x0814506Cu;
+         1955: constexpr std::uint32_t kAfterTasks = 0x080020B8u;
+         1956: constexpr std::uint32_t kAfterTasksFlag = 0x030032B8u;   // what it flips
+         1970: constexpr std::uint32_t kSongStart = 0x0815C4E8u;
+         1990: const std::uint32_t si = bus_read_u32(0x03007FF0u);
+         2050: const std::uint32_t work = ew[kMenuWork - 0x02000000u] |
+         2051: (ew[kMenuWork - 0x02000000u + 1] << 8) |
+         2052: (ew[kMenuWork - 0x02000000u + 2] << 16) |
+         2053: (static_cast<std::uint32_t>(ew[kMenuWork - 0x02000000u + 3]) << 24);
+         2054: const bool menu_open = work >= 0x02000000u && work + kMenuCopy + 8u < 0x02040000u;
+         2054: const bool menu_open = work >= 0x02000000u && work + kMenuCopy + 8u < 0x02040000u;
+         2057: ew[kSettings - 0x02000000u + i] = g_pending[i];
+         2058: if (menu_open) ew[work - 0x02000000u + kMenuCopy + i] = g_pending[i];
+         3636: constexpr std::uint32_t kGameOptionInit = 0x0801C970u, kGameOptionPoll = 0x0801D9C0u;
+         3636: constexpr std::uint32_t kGameOptionInit = 0x0801C970u, kGameOptionPoll = 0x0801D9C0u;
+   33 kol_unit_list.cpp
+           58: constexpr std::uint32_t kRomBase = 0x08000000u;
+           59: constexpr std::uint32_t kSheetArchive = 0x086B75B4u;
+           61: constexpr std::uint32_t kPlateArchive = 0x086D80C4u;
+           62: constexpr std::uint32_t kBarArchive = 0x086BCA6Cu;
+           63: constexpr std::uint32_t kBgPalette = 0x0861DF68u;
+           64: constexpr std::uint32_t kObjectsPtr = 0x0202A238u;
+           65: constexpr std::uint32_t kActingObject = 0x0202A5F0u;
+           66: constexpr std::uint32_t kCursorMode = 0x03000FD5u;
+           67: constexpr std::uint32_t kMoveTaskState = 0x0202A5B0u + 0x27Eu;
+          135: return a >= 0x02000000u && a + len <= 0x02040000u;
+          135: return a >= 0x02000000u && a + len <= 0x02040000u;
+          151: constexpr std::uint32_t kArmy = 0x02000030u;
+          269: for (std::uint32_t o = kArmy - 0x02000000u; o < kArmy - 0x02000000u + kArmySlots * kRecordSize; ++o)
+          269: for (std::uint32_t o = kArmy - 0x02000000u; o < kArmy - 0x02000000u + kArmySlots * kRecordSize; ++o)
+          322: const std::uint32_t r = rec - 0x02000000u;
+          416: const bool flip = (rd16(ew, actor - 0x02000000u + 0x14u + 0xC4u) & 0x1000u) != 0u;
+          426: const std::uint32_t part = actor - 0x02000000u + 0x14u;
+          535: const std::uint8_t mode = iw[kCursorMode - 0x03000000u];
+          537: if (unit_in_action() && ew[kMoveTaskState - 0x02000000u] != 0x05u) return 0;
+          544: const std::uint32_t list = rd32(ew, kObjectsPtr - 0x02000000u);
+          562: const std::uint32_t acting = rd32(ew, kActingObject - 0x02000000u);
+          564: const std::uint32_t rec = rd32(ew, acting - 0x02000000u);
+          565: if (in_ewram(rec, 0x68)) turn_other = (ew[rec - 0x02000000u + 0x5Du] & 0x80u) != 0u;
+          571: const std::uint32_t o = list - 0x02000000u + i * kObjStride;
+          574: const std::uint32_t r = rec - 0x02000000u;
+          590: const std::uint32_t ri = (rec - 0x02001420u) / 0x68u;
+          591: const bool in_battle = rec >= 0x02001420u && (rec - 0x02001420u) % 0x68u == 0u && ri < 16u;
+          591: const bool in_battle = rec >= 0x02001420u && (rec - 0x02001420u) % 0x68u == 0u && ri < 16u;
+          592: u.done = in_battle && ew[0x02001AA0u - 0x02000000u + ri * 0x1Cu + 0x0Cu] != 0u && u.other == turn_other;
+          592: u.done = in_battle && ew[0x02001AA0u - 0x02000000u + ri * 0x1Cu + 0x0Cu] != 0u && u.other == turn_other;
+          597: u.leader = in_battle ? (ew[0x02001AA0u - 0x02000000u + ri * 0x1Cu + 0x17u] & 1u) != 0u
+          597: u.leader = in_battle ? (ew[0x02001AA0u - 0x02000000u + ri * 0x1Cu + 0x17u] & 1u) != 0u
+          801: const std::uint8_t mode = iw[kCursorMode - 0x03000000u];
+   29 kol_focus.cpp
+          168: constexpr std::uint32_t kGameCamera = 0x02026C78u;
+          172: constexpr std::uint32_t kBagSlotFn   = 0x0805AD9Du;
+          793: constexpr std::uint32_t kWeatherBlock = 0x0202A1C0u;   // the drops' count and intensity (see above)
+          913: return ew ? rd16(ew, kMapNumber - 0x02000000u) : -1;
+          927: const std::uint8_t* wb = ew + (kWeatherBlock - 0x02000000u);
+          938: const std::uint8_t* wb = ew + (kWeatherBlock - 0x02000000u);
+         1209: constexpr WaitFade kWaitFades[] = {{95, 0x08771A20u, 0x7B1, 0x27}};
+         1211: constexpr std::uint32_t kSceneCtx = 0x02028ED0u;
+         1217: const std::uint32_t c = kSceneCtx - 0x02000000u;
+         1302: const std::uint32_t pool = rd32(ew, e(0x02026F08u)) + 0x2020u;
+         1433: const std::uint32_t o = kSlotArray - 0x03000000u + s * kSlotStride;
+         3725: const std::uint32_t o = kSlotArray - 0x03000000u + s * kSlotStride;
+         3987: const int cam_x = static_cast<std::int16_t>(rd16(ew, e(0x02026C78u)));
+         3988: const int cam_y = static_cast<std::int16_t>(rd16(ew, e(0x02026C7Au)));
+         4408: const int map = ew ? rd16(ew, kMapNumber - 0x02000000u) : 0;
+         4465: const int map = rd16(c.ew.data(), kMapNumber - 0x02000000u);
+         4836: if (c.bg1_on && kol::map_flag(kol::MapFlag::GlowFlame, rd16(c.ew.data(), kMapNumber - 0x02000000u)))
+         5134: const int map_now = rd16(ew, kMapNumber - 0x02000000u);
+         5140: constexpr std::uint32_t kWeatherParticles = 0x0202A0F8u;
+         5144: live = ew[kWeatherParticles - 0x02000000u + i * 0x14u + 4u] != 0;
+         5147: constexpr std::uint32_t kPaletteBuffer = 0x02002400u;   // the game's BG palette, entry 0
+         5148: const unsigned v = ew[kPaletteBuffer - 0x02000000u] | (ew[kPaletteBuffer - 0x02000000u + 1u] << 8);
+         5148: const unsigned v = ew[kPaletteBuffer - 0x02000000u] | (ew[kPaletteBuffer - 0x02000000u + 1u] << 8);
+         5176: c.story = c.ew[0x020013D0u - 0x02000000u] == 1u;
+         5176: c.story = c.ew[0x020013D0u - 0x02000000u] == 1u;
+         5177: c.map = rd16(c.ew.data(), kMapNumber - 0x02000000u);
+         5203: const std::uint32_t list = rd32(c.ew.data(), kObjectsPtr - 0x02000000u);
+         5206: const std::uint32_t rec = rd32(c.ew.data(), list - 0x02000000u + static_cast<std::uint32_t>(i) * kObjStride);
+         5207: if (in_ewram(rec, 0x68) && c.ew[rec - 0x02000000u + 0x4E] == s->wait_for) since = fr;
+   28 kol_focus_queries.cpp
+           23: return ew[obj - 0x02000000u + 0x0Bu] != 0u;
+           28: constexpr std::uint32_t ew_off(std::uint32_t a) { return a - 0x02000000u; }
+           30: constexpr std::uint32_t kActingObject = 0x0202A5F0u;
+           32: constexpr std::uint32_t kMoveTaskState = 0x0202A5B0u + 0x27Eu;
+           76: return iw && iw[0x03000FD5u - 0x03000000u] == 1u;
+           76: return iw && iw[0x03000FD5u - 0x03000000u] == 1u;
+           85: return iw && iw[0x03000FF1u - 0x03000000u] == 1u;
+           85: return iw && iw[0x03000FF1u - 0x03000000u] == 1u;
+           97: return ew ? rd32(ew, 0x0202AFCCu - 0x02000000u) : 0u;
+           97: return ew ? rd32(ew, 0x0202AFCCu - 0x02000000u) : 0u;
+          136: return ew && ew[0x0202B26Fu - 0x02000000u] != 0u && !battle_preparation() && !ai_phase() &&
+          136: return ew && ew[0x0202B26Fu - 0x02000000u] != 0u && !battle_preparation() && !ai_phase() &&
+          148: return ew && (ew[0x0202A903u - 0x02000000u] & 0x80u) != 0u;
+          148: return ew && (ew[0x0202A903u - 0x02000000u] & 0x80u) != 0u;
+          171: return ew && ew[0x020013D0u - 0x02000000u] == 1u;
+          171: return ew && ew[0x020013D0u - 0x02000000u] == 1u;
+          183: return ew && ew[0x0202A81Au - 0x02000000u] == 0u;
+          183: return ew && ew[0x0202A81Au - 0x02000000u] == 0u;
+          195: const std::uint32_t o = kSlotArray - 0x03000000u + s * kSlotStride;
+          280: for (const std::uint32_t pair : {0x0202B710u, 0x0203C734u}) {
+          280: for (const std::uint32_t pair : {0x0202B710u, 0x0203C734u}) {
+          326: constexpr std::uint32_t kBlock = 0x02029D80u;
+          341: constexpr std::uint32_t kBlock = 0x02029D80u, kResult = 0x02029EC0u;
+          341: constexpr std::uint32_t kBlock = 0x02029D80u, kResult = 0x02029EC0u;
+          349: constexpr std::uint32_t kTable = 0x0861A8F0u, kStride = 64u;
+          354: if (rom && talent + 0x1Fu - 0x08000000u < bus->rom_size())
+          355: effect = rom[talent + 0x1Eu - 0x08000000u] & 0x0F;
+          395: const std::uint32_t o = kSlotArray - 0x03000000u + s * kSlotStride;
+   27 kol_gulls.cpp
+           34: constexpr std::uint32_t kMover = 0x08124B94u;
+           36: constexpr std::uint32_t kMapNumber = 0x02029D40u;    // u16: the map shown
+           49: constexpr std::uint32_t kSlotArray = 0x03004150u, kSlotStride = 0x20u;
+          280: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x0203FF00u; }
+          280: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x0203FF00u; }
+          281: bool in_iwram(std::uint32_t a) { return a >= 0x03000000u && a < 0x03008000u; }
+          281: bool in_iwram(std::uint32_t a) { return a >= 0x03000000u && a < 0x03008000u; }
+          439: constexpr std::uint32_t kStep = 0x0811A248u;
+          441: constexpr std::uint32_t kHarbourScript = 0x0876F78Cu;
+          448: constexpr std::uint32_t kFlag112Byte = 0x020011CCu + (0x112u >> 3);   // game flags: bit (flag & 7)
+          475: constexpr std::uint32_t kSceneRoutesPtr = 0x02029AC4u;
+          481: constexpr std::uint32_t kBlob = 0x080598DCu;   // (node, object): a unit's shadow blob
+          483: constexpr std::uint32_t kOcclusion = 0x03005DE0u;   // (sx, sy, X, Y, [sp] Z, ...): a unit's sprite priorities
+          486: constexpr std::uint32_t kObjectsPtr = 0x0202A238u;   // the map's objects: 26 of 0xD0
+          490: constexpr std::uint32_t kBldcnt = 0x03000E1Au, kBldalpha = 0x03000E1Cu;   // the game's copies
+          490: constexpr std::uint32_t kBldcnt = 0x03000E1Au, kBldalpha = 0x03000E1Cu;   // the game's copies
+          546: constexpr std::uint32_t kCameraY = 0x02026C7Au;   // u16: the scene camera's Y
+          560: const std::uint32_t list = bus_read_u32(0x0202A238u);
+          736: constexpr std::uint32_t kWalkInBuf = 0x0203F000u, kWalkInStride = 0x80u;
+          923: constexpr std::uint32_t kShipScript = 0x08772304u;
+          972: const std::uint32_t p = bus_read_u32(0x02029AC4u);
+         1012: constexpr std::uint32_t kDockSceneScript = 0x08772662u;
+         1013: constexpr std::uint32_t kTownSceneScript = 0x0876FFA0u;
+         1014: constexpr std::uint32_t kSceneBuf = 0x0203F600u, kSceneBufStride = 0x100u;   // 4 of ours; u16 back at +0xFE, 
+         1016: constexpr std::uint32_t kSceneFade = 0x0203FE00u;   // per actor id: 0 none, else 1 + 254 x opacity
+         1034: constexpr std::uint32_t kMarshScript = 0x08774B75u;
+         1594: auto at = [ew](std::uint32_t a) { return a - 0x02000000u; };
+   26 kol_sheet.cpp
+           20: constexpr std::uint32_t kRomBase = 0x08000000u;
+           27: {0x086B75B4u, 0},     // the sheet tileset: labels, digits, icons, bars
+           28: {0x086FCD38u, 9},     // the frame's corners and edges
+           29: {0x086BC3D8u, 250},   // talent icons
+           30: {0x086BD8C0u, 314},   // STR:/INT:/AGI:, Move and more labels
+           34: constexpr std::uint32_t kBgPalette = 0x0861DF68u;   // BG banks 0-15
+           35: constexpr std::uint32_t kGlyphs = 0x0815DEC4u;      // font: 64 bytes per glyph
+           36: constexpr std::uint32_t kGlyphWidths = 0x0815DE6Cu; // advance per code
+           40: constexpr std::uint32_t kIconBaseTable = 0x0860DD2Eu;   // element icon tiles
+           41: constexpr std::uint32_t kTileBanks = 0x086B7534u;       // palette nibble/tile
+           46: constexpr std::uint32_t kItemIconTable = 0x08724208u;
+           47: constexpr std::uint32_t kObjPalette = 0x0861E288u;   // OBJ banks 0-15
+           54: constexpr std::uint32_t kPortraitArchive = 0x086C052Cu;
+           55: constexpr std::uint32_t kPortraitPalettes = 0x0861EA28u;
+           60: constexpr std::uint32_t kDialogPortraitArchive = 0x086E3F3Cu;
+           61: constexpr std::uint32_t kGaugeBanks = 0x086BD888u + 4u;
+           65: constexpr std::uint32_t kTalentBanks = 0x086BC3B0u + 4u;
+           68: constexpr std::uint32_t kLandIcons = 0x086BF004u;
+           69: constexpr std::uint32_t kLandBanks = 0x086BEFE8u + 4u;
+           70: constexpr std::uint32_t kWaterIcons = 0x086BED28u;
+           71: constexpr std::uint32_t kWaterBanks = 0x086BED18u + 4u;
+           74: constexpr std::uint32_t kEmblemArchive = 0x086D6B7Cu;
+           75: constexpr std::uint32_t kEmblemBanks = 0x086D6B30u + 4u;
+          883: if (a7_entry(rom, rom_size, 0x0870A3E7u, 8, &a) && a7_entry(rom, rom_size, 0x0870A3E7u, 9, &b) &&
+          883: if (a7_entry(rom, rom_size, 0x0870A3E7u, 8, &a) && a7_entry(rom, rom_size, 0x0870A3E7u, 9, &b) &&
+         1531: constexpr std::uint32_t kConfirmArchive = 0x086B904Cu;
+   25 kol_fast_actions.cpp
+           37: {0x0804C5D8u, "reach map"},     // 5.6 frames: a 16 KB table from the height grid and the units' places
+           38: {0x08024CA0u, "tile redraw"},   // 2.6: BG0/BG1 mirror rows in a diamond, from the cell table
+           39: {0x0802411Cu, "cell pass A"},   // 3.2: the cell table, little written
+           40: {0x0808CDE8u, "cell pass B"},   // 5.4: the cell table and the grid, 5 KB written
+           41: {0x080867BCu, "cell pass C"},   // 4.0: the cell table and the grid, 4 KB written
+           42: {0x0809B5ACu, "enemy choice"},  // 2.8-3.0 (BL, the enemy choosing): called only for that work. Not its
+          120: constexpr std::uint32_t kPhaseTask = 0x0202A5B0u;
+          121: constexpr std::uint32_t kPhaseByte = 0x0202A82Eu;
+          136: {0x0806B7A2u, 0x0806B79Cu, 0x0806AA44u, "kol.quick-enemy", Setting::QuickEnemy, 0x02, 8, "KOL_QUICK_ENEMY_X",
+          136: {0x0806B7A2u, 0x0806B79Cu, 0x0806AA44u, "kol.quick-enemy", Setting::QuickEnemy, 0x02, 8, "KOL_QUICK_ENEMY_X",
+          136: {0x0806B7A2u, 0x0806B79Cu, 0x0806AA44u, "kol.quick-enemy", Setting::QuickEnemy, 0x02, 8, "KOL_QUICK_ENEMY_X",
+          138: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::FastWalk, 0x15, 2, "KOL_FAST_WALK_X", "walk"
+          138: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::FastWalk, 0x15, 2, "KOL_FAST_WALK_X", "walk"
+          138: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::FastWalk, 0x15, 2, "KOL_FAST_WALK_X", "walk"
+          144: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::QuickEnemy, 0x02, 4, "KOL_QUICK_SHOW_X",
+          144: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::QuickEnemy, 0x02, 4, "KOL_QUICK_SHOW_X",
+          144: {0x0806B7B2u, 0x0806B7ACu, 0x08065B20u, "kol.fast-walk", Setting::QuickEnemy, 0x02, 4, "KOL_QUICK_SHOW_X",
+          151: const std::uint32_t obj = bus_read_u32(0x0202A5F0u);
+          152: if (obj < 0x02000000u || obj >= 0x0203FFF0u) return false;
+          152: if (obj < 0x02000000u || obj >= 0x0203FFF0u) return false;
+          154: if (rec < 0x02000000u || rec >= 0x0203FF98u) return false;
+          154: if (rec < 0x02000000u || rec >= 0x0203FF98u) return false;
+          218: constexpr std::uint32_t kStrikeStep = 0x08088E58u;
+          219: constexpr std::uint32_t kSoundVSync = 0x0815BE18u;
+          237: constexpr std::uint32_t kPhaseStep = 0x0806B640u;
+   23 kol_states.cpp
+           36: constexpr std::uint32_t kRoster = 0x02001420u;   // unit record 0: Alphonse
+           38: constexpr std::uint32_t kMapNumber = 0x02029D40u;
+          242: const std::uint8_t c = ew[kRoster - 0x02000000u + kName + i];
+          268: const auto u16 = [ew](std::uint32_t a) { return ew[a - 0x02000000u] | (ew[a - 0x02000000u + 1] << 8); };
+          268: const auto u16 = [ew](std::uint32_t a) { return ew[a - 0x02000000u] | (ew[a - 0x02000000u + 1] << 8); };
+          269: std::fprintf(f, "level=%d\nname=%s\nmap=%d\n", ew[kRoster - 0x02000000u + kLevel],
+          416: constexpr std::uint32_t kTurnFork = 0x0806D924u;
+          423: const std::uint8_t* p = ew + (a - 0x02000000u);
+          438: const std::uint32_t list = rd32(0x0202A238u);
+          440: if (list >= 0x02000000u && list + 26u * 0xD0u <= 0x02040000u)
+          440: if (list >= 0x02000000u && list + 26u * 0xD0u <= 0x02040000u)
+          444: if (rec < 0x02001420u || (rec - 0x02001420u) % 0x68u != 0u || (rec - 0x02001420u) / 0x68u >= 16u) continue;
+          444: if (rec < 0x02001420u || (rec - 0x02001420u) % 0x68u != 0u || (rec - 0x02001420u) / 0x68u >= 16u) continue;
+          444: if (rec < 0x02001420u || (rec - 0x02001420u) % 0x68u != 0u || (rec - 0x02001420u) / 0x68u >= 16u) continue;
+          445: const std::uint8_t* r = ew + (rec - 0x02000000u);
+          447: const std::uint8_t* o = ew + (obj - 0x02000000u);
+          448: at += std::snprintf(units + at, sizeof units - at, " %u:%u@%u,%u", (rec - 0x02001420u) / 0x68u,
+          465: constexpr std::uint32_t kStoryVar = 0x08142FACu;
+          476: const bool sub2 = ret == 0x0806AE6Cu || ret == 0x0806AE84u;
+          476: const bool sub2 = ret == 0x0806AE6Cu || ret == 0x0806AE84u;
+          477: if (!sub2 && ret != 0x08097122u && ret != 0x08097234u && ret != 0x08097246u) return 0;
+          477: if (!sub2 && ret != 0x08097122u && ret != 0x08097234u && ret != 0x08097246u) return 0;
+          477: if (!sub2 && ret != 0x08097122u && ret != 0x08097234u && ret != 0x08097246u) return 0;
+   21 kol_focus_present.cpp
+           22: const std::uint32_t terrain_map = rd32(ew, kTerrainMapPtr - 0x02000000u);
+           23: if (cap.rom && terrain_map >= 0x08000000u)
+           27: terrain_map - 0x08000000u + ew[kGrid - 0x02000000u + game_cell(cx, cy)] * 2u;
+           27: terrain_map - 0x08000000u + ew[kGrid - 0x02000000u + game_cell(cx, cy)] * 2u;
+           54: const std::uint32_t rec = kTerrainTable - 0x08000000u + index * 0x20u;
+           68: const int map = rd16(g_cap.ew.data(), kMapNumber - 0x02000000u);
+          302: if (g_cap.ew.size() > kGrid - 0x02000000u + 4096)
+          304: const std::uint8_t* p = g_cap.ew.data() + (kGrid - 0x02000000u) + c * 4;
+          421: const std::uint8_t* p = ew + (0x0202A0F8u - 0x02000000u) + i * 0x14u;
+          421: const std::uint8_t* p = ew + (0x0202A0F8u - 0x02000000u) + i * 0x14u;
+          486: const int map = rd16(g_cap.ew.data(), kMapNumber - 0x02000000u);
+          751: if (ew && rd16(ew, kMapNumber - 0x02000000u) == 98) {
+          752: const std::uint32_t list = rd32(ew, kObjectsPtr - 0x02000000u);
+          754: const std::uint32_t o = list - 0x02000000u + static_cast<std::uint32_t>(i) * kObjStride;
+          757: const std::uint8_t actor = ew[rec - 0x02000000u + 0x4E];
+         1015: if (arr >= 0x02000000u && arr + 0xC000u <= 0x02040000u) {
+         1015: if (arr >= 0x02000000u && arr + 0xC000u <= 0x02040000u) {
+         1017: const std::uint8_t* m = g_cap.ew.data() + (arr - 0x02000000u);
+         1064: if (arr < 0x02000000u || arr + 0xC000u > 0x02040000u) return 1.0f;
+         1064: if (arr < 0x02000000u || arr + 0xC000u > 0x02040000u) return 1.0f;
+         1068: const std::uint8_t* m = g_cap.ew.data() + (arr - 0x02000000u);
+   19 kol_fast_load.cpp
+           41: constexpr std::uint32_t kA7Decode = 0x08004990u;
+           42: constexpr std::uint32_t kA7Count = 0x030029F0u, kA7Base = 0x030029F4u, kA7Limit = 0x030029F8u;
+           42: constexpr std::uint32_t kA7Count = 0x030029F0u, kA7Base = 0x030029F4u, kA7Limit = 0x030029F8u;
+           42: constexpr std::uint32_t kA7Count = 0x030029F0u, kA7Base = 0x030029F4u, kA7Limit = 0x030029F8u;
+           52: constexpr std::uint32_t kMemset = 0x08002F92u;
+           79: {0x080221B4u, "composer", "kol.fast-load-memo-composer"},
+           80: {0x0802714Cu, "grid", "kol.fast-load-memo-grid"},
+           81: {0x0805D6E4u, "units", "kol.fast-load-memo-units"},
+           86: {0, 0x0804862Cu, "kol.fast-load-memo-ret-0"}, {0, 0x08048198u, "kol.fast-load-memo-ret-1"},
+           86: {0, 0x0804862Cu, "kol.fast-load-memo-ret-0"}, {0, 0x08048198u, "kol.fast-load-memo-ret-1"},
+           87: {1, 0x08048552u, "kol.fast-load-memo-ret-2"}, {1, 0x08048152u, "kol.fast-load-memo-ret-3"},
+           87: {1, 0x08048552u, "kol.fast-load-memo-ret-2"}, {1, 0x08048152u, "kol.fast-load-memo-ret-3"},
+           88: {2, 0x08048658u, "kol.fast-load-memo-ret-4"}, {2, 0x08047D0Au, "kol.fast-load-memo-ret-5"},
+           88: {2, 0x08048658u, "kol.fast-load-memo-ret-4"}, {2, 0x08047D0Au, "kol.fast-load-memo-ret-5"},
+           89: {2, 0x08047D1Cu, "kol.fast-load-memo-ret-6"}, {2, 0x0805FE3Au, "kol.fast-load-memo-ret-7"},
+           89: {2, 0x08047D1Cu, "kol.fast-load-memo-ret-6"}, {2, 0x0805FE3Au, "kol.fast-load-memo-ret-7"},
+          239: if (std::memcmp(ew + a, p.bytes.data(), n) == 0) std::fprintf(stderr, "   found in EWRAM at %08zX\n", 0x020000
+          241: if (std::memcmp(iw + a, p.bytes.data(), n) == 0) std::fprintf(stderr, "   found in IWRAM at %08zX\n", 0x030000
+          450: if ((a >> 24) == 3u && a >= 0x03007000u) e.stack_dep = true;   // the caller's
+   18 kol_stick_cursor.cpp
+           70: constexpr std::uint32_t kTask = 0x08056E90u;       // the cursor's task, once a frame
+           71: constexpr std::uint32_t kHandDraw = 0x08002394u;   // draws a sprite at (r1, r2)
+           72: constexpr std::uint32_t kPieceDraw = 0x0807696Cu;  // emits a sprite slot (r2 X, r3 Y, [sp] Z)
+           73: constexpr std::uint32_t kHandReturn = 0x08057875u;   // LR of cursor_draw's hand call
+           74: constexpr std::uint32_t kPieceReturn = 0x08057901u;  // ... and of its corner pieces'
+           75: constexpr std::uint32_t kPieceFn = 0x08057AD5u;      // the corner pieces' slot routine
+           79: constexpr std::uint32_t kCursor = 0x03000FA0u;
+           88: constexpr std::uint32_t kCellsPtr = 0x02029CCCu;    // u32 -> 32 x 32 cells of 4 bytes
+           89: constexpr std::uint32_t kMapPtr = 0x02029CC0u;      // u32 -> map header (+6 width, +8 depth)
+           97: constexpr std::uint32_t kRoamTask = 0x08128D9Cu;    // the world map's roaming task
+           99: constexpr std::uint32_t kWorldMap = 0x02029C5Cu;    // u32 -> the world map's control
+          101: constexpr std::uint32_t kWorldKeys = 0x03000820u;   // u16 keys held, as the task reads them
+          114: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x02040000u; }
+          114: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x02040000u; }
+          135: if (!(map >= 0x08000000u && map < 0x08800000u) && !in_ewram(map)) return false;
+          135: if (!(map >= 0x08000000u && map < 0x08800000u) && !in_ewram(map)) return false;
+          190: !((wm >= 0x03000000u && wm < 0x03008000u) || in_ewram(wm)) ||
+          190: !((wm >= 0x03000000u && wm < 0x03008000u) || in_ewram(wm)) ||
+   13 kol_focus_internal.h
+           60: constexpr std::uint32_t kGrid        = 0x02016440u;
+           81: constexpr std::uint32_t kTerrainMapPtr = 0x020042E4u;   // map byte -> terrain record
+          122: constexpr std::uint32_t kTerrainTable = 0x0861CA5Cu;   // 0x20 a record; +1 0x7F: no unit enters
+          125: constexpr std::uint32_t kMapNumber = 0x02029D40u;
+          126: constexpr std::uint32_t kObjectsPtr  = 0x0202A238u;
+          129: constexpr std::uint32_t kSlotArray   = 0x03004150u;   // IWRAM, stride 0x20
+          132: constexpr std::uint32_t kCursorSlotFn = 0x08057AD5u;
+          538: return a >= 0x02000000u && a + len <= 0x02040000u;
+          538: return a >= 0x02000000u && a + len <= 0x02040000u;
+         1673: static std::uint32_t e(std::uint32_t a) { return a - 0x02000000u; }
+         1837: const std::uint32_t at = terrain_map - 0x08000000u + local * 2u;
+         1838: if (!rom || terrain_map < 0x08000000u || at + 2u > rom_size) return memo = -1;
+         1864: const std::size_t at = kTerrainTable - 0x08000000u + static_cast<std::size_t>(r) * 0x20u + 1u;
+   11 kol_widescreen.cpp
+         1082: if (blk < 0x02000000u || blk + 0x1B97u >= 0x02040000u) { b.phase = BoxPhase::Idle; return; }
+         1082: if (blk < 0x02000000u || blk + 0x1B97u >= 0x02040000u) { b.phase = BoxPhase::Idle; return; }
+         1083: const std::uint8_t* d = ew + (blk - 0x02000000u) + 0x1B93u;
+         1844: src >= 0x02000000u && src < 0x0203FE00u) {
+         1844: src >= 0x02000000u && src < 0x0203FE00u) {
+         2536: if (list >= 0x02000000u && list + 26u * 0xD0u <= 0x02040000u)
+         2536: if (list >= 0x02000000u && list + 26u * 0xD0u <= 0x02040000u)
+         2538: const std::uint32_t o = list - 0x02000000u + static_cast<std::uint32_t>(i) * 0xD0u;
+         2540: if (rec < 0x02000000u || rec >= 0x02040000u) continue;
+         2540: if (rec < 0x02000000u || rec >= 0x02040000u) continue;
+         2541: std::fprintf(stderr, " %d:%x/%02x@%d,%d,%d", i, rec & 0xFFFFFu, ew[rec - 0x02000000u + 0x4E],
+   11 kol_shop_buy.cpp
+           41: constexpr std::uint32_t kShopTask = 0x08132444u;
+           42: constexpr std::uint32_t kShopTail = 0x081300E0u;
+           43: constexpr std::uint32_t kBoxCancelled = 0x080197C0u;
+           44: constexpr std::uint32_t kCancelledReturn = 0x08133A26u;
+           45: constexpr std::uint32_t kRecount = 0x0813A6B0u;
+           46: constexpr std::uint32_t kBuildList = 0x08131EF4u;
+           47: constexpr std::uint32_t kBlockPtr = 0x02029CACu;
+           88: if (block < 0x02000000u || block >= 0x0203FB00u) {
+           88: if (block < 0x02000000u || block >= 0x0203FB00u) {
+          172: if (bus_read_u32(track + 0x40u) != 0x0823B27Fu) return 0;
+          189: if (!gba_mod_register_function_entry_plugin("kol.song-tie", 0x0815BC94u, 1, &on_song_goto) ||
+   11 kol_obj_cull.cpp
+          106: constexpr std::uint32_t kSlotArray = 0x03004150u;   // IWRAM, stride 0x20
+          158: constexpr std::uint32_t kCursorSlotFn = 0x08057AD5u;
+          191: const std::uint32_t base = kSlotArray - 0x03000000u;
+          714: constexpr std::uint32_t kWeatherParticles = 0x0202A0F8u;
+          739: const std::uint8_t* block = ew + (0x0202A1C0u - 0x02000000u);
+          739: const std::uint8_t* block = ew + (0x0202A1C0u - 0x02000000u);
+          743: const std::uint8_t* p = ew + (kWeatherParticles - 0x02000000u) + i * kWeatherStride;
+          860: case 0x08076874u: *out = g_left_slack;   return 1;
+          861: case 0x08076878u: *out = g_limit_half;   return 1;
+          862: case 0x08076884u: *out = g_top_slack;    return 1;
+          863: case 0x0807688Cu: *out = g_bottom_limit; return 1;
+    8 kol_ghost.cpp
+           40: constexpr std::uint32_t kFlip = 0x080676ECu;       // flips the unit's draw bit
+           41: constexpr std::uint32_t kDrawList = 0x0805A77Cu;   // the map's unit draw list
+           48: constexpr std::uint32_t kBldcnt = 0x03000E1Au;     // the game's copy of BLDCNT
+           49: constexpr std::uint32_t kBldalpha = 0x03000E1Cu;   // ... and of BLDALPHA
+           55: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x0203FF00u; }
+           55: bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x0203FF00u; }
+           93: if (!in_ewram(ctx) && !(ctx >= 0x03000000u && ctx < 0x03008000u)) return 0;
+           93: if (!in_ewram(ctx) && !(ctx >= 0x03000000u && ctx < 0x03008000u)) return 0;
+    6 kol_scene_strip.cpp
+           68: constexpr std::uint32_t kFillTable = 0x0800CAECu;   // (params, table)
+           69: constexpr std::uint32_t kSineLiteral = 0x08007F00u; // 0x08007EF0's table pointer
+          113: const std::uint32_t lit = kSineLiteral - 0x08000000u;
+          116: if (at < 0x08000000u || at - 0x08000000u + 512u > bus->rom_size()) return nullptr;
+          116: if (at < 0x08000000u || at - 0x08000000u + 512u > bus->rom_size()) return nullptr;
+          117: return reinterpret_cast<const std::int16_t*>(rom + (at - 0x08000000u));
+    6 kol_rumble.cpp
+           74: constexpr std::uint32_t kSongStart = 0x0815C4E8u;   // m4aSongNumStart(song)
+          237: if (unit >= 0x02000000u && unit + 4u <= 0x02000000u + size) {
+          237: if (unit >= 0x02000000u && unit + 4u <= 0x02000000u + size) {
+          238: const std::uint8_t* o = ew + (unit - 0x02000000u);
+          240: const std::uint32_t off = rec - 0x02000000u - kBattleRecs;
+          241: if (rec >= 0x02000000u + kBattleRecs && off % kRecStride == 0u && off / kRecStride < static_cast<std::uint32_t
+    5 kol_map_source.cpp
+           64: constexpr std::uint32_t kEwramBase = 0x02000000u;
+           76: constexpr std::uint32_t kArrayPtrAddr = 0x02026CA8u;   // u32, BG0 array
+           77: constexpr std::uint32_t kBg1PtrAddr = 0x02026CACu;     // u32, BG1 array
+          114: constexpr std::uint32_t kCameraXAddr = 0x02026C78u;
+          198: constexpr std::uint32_t kMapNumberAddr = 0x02029D40u;   // u16, the header parser's
+    4 kol_vs_bot.cpp
+           97: constexpr std::uint32_t kWinCondition = 0x08246D50u;
+          231: if (p >= 0x02000000u && p + 4096u <= 0x02040000u)
+          231: if (p >= 0x02000000u && p + 4096u <= 0x02040000u)
+          233: if ((ew[p - 0x02000000u + c * 4 + 2] & 0x40u) && !in(cells, c) && !in(g_bad_cells, c)) free.push_back(c);
+    4 kol_auto_win.cpp
+           47: constexpr std::uint32_t kEnemiesOut = 0x0801FBACu;   // 1 when the enemy side is out
+           48: constexpr std::uint32_t kBattleTaskFn = 0x08060E54u;
+           49: constexpr std::uint32_t kBattleTask = 0x0202A5B0u;
+          103: static_cast<unsigned>(bus_read_u8(0x020012E0u)));
+    3 kol_vs_cpu.cpp
+           93: constexpr std::uint32_t kConnecting = 0x08246C18u;  // ... "Connecting..." (0x08246CA8 the menu itself)
+           98: constexpr std::uint32_t kLinkInit = 0x0800601Cu;     // the game's link routines set up (struct 0x03002A10 cle
+           99: constexpr std::uint32_t kLinkInitFromConnecting = 0x0814FB2Cu;   // the port to Multi-Player) by Connecting's 
+    3 kol_perspective.cpp
+          137: constexpr std::uint32_t kStrikeFn = 0x08088912u;
+          145: constexpr std::uint32_t kSpellFn = 0x080AC608u;
+          153: constexpr std::uint32_t kSpellChargeFn = 0x080AC5C8u;
+    2 kol_vs_net.cpp
+          507: constexpr std::uint32_t kBeforePad = 0x08000A04u;        // called right before the pad is read
+          508: constexpr std::uint32_t kBeforePadReturn = 0x08000618u;  // ... by the main loop's bl at 0x08000614
+    2 kol_sound.cpp
+           19: constexpr std::uint32_t kHighlightedUnitPtr = 0x02028960u;
+           35: const std::uint8_t* p = ew + (kHighlightedUnitPtr - 0x02000000u);
+    2 kol_focus_shadows.cpp
+           89: constexpr std::uint32_t kBattleTurn = 0x020021CCu;
+           97: else if (const std::uint8_t* ew = guest_ew()) turn = rd16(ew, kBattleTurn - 0x02000000u);
+    2 kol_focus_models.cpp
+          328: const std::uint32_t at = arr - 0x02000000u + 40u * 0x100u + 28u * 2u;
+          329: if (arr < 0x02000000u || at + 2u > ew.size()) return false;
+    1 kol_shaders.cpp
+          147: if (p + 46 > n || u32(d + p) != 0x02014b50u) { *err = "the zip's directory is damaged"; return false; }
+    1 kol_focus_atlas.cpp
+         1880: const int hgt = ew[kGrid - 0x02000000u + game_cell(cx, cz) + 1];
+    1 kol_a7.cpp
+           10: constexpr std::uint32_t kRomBase = 0x08000000u;

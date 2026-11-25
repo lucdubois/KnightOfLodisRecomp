@@ -1,0 +1,188 @@
+# PROPOSALS from regionmap/carry_functions.py: function entries build A
+# knows and build B's finder did not reach. For review; not merged.
+
+[[extra_func]]
+addr = 0x08012F3E
+mode = "thumb"
+note = "carried from A 0x08012514 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08012F44
+mode = "thumb"
+note = "carried from A 0x0801251A (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08012F4A
+mode = "thumb"
+note = "carried from A 0x08012520 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08012F5C
+mode = "thumb"
+note = "carried from A 0x08012532 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08012F72
+mode = "thumb"
+note = "carried from A 0x08012548 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0802177A
+mode = "thumb"
+note = "carried from A 0x08021764 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08021786
+mode = "thumb"
+note = "carried from A 0x08021770 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080218DA
+mode = "thumb"
+note = "carried from A 0x08021886 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080218E2
+mode = "thumb"
+note = "carried from A 0x0802188E (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080218F8
+mode = "thumb"
+note = "carried from A 0x080218A4 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08021904
+mode = "thumb"
+note = "carried from A 0x080218B0 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0802112E
+mode = "thumb"
+note = "carried from A 0x0802195E (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0802113A
+mode = "thumb"
+note = "carried from A 0x0802196A (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08021158
+mode = "thumb"
+note = "carried from A 0x08021988 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08021168
+mode = "thumb"
+note = "carried from A 0x08021998 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080219C6
+mode = "thumb"
+note = "carried from A 0x080219BE (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080219D0
+mode = "thumb"
+note = "carried from A 0x080219C8 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080219DE
+mode = "thumb"
+note = "carried from A 0x080219D6 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B1300
+mode = "thumb"
+note = "carried from A 0x08126E14 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B1328
+mode = "thumb"
+note = "carried from A 0x08126E3C (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B1332
+mode = "thumb"
+note = "carried from A 0x08126E46 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B133A
+mode = "thumb"
+note = "carried from A 0x08126E4E (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B1344
+mode = "thumb"
+note = "carried from A 0x08126E58 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B134C
+mode = "thumb"
+note = "carried from A 0x08126E60 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x080B1354
+mode = "thumb"
+note = "carried from A 0x08126E68 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0812A0DC
+mode = "thumb"
+note = "carried from A 0x08128584 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08148E9A
+mode = "thumb"
+note = "carried from A 0x08145FD2 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08148FAA
+mode = "thumb"
+note = "carried from A 0x081460FE (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08148FEA
+mode = "thumb"
+note = "carried from A 0x0814613E (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08149026
+mode = "thumb"
+note = "carried from A 0x0814617A (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0814913E
+mode = "thumb"
+note = "carried from A 0x08146266 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x0814941E
+mode = "thumb"
+note = "carried from A 0x081465A2 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08149422
+mode = "thumb"
+note = "carried from A 0x081465A6 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x081507B8
+mode = "thumb"
+note = "carried from A 0x0814D980 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08166870
+mode = "thumb"
+note = "carried from A 0x08163B04 (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x086131E4
+mode = "thumb"
+note = "carried from A 0x0860DDDC (exact, same first 16 bytes)"
+
+[[extra_func]]
+addr = 0x08613840
+mode = "thumb"
+note = "carried from A 0x0860E438 (exact, same first 16 bytes)"
+

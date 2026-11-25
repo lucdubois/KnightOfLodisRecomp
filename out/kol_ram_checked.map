@@ -1,0 +1,134 @@
+# ram_evidence.py: moments c4_5600 worldmap prep prep_place battle0 b_menu b_move b_move2 b_status b_cursor b_rmenu b_rmenu_a b_select b_start b_l w_organize w_org_unit w_org_unit2 w_shop w_shop2 w_shop3 w_system b_turn_b b_turn_b2
+# <A address> <B address> <status> <the map's kind> | images | the map's note
+02000000 020006E0 confirmed  exact   | 020006E0 x24 (1929 bytes) | voted 298/301
+02000030 02000710 confirmed  exact   | 02000710 x24 (1929 bytes) | voted 40/40
+02000D30 02001410 region     exact   | memory on both sides moved +6E0 too | voted 2/2
+0200118B 0200186B confirmed  exact   | 0200186B x15 (153 bytes) | voted 1/1
+0200118C 0200186C confirmed  derived | 0200186C x15 (153 bytes) | between 0200118B and 02001198, both +6E0
+02001197 02001877 confirmed  derived | 02001877 x24 (153 bytes) | between 0200118B and 02001198, both +6E0
+0200119E 0200187E confirmed  exact   | 0200187E x24 (153 bytes) | voted 5/5
+020011CC 020018AC confirmed  exact   | 020018AC x24 (153 bytes) | voted 2/2
+020011D5 020018B5 confirmed  derived | 020018B5 x24 (153 bytes) | between 020011CC and 0200120C, both +6E0
+0200122C 0200190C region     derived | memory on both sides moved +6E0 too | between 0200120C and 0200132C, both +6E0
+020012E0 020019C0 confirmed  derived | 020019C0 x22 (59 bytes) | between 0200120C and 0200132C, both +6E0
+0200132C 02001A0C same       exact   | the word is FE000100 at every moment in both | voted 3/3
+0200132F 02001A0F same       derived | the word is 000100FE at every moment in both | between 0200132C and 02001334, both +6E0
+02001330 02001A10 same       derived | the word is 00000100 at every moment in both | between 0200132C and 02001334, both +6E0
+02001331 02001A11 same       derived | the word is 00000001 at every moment in both | between 0200132C and 02001334, both +6E0
+020013BC 02001A9C confirmed  derived | 02001A9C x24 (35 bytes) | between 02001334 and 020013C0, both +6E0
+020013D0 02001AB0 tracks     derived | the word takes 2 values over the moments, B follows | between 020013C0 and 02001420, both +6E0
+02001420 02001B00 region     exact   | memory on both sides moved +6E0 too | voted 90/90
+02001488 02001B68 region     derived | memory on both sides moved +6E0 too | between 02001420 and 020015C0, both +6E0
+02001760 02001E40 region     exact   | memory on both sides moved +6E0 too | voted 56/56
+020017C8 02001EA8 region     near    | memory on both sides moved +6E0 too | 02001760+0x68 (+6E0); next 02001812 +0
+02001AA0 02002180 tracks     exact   | the word takes 2 values over the moments, B follows | voted 7/7
+02001C60 02002340 unverified derived |  | between 02001B80 and 02001CD0, both +6E0
+020021BC 0200289C tracks     derived | the word takes 2 values over the moments, B follows | between 02002150 and 020021D1, both +6E0
+020021CC 020028AC tracks     derived | the word takes 2 values over the moments, B follows | between 02002150 and 020021D1, both +6E0
+02002400 02000010 confirmed  exact   | 02000010 x19 (276 bytes) | voted 89/89
+02002830 02000440 unverified near    | the words agree at 4 of 24 moments | 02002780+0xB0 (-23F0); next 0200283C +26F74
+0200283C 020297B0 unverified exact   | the words agree at 21 of 24 moments | voted 33/33
+02002B1C 02026C40 tracks     exact   | the word takes 2 values over the moments, B follows | voted 312/312
+020042E4 02004264 confirmed  exact   | 02004264 x9 (36 bytes) | voted 5/5
+02004440 020043C0 region     exact   | memory on both sides moved -80 too | voted 17/17
+02008440 0200836C conflict   derived | 020083C0 x4 (6540 bytes), 02007F6C x4 (4415 bytes) | between 0200833C and 0200883C, both -D4
+02014B50 02014B50 tracks     near    | the word takes 2 values over the moments, B follows | 02012208+0x2948 (+0); next 02018440 -80
+02016440 020163C0 corrected  near    | 020163C0 x20 (4101 bytes) | 02012208+0x4238 (+0); next 02018440 -80
+02026C78 02026BF8 confirmed  exact   | 02026BF8 x24 (100 bytes) | voted 4/4
+02026C7A 02026BFA confirmed  derived | 02026BFA x24 (100 bytes) | between 02026C78 and 02026C95, both -80
+02026C80 02026C00 confirmed  derived | 02026C00 x24 (100 bytes) | between 02026C78 and 02026C95, both -80
+02026C88 02026C08 confirmed  derived | 02026C08 x24 (100 bytes) | between 02026C78 and 02026C95, both -80
+02026C8C 02026C0C confirmed  derived | 02026C0C x24 (100 bytes) | between 02026C78 and 02026C95, both -80
+02026C94 02026C14 confirmed  derived | 02026C14 x23 (100 bytes) | between 02026C78 and 02026C95, both -80
+02026C95 02026C15 confirmed  exact   | 02026C15 x23 (100 bytes) | voted 1/1
+02026CA8 02026C28 confirmed  near    | 02026C28 x24 (100 bytes) | 02026C95+0x13 (-80); next 02026CC4 +AA0
+02026CAC 02026C2C confirmed  near    | 02026C2C x24 (100 bytes) | 02026C95+0x17 (-80); next 02026CC4 +AA0
+02026CB0 02026C30 confirmed  near    | 02026C30 x24 (100 bytes) | 02026C95+0x1B (-80); next 02026CC4 +AA0
+02026CB4 02026C34 confirmed  near    | 02026C34 x24 (100 bytes) | 02026C95+0x1F (-80); next 02026CC4 +AA0
+02026CB8 02026C38 confirmed  near    | 02026C38 x24 (100 bytes) | 02026C95+0x23 (-80); next 02026CC4 +AA0
+02026CBC 02026C3C confirmed  near    | 02026C3C x24 (100 bytes) | 02026C95+0x27 (-80); next 02026CC4 +AA0
+02026F08 020279A8 confirmed  exact   | 020279A8 x24 (255 bytes) | voted 5/5
+02028950 020293E0 unverified exact   |  | voted 28/28
+02028960 020293F0 confirmed  exact   | 020293F0 x18 (294 bytes) | voted 2/2
+02028ED0 02029860 confirmed  derived | 02029860 x1 (59 bytes) | between 02028E88 and 02029A88, both +990
+02029AC4 0202A464 tracks     exact   | the word takes 2 values over the moments, B follows | voted 7/9
+02029B80 0202A520 confirmed  exact   | 0202A520 x24 (372 bytes) | voted 4/4
+02029BD0 0202A570 confirmed  exact   | 0202A570 x23 (372 bytes) | voted 4/4
+02029BD4 0202A574 confirmed  derived | 0202A574 x23 (372 bytes) | between 02029BD0 and 02029C10, both +9A0
+02029C54 0202A5F4 confirmed  exact   | 0202A5F4 x23 (372 bytes) | voted 8/8
+02029C5C 0202A5FC confirmed  exact   | 0202A5FC x23 (372 bytes) | voted 35/35
+02029CAC 0202A64C unverified exact   | the words agree at 23 of 24 moments | voted 51/51
+02029CC0 0202A660 tracks     exact   | the word takes 3 values over the moments, B follows | voted 71/71
+02029CCC 0202A684 unverified exact   | the words agree at 20 of 24 moments | voted 41/41
+02029D40 0202A700 tracks     exact   | the word takes 3 values over the moments, B follows | voted 49/49
+02029D42 0202A702 tracks     exact   | the word takes 3 values over the moments, B follows | voted 1/1
+02029D44 0202A704 unverified near    | the words agree at 0 of 24 moments | 02029D42+0x2 (+9C0); next 02029D60 +9D0
+02029D80 0202A750 unverified exact   | the words agree at 2 of 24 moments | voted 41/41
+02029D84 0202A754 unverified near    | the words agree at 2 of 24 moments | 02029D80+0x4 (+9D0); next 02029D90 +9A0
+02029DA0 0202A740 unverified near    | the words agree at 21 of 24 moments | 02029D98+0x8 (+9A0); next 02029DA8 +9D0
+02029DA8 0202A778 unverified exact   |  | voted 1/1
+02029EC0 0202A890 unverified derived |  | between 02029E90 and 02029EC4, both +9D0
+02029EC4 0202A894 unverified exact   |  | voted 4/5
+02029EC8 0202A898 unverified derived |  | between 02029EC4 and 02029ECC, both +9D0
+02029ECC 0202A89C unverified exact   |  | voted 2/2
+0202A0F8 0202AAC8 confirmed  exact   | 0202AAC8 x14 (64 bytes) | voted 3/3
+0202A1C0 0202AB90 tracks     derived | the word takes 3 values over the moments, B follows | between 0202A0F8 and 0202A1D0, both +9D0
+0202A238 0202AC08 tracks     exact   | the word takes 2 values over the moments, B follows | voted 12/12
+0202A26C 0202AC3C region     derived | memory on both sides moved +9D0 too | between 0202A240 and 0202A500, both +9D0
+0202A5B0 0202AF80 region     exact   | memory on both sides moved +9D0 too | voted 1/1
+0202A5F0 0202AFC0 tracks     derived | the word takes 2 values over the moments, B follows | between 0202A5B0 and 0202A88C, both +9D0
+0202A753 0202B123 confirmed  derived | 0202B123 x1 (100 bytes) | between 0202A5B0 and 0202A88C, both +9D0
+0202A81A 0202B1EA confirmed  derived | 0202B1EA x13 (44 bytes) | between 0202A5B0 and 0202A88C, both +9D0
+0202A81C 0202B1EC confirmed  derived | 0202B1EC x13 (44 bytes) | between 0202A5B0 and 0202A88C, both +9D0
+0202A82E 0202B1FE confirmed  derived | 0202B1FE x1 (44 bytes) | between 0202A5B0 and 0202A88C, both +9D0
+0202A900 0202B330 confirmed  exact   | 0202B330 x24 (335 bytes) | voted 41/41
+0202A903 0202B333 confirmed  derived | 0202B333 x24 (335 bytes) | between 0202A900 and 0202A904, both +A30
+0202AB8C 0202B5BC tracks     exact   | the word takes 2 values over the moments, B follows | voted 74/74
+0202AFCC 0202B9FC unverified exact   |  | voted 8/8
+0202B26C 0202BC9C unverified exact   |  | voted 37/37
+0202B26F 0202BC9F unverified derived |  | between 0202B26C and 0202B2A8, both +A30
+0202B2A8 0202BCD8 unverified exact   | the words agree at 21 of 24 moments | voted 10/10
+0202B710 0202C144 confirmed  near    | 0202C144 x24 (72 bytes) | 0202B6F8+0x18 (+A34); next 0202DC30 +9A0
+0202B714 0202C148 confirmed  near    | 0202C148 x24 (72 bytes) | 0202B6F8+0x1C (+A34); next 0202DC30 +9A0
+0202B740 0202C174 confirmed  near    | 0202C174 x1 (71 bytes) | 0202B6F8+0x48 (+A34); next 0202DC30 +9A0
+0202BDF4 0202C828 region     near    | memory on both sides moved +A34 too | 0202B6F8+0x6FC (+A34); next 0202DC30 +9A0
+0202C118 0202CB4C region     near    | memory on both sides moved +A34 too | 0202B6F8+0xA20 (+A34); next 0202DC30 +9A0
+0202D90C 0202E340 region?    near    | memory on both sides moved +A28: that gives 0202E334 | 0202B6F8+0x2214 (+A34); next 0202DC30 +9A0
+020376A0 020380D4 corrected  derived | 020380D4 x3 (16414 bytes) | between 02033FE8 and 02039FE8, both +948
+02037B40 02038488 conflict   derived | 02038574 x11 (16414 bytes), 02038520 x2 (952 bytes) | between 02033FE8 and 02039FE8, both +948
+0203C734 0203D07C unverified near    |  | 02039FF0+0x2744 (+948); next none
+0203C738 0203D080 unverified near    |  | 02039FF0+0x2748 (+948); next none
+0203F000 0203F948 unverified near    |  | 02039FF0+0x5010 (+948); next none
+0203F600 0203FF48 unverified near    |  | 02039FF0+0x5610 (+948); next none
+0203FB00 02040448 unverified near    |  | 02039FF0+0x5B10 (+948); next none
+0203FE00 02040748 unverified near    |  | 02039FF0+0x5E10 (+948); next none
+0203FF00 02040848 unverified near    |  | 02039FF0+0x5F10 (+948); next none
+0203FF98 020408E0 unverified near    |  | 02039FF0+0x5FA8 (+948); next none
+0203FFF0 02040938 unverified near    |  | 02039FF0+0x6000 (+948); next none
+02040000 02040948 unverified near    |  | 02039FF0+0x6010 (+948); next none
+03000000 03000020 confirmed  exact   | 03000020 x19 (2101 bytes) | voted 15/15
+03000820 03000840 confirmed  exact   | 03000840 x14 (2101 bytes) | voted 53/53
+03000822 03000842 confirmed  derived | 03000842 x14 (2101 bytes) | between 03000820 and 03000834, both +20
+03000E1A 030009AA confirmed  exact   | 030009AA x23 (196 bytes) | voted 1/1
+03000E1C 030009AC confirmed  exact   | 030009AC x23 (196 bytes) | voted 1/1
+03000ED1 03000A61 tracks     derived | the word takes 2 values over the moments, B follows | between 03000EB0 and 03000F64, both -470
+03000EF0 03000A80 region     derived | memory on both sides moved -470 too | between 03000EB0 and 03000F64, both -470
+03000FA0 03000B30 tracks     exact   | the word takes 2 values over the moments, B follows | voted 373/373
+03000FD5 03000B65 confirmed  exact   | 03000B65 x8 (251 bytes) | voted 1/1
+03000FD6 03000B66 confirmed  derived | 03000B66 x8 (251 bytes) | between 03000FD5 and 03000FD8, both -470
+03000FDC 03000B6C confirmed  derived | 03000B6C x15 (251 bytes) | between 03000FD8 and 03000FE0, both -470
+03000FE0 03000B70 confirmed  exact   | 03000B70 x15 (251 bytes) | voted 1/1
+03000FF1 03000B81 confirmed  derived | 03000B81 x23 (251 bytes) | between 03000FE0 and 03000FFC, both -470
+03001029 03000BB9 confirmed  derived | 03000BB9 x1 (251 bytes) | between 03001028 and 03001050, both -470
+030029F0 03002580 confirmed  exact   | 03002580 x22 (280 bytes) | voted 10/10
+030029F4 03002584 confirmed  exact   | 03002584 x22 (280 bytes) | voted 10/10
+030029F8 03002588 confirmed  exact   | 03002588 x22 (280 bytes) | voted 10/10
+03002A10 030025A0 region     exact   | memory on both sides moved -470 too | voted 88/88
+030032B8 03002E48 confirmed  exact   | 03002E48 x2 (1568 bytes) | voted 14/14
+03004150 03003CE0 confirmed  exact   | 03003CE0 x23 (195 bytes) | voted 4/4
+03005758 030052E8 confirmed  derived | 030052E8 x24 (6090 bytes) | between 03005158 and 03006ED0, both -470
+030059B4 03005544 confirmed  derived | 03005544 x24 (6090 bytes) | between 03005158 and 03006ED0, both -470
+03005DE0 03005970 confirmed  derived | 03005970 x24 (6090 bytes) | between 03005158 and 03006ED0, both -470
+03007000 03006B90 unverified near    |  | 03006F13+0xED (-470); next 03007F06 +0
+03007FF0 03007FF0 confirmed  exact   | 03007FF0 x17 (59 bytes) | voted 13/13
+03008000 03008000 unverified near    |  | 03007FFC+0x4 (+0); next none

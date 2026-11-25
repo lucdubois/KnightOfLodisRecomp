@@ -1,0 +1,1 @@
+c4_5600 worldmap prep prep_place battle0 b_menu b_move b_move2 b_status b_cursor b_rmenu b_rmenu_a b_select b_start b_l w_organize w_org_unit w_org_unit2 w_shop w_shop2 w_shop3 w_system b_turn_b b_turn_b2
