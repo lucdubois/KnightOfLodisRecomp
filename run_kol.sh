@@ -9,7 +9,7 @@ g="$1"; out="$2"; shift 2
 kol="$here/../KnightOfLodisRecomp-jp"
 case "$g" in
   atoe) exe="$kol/build/KnightOfLodisRecomp"; rom="$here/atoe/atoe.gba" ;;
-  atoj) exe="$kol/build-atoj/KnightOfLodisRecomp"; rom="$here/atoj/atoj.gba" ;;
+  atoj) exe="$kol/build-atoj/KnightOfLodisRecomp-jp"; rom="$here/atoj/atoj.gba" ;;
   *) echo "run_kol.sh: atoe or atoj" >&2; exit 2 ;;
 esac
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; cd "$out"

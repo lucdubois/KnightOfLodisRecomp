@@ -9,7 +9,7 @@ g="$1"; out="$2"; state="$3"; frames="$4"; w="${5:-384}"; h="${6:-216}"
 kol="$here/../KnightOfLodisRecomp-jp"
 case "$g" in
   atoe) exe="$kol/build/KnightOfLodisRecomp"; rom="$here/atoe/atoe.gba" ;;
-  atoj) exe="$kol/build-atoj/KnightOfLodisRecomp"; rom="$here/atoj/atoj.gba" ;;
+  atoj) exe="$kol/build-atoj/KnightOfLodisRecomp-jp"; rom="$here/atoj/atoj.gba" ;;
 esac
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; cd "$out"
 cp "$here/../KnightOfLodisRecomp/totkol.sav" game.sav
