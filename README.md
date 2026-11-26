@@ -22,6 +22,7 @@ Japan (ATOJ, `Tactics Ogre Gaiden`, SHA-1 ec257d64...).
 | `rig.py` | Both plain builds driven in step over TCP (frames, inputs, pictures, memory, states). `scripts_to_worldmap.py`, `scripts_to_battle.py` and `scripts_more_moments.py` use it. `Game('kol_atoe')` / `Game('kol_atoj', env={...})` are the full builds (memory, states; their own per-frame code does not run under `run_frames`, so no sheet dumps: `kol_keys.py` for those). |
 | `scan_source.py`, `wrap_source.py`, `make_region_table.py` | The source side: the game addresses in a C++ tree's code; wrap them in `usa()`; generate a region's table (with a report of what is not placed or weak). |
 | `make_ctl_table.py` | The table for `usa_ctl()`: offsets inside the window control block, placed from the changes report (voted, or inside a stretch that moved alike) or by a `ctl` line of the overrides file. |
+| `bare_offsets.py` | EWRAM read by a bare offset in the source (`ew[0x29D40]`), which `wrap_source.py` cannot see, with whether the table maps its address: each is written through `usa()` once it does (2026-11-26). |
 | `battle_list_evidence.py` | Where the Japanese game keeps the four fields of the battle's work block the weapon and spell lists are read from: both games' memory at the command menu, the ARMS list and the TALENT list. |
 | `sheet_shots.sh` | The second screen's sheet and unit list as PPMs from a full build (several states, EMBLEM page, slot taps), to compare builds. |
 | `jtext.py` | The Japanese ROM's text: name records and text-bank entries, kana shown as text. |

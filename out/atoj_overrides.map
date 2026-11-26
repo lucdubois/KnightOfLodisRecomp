@@ -14,6 +14,7 @@
 02014B50 02014AD0 guess    # no literal near it and its contents repeat every 0x80, so the images cannot tell; -80 as the buffers on both sides (02008440.., 02016440, 02018440)
 020376A0 020380D4 heap     # the Yes/No box (kol_vs_bot): +A34 at the 3 moments that have it
 02037B40 02038574 heap     # the unit list (kol_vs_bot): 02038574 in battle (11 moments), 02038520 on the Training setup screen (2)
+0202D90C 0202E2EC checked  # the scenes' full palette (kol_focus_present scene_fades): Thor state, map 98 before its fade: two EWRAM blocks equal the bright BG palette, 02000010 (the buffer) and this; 30 frames into the fade this one is unchanged while PAL and the buffer darken
 
 # Offsets inside the window control block / the battle's work block
 # (kol_region.h usa_ctl; read by make_ctl_table.py). These four are the
