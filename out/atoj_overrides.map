@@ -13,8 +13,13 @@
 02008440 020083C0 guess    # the map mirror: images say 020083C0 at 4 moments and 02007F6C at 4 (a mirror matches its source too); -80 is what every static buffer around it moved by
 02014B50 02014AD0 guess    # no literal near it and its contents repeat every 0x80, so the images cannot tell; -80 as the buffers on both sides (02008440.., 02016440, 02018440)
 020376A0 020380D4 heap     # the Yes/No box (kol_vs_bot): +A34 at the 3 moments that have it
-02037B40 02038574 heap     # the unit list (kol_vs_bot): 02038574 in battle (11 moments), 02038520 on the Training setup screen (2)
+02037B40 02038520 heap     # the unit list (kol_vs_bot), read in the preparation: 02038520 there (VS's deployment list, phase 2 sub 5: the same bytes as the USA list at 02037B40, roster order 00-12, +2C cursor, +2E scroll, +2F 13; 2026-11-26) and on the Training setup screen (2); 02038574 in battle (11 moments)
 0202D90C 0202E2EC checked  # the scenes' full palette (kol_focus_present scene_fades): Thor state, map 98 before its fade: two EWRAM blocks equal the bright BG palette, 02000010 (the buffer) and this; 30 frames into the fade this one is unchanged while PAL and the buffer darken
+02001184 02001864 checked  # war funds (kol_unit_data war_funds): 99,999,999 in both games at the same 10 paired states (worldmap..org_status); +6E0 as the save block's other fields
+020013BE 02001A9E checked  # the scene number (kol_rumble): equal in both games at the same 10 paired states (0x77); +6E0 as the save block's other fields
+020021BC 0200289C checked  # the time of day (kol_focus evening_room): equal at the same 10 paired states and changing with them (0 on the world map, 2 in the preparation and battle)
+0200283C 020297B0 checked  # the window control block's pointer (kol_widescreen Smooth Boxes): at the same 10 paired states it holds the USA pointer + A34, the heap's shift in Japan (the Yes/No box's too); the code's literal
+02002830 02000440 guess    # NOT FOUND: VS's Connecting-screen byte (kol_vs_cpu kScene; USA 0x02 on the Quest menu, 0x24 with +6 0x1A on Connecting). This neighbour placement reads 0 in all 10 paired states; no Japanese byte pair has the USA values there or on the Japanese Connecting screen, and none splits 14 paired states as the USA one does while also changing from the menu to Connecting (2026-11-26, regionmap states vs_qmenu/vs_pages). Unused in Japan since: VS starts at the link set-up there (kol_vs_cpu kVsAtSetUp; docs/REGIONS.md "VS in the Japanese game")
 
 # Offsets inside the window control block / the battle's work block
 # (kol_region.h usa_ctl; read by make_ctl_table.py). These four are the
