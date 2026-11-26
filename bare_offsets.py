@@ -29,7 +29,8 @@ for line in open(os.path.join(src, 'kol_region_atoj.inc')):
 # ew[0x...], ew + 0x..., and a read call's offset: rd32(ew.data(), 0x26CA8u)
 # (the form the composed map's pointer was missed in, 2026-11-26).
 use = re.compile(r'\b(ew|e|ewram)\s*(\[|\+)\s*0x([0-9A-Fa-f]{3,5})u?\b'
-                 r'|\brd(?:8|16|32)\s*\([^;]*?(?:ew|ewram)\w*[^;,]*,\s*0x([0-9A-Fa-f]{4,5})u?\b')
+                 r'|\brd(?:8|16|32)\s*\([^;]*?(?:ew|ewram)\w*[^;,]*,\s*0x([0-9A-Fa-f]{4,5})u?\b'
+                 r'|\br(?:8|16|32)\s*\(\s*0x([0-9A-Fa-f]{4,5})u?\s*\)')   # a local r32(0x2A238) (2026-11-26)
 const = re.compile(r'constexpr[^=;]*=\s*0x([0-9A-Fa-f]{4,5})u?\s*;[^\n]*(EWRAM|ewram|\bew\b)', re.I)
 named = re.compile(r'constexpr\s+[\w:]+\s+(k\w+)\s*=\s*0x([0-9A-Fa-f]{4,5})u?\s*;')
 uses = {}
@@ -41,7 +42,7 @@ for path in paths:
     for n, line in enumerate(text[path].splitlines(), 1):
         code = line.split('//')[0]
         for m in use.finditer(code):
-            off = int(m.group(3) or m.group(4), 16)
+            off = int(m.group(3) or m.group(4) or m.group(5), 16)
             if 0x100 <= off < 0x40000:
                 uses.setdefault(off, set()).add(f'{name}:{n}')
         for m in const.finditer(line):
