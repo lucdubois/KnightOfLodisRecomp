@@ -32,7 +32,7 @@ use = re.compile(r'\b(ew|e|ewram)\s*(\[|\+)\s*0x([0-9A-Fa-f]{3,5})u?\b'
                  r'|\brd(?:8|16|32)\s*\([^;]*?(?:ew|ewram)\w*[^;,]*,\s*0x([0-9A-Fa-f]{4,5})u?\b'
                  r'|\br(?:8|16|32)\s*\(\s*0x([0-9A-Fa-f]{4,5})u?\s*\)')   # a local r32(0x2A238) (2026-11-26)
 const = re.compile(r'constexpr[^=;]*=\s*0x([0-9A-Fa-f]{4,5})u?\s*;[^\n]*(EWRAM|ewram|\bew\b)', re.I)
-named = re.compile(r'constexpr\s+[\w:]+\s+(k\w+)\s*=\s*0x([0-9A-Fa-f]{4,5})u?\s*;')
+named = re.compile(r'\b(k\w+)\s*=\s*0x([0-9A-Fa-f]{4,5})u?\s*[;,]')   # also one of several in a statement (kBattleRecs = 0x1420u, kRecStride = ...)
 uses = {}
 paths = [p for p in sorted(glob.glob(os.path.join(src, '*.cpp')) + glob.glob(os.path.join(src, '*.h')))
          if not os.path.basename(p).startswith('kol_region_atoj')]
