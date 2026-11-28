@@ -607,6 +607,12 @@ struct Row {
 // Quit Game stays here too: it is how a computer with only a controller (the
 // Deck in Desktop Mode) leaves the game, and Debug is a dev build's.
 const Row kMain[] = {
+#if defined(__3DS__)
+    // The New 3DS (kol3ds, 2026-11-27): only what it has. X opens the menu;
+    // the 3DS's own switches are on Display and Graphics.
+    {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
+    {Kind::Page, 11, "Enhancements", "The 3D battlefield, its light,\nthe picture's scaling, cheats."},
+#else
     {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
     {Kind::Page, 11, "Enhancements", "Presets, display, graphics,\nsound, gameplay, cheats, mods."},
     {Kind::Page, 7, "Save States", "Every numbered state:\ntap one to load it."},
@@ -618,6 +624,7 @@ const Row kMain[] = {
 #endif
 #if KOL_DEV_TOOLS
     {Kind::Page, 1, "Debug", "Tools for testing."},   // (a public build has no Debug page: kol_dev.h)
+#endif
 #endif
 };
 // Page 10, Game Options: the cartridge's twelve, with its names and HELP.
@@ -633,6 +640,12 @@ const Row kGameOptionsPage[] = {
 // Page 11, Enhancements: ours, the mod, and the Technical page.
 const Row kEnhancements[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
+#if defined(__3DS__)
+    {Kind::Page, 9, "Display", "How the picture fills the\ntop screen."},
+    {Kind::Page, 4, "Graphics", "The battlefield in 3D,\nand its light."},
+    {Kind::Page, 5, "Gameplay", "Fast forward and\nquicker battles."},
+    {Kind::Page, 6, "Cheats", "Shortcuts past the\ngame's rules."},
+#else
     {Kind::Preset, 0, "Preset", "Sets the other options at once:\nEnhanced, or the game as it was."},
 #if defined(__ANDROID__)
     {Kind::Page, 9, "Display", "The picture's shape, to\nsuit this screen."},
@@ -645,6 +658,7 @@ const Row kEnhancements[] = {
     {Kind::Page, 6, "Cheats", "Shortcuts past the\ngame's rules."},
     {Kind::Mod, 0, "Mod", "Load a mod file made\nfor this game."},
     {Kind::Page, 12, "Technical", "The BIOS the game runs on,\nand the licenses."},
+#endif
 };
 // Page 12, Technical (2026-11-23, asked: the BIOS chosen from the menu, a
 // restart allowed, beside the licenses).
@@ -667,6 +681,10 @@ const Row kTechnical[] = {
 // Ratio comes before Window Size, whose sizes follow it.
 const Row kDisplay[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
+#if defined(__3DS__)
+    // The top screen: Integer 1:1, Smooth 1.5x filtered, Stretch 1.5x sharp.
+    {Kind::Scaling, 0, "Scaling", nullptr},
+#else
 #if !defined(__ANDROID__)
     {Kind::DisplayMode, 0, "Display", "A window, or the whole screen.\nAlt+Enter switches too."},
 #endif
@@ -683,9 +701,17 @@ const Row kDisplay[] = {
     // A second screen's own preset (2026-11-24, asked): page 13 for it.
     {Kind::Page, 15, "Bottom Shader", "RetroArch GLSL presets (.glslp)\nover the second screen."},
 #endif
+#endif
 };
 const Row kGraphics[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
+#if defined(__3DS__)
+    // The 3DS's own renderer: Perspective is its 3D battlefield (the slider
+    // sets the depth), Shadows its baked light (sun, shade, occlusion).
+    {Kind::Setting, static_cast<int>(Setting::Perspective), "3D Battlefield",
+     "The battle map in 3D, deep\nwith the 3D slider."},
+    {Kind::Shadows, 0, "Light", "The sun's shadows and the\nshade of walls and corners."},
+#else
     {Kind::View, 0, "View Size", "Size of the battlefield view.\nWider shows more of the map."},
     {Kind::Setting, static_cast<int>(Setting::Perspective), "Perspective",
      "The battlefield shrinks with\ndistance, like a real camera."},
@@ -724,9 +750,34 @@ const Row kGraphics[] = {
      "The sky's colours blend\nwithout bands."},
     {Kind::Setting, static_cast<int>(Setting::SmoothPacing), "Smooth Pacing",
      "Frames at the screen's 60 Hz;\nthe game runs 0.5% faster."},
+#endif
 };
 const Row kGameplay[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
+#if defined(__3DS__)
+    // The New 3DS: the speed-ups (asked 2026-11-27). No fast forward: the
+    // game alone takes ~14 of a battle frame's 16.7 ms there, ~1.2x at most.
+    // Fast Actions and Quick Enemy Turns start off on it (kol3ds options3ds):
+    // the work they fold into a frame takes about as long on the 3DS, so the
+    // game's paced waits became frozen frames.
+    {Kind::Setting, static_cast<int>(Setting::FastLoading), "Fast Loading",
+     "Screens load quicker than\nthe cartridge did."},
+    {Kind::Setting, static_cast<int>(Setting::FastActions), "Fast Actions",
+     "No pause before each\nbattle action."},
+    {Kind::Setting, static_cast<int>(Setting::FastWalk), "Fast Walking",
+     "Units walk twice as fast,\nevery side."},
+    {Kind::Setting, static_cast<int>(Setting::QuickEnemy), "Quick Enemy Turns",
+     "The enemy decides its move\nat once."},
+    // Fast Attacks and Fast Spells, the 3DS's own (kol3ds options3ds.cpp):
+    // KoL's run two game frames to a shown one through gbarecomp's host loop,
+    // which the 3DS neither uses nor has the CPU for; there the actors'
+    // animations run twice a frame instead: a strike 300 -> 235 frames, a
+    // spell 8-16% shorter, at no cost (2026-11-27).
+    {Kind::Setting, static_cast<int>(Setting::FastAttack), "Fast Attacks",
+     "Attack animations play twice\nas fast; a strike 1/5 shorter."},
+    {Kind::Setting, static_cast<int>(Setting::FastSpells), "Fast Spells",
+     "Spells' animations play twice\nas fast; a spell 1/10 shorter."},
+#else
     {Kind::Setting, static_cast<int>(Setting::SwapFace), "Swap Face Buttons",
      "A and B trade places,\nand X and Y."},
     {Kind::Setting, static_cast<int>(Setting::AnalogCursor), "Analog Cursor",
@@ -747,9 +798,14 @@ const Row kGameplay[] = {
     {Kind::Setting, static_cast<int>(Setting::FastSpells), "Fast Spells",
      "A spell or an item's use\nplays twice as fast."},
     {Kind::VsMode, 0, "VS Mode", "VS's other player: the computer, or\none on this network (Exchange too)."},
+#endif
 };
 const Row kCheats[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
+#if defined(__3DS__)
+    {Kind::Setting, static_cast<int>(Setting::DebugNoEncounters), "No Random Battles",
+     "No random battles when\ntravelling on the world map."},
+#else
     {Kind::Setting, static_cast<int>(Setting::ShopAnywhere), "Shop Anywhere",
      "The Shop button works on the\nworld map away from towns."},
     {Kind::Setting, static_cast<int>(Setting::DebugNoEncounters), "No Random Battles",
@@ -758,6 +814,7 @@ const Row kCheats[] = {
      "L2 goes back a second at a\ntime, as held. Uses memory."},
     // (No Numbered States row: always on, the only way a player makes states; the
     // user, 2026-11-16, wanted it not to be a setting.)
+#endif
 };
 const Row kSoundPage[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
