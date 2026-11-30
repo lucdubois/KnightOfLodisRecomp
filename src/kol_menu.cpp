@@ -609,9 +609,13 @@ struct Row {
 const Row kMain[] = {
 #if defined(__3DS__)
     // The New 3DS (kol3ds, 2026-11-27): only what it has. X opens the menu;
-    // the 3DS's own switches are on Display and Graphics.
+    // the 3DS's own switches are on Display and Graphics. Save States since
+    // 2026-11-30 (kol3ds takes the state requests between frames), and
+    // Achievements (kol3ds's cheevos3ds: HTTP and the system's keyboard).
     {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
     {Kind::Page, 11, "Enhancements", "The 3D battlefield, its light,\nthe picture's scaling, cheats."},
+    {Kind::Page, 7, "Save States", "Every numbered state:\ntap one to load it."},
+    {Kind::Page, 8, "Achievements", "RetroAchievements: log in and\nsee what you have unlocked."},
 #else
     {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
     {Kind::Page, 11, "Enhancements", "Presets, display, graphics,\nsound, gameplay, cheats, mods."},
