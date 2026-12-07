@@ -24903,3 +24903,27 @@ Not done: an in-game play of the mod; the Windows, AppImage and release
 builds; the parts of the mod no state reached (the level cap, the shop price, 0813E3BC, 0811BBBE, the 08134B86
 rewrite). The mod is someone else's work: shipping its compiled code in a
 release is the user's call, with its author's permission.
+
+## Lifted walls showed through the move range (2026-12-07)
+
+Reported on the Thor (states/thor_mod/0001, map 2, Alphonse's move range;
+saved with the TO_KoL_Enhanced mod loaded, but the mod is not the cause):
+the outlines of the lifted walls showed behind the movement tiles, gone with
+Lifted Walls off. The game paints the range into the map's own BG0/BG1
+tiles, so a range tile over a BG1 step is lifted with the wall. Its texels
+took the lifted wall's own occlusion and shade in full, while the floor's
+range pixels keep only 0.4 of any shading (`range_keep`, since 10-14): the
+wall's shape came out as a faint grey figure on the white tiles. Gone with
+shadows and occlusion off, so it was the light, not the place.
+
+Now a lifted wall's texel on the range (kol_perspective `range_lift`) takes
+its occlusion, its shade and the darkness through `range_keep`, and none of
+the wet look (`range_plain`), as the range's other pixels.
+`KOL_RANGE_LIFT_SHADED=1`: as before (byte for byte).
+
+Checked headless with the Thor's enhancements.cfg settings and its
+drawn_heights.cfg (our rain off, so runs are deterministic): 124 pixels
+change, 122 of them the tile below Alphonse, where the figure is gone; the
+two render invariants hold (66e13ab2 / 9054c456). The Mac draws without
+GL, so the disc depth of field was not in the picture. APK 16:22, not seen
+on the Thor.

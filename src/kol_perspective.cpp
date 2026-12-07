@@ -807,6 +807,17 @@ bool range_plain(const kol::ScenePixels& sp, std::size_t k) {
     static const bool off = kol::env_set("KOL_RANGE_EFFECTS");
     return !off && sp.range && sp.range[k];
 }
+// A lifted wall's texel on the range's tiles (Lifted Walls: the game paints
+// the range into the map's own BG0/BG1 tiles, so a range tile over a BG1
+// step is lifted with it) takes its occlusion, shade and darkness as the
+// range's pixels do (range_keep) and none of the wet look (range_plain):
+// lit in full, the walls' shapes showed through the tiles as faint outlines
+// (states/thor_mod/0001, map 2, the tiles below Alphonse; gone with Lifted
+// Walls off). KOL_RANGE_LIFT_SHADED=1: lit in full, as before.
+bool range_lift(const kol::ScenePixels& sp, std::size_t k) {
+    static const bool off = kol::env_set("KOL_RANGE_LIFT_SHADED");
+    return !off && sp.range && sp.range[k];
+}
 
 // The lamps' light on scene pixel k this frame, 0..255 (ScenePixels::glow,
 // the pool cached per view). With the flame's lean (kol_focus g_glow_lx):
@@ -5609,6 +5620,7 @@ void fill_card(const CardFill& cf, int bi) {
                                          : with_fire(lamp_light(sp, fk));
             f = dark_light(sp, g, (b.surface || b.scenery) && sp.lamp_shade ? sp.lamp_shade[fk] : 0u, wl,
                            by_foot ? foot_dark : dark_at(sp, fk));
+            if (b.surface && range_lift(sp, k)) f = range_keep(sp, k, f);
             if (sp.lamp_pal && (b.surface || b.scenery || b.prop) && f > sp.dark)   // (a unit: its own palette)
                 lamp_palette(sp, sp.atlas_rgb + a * 3, (f - sp.dark) / (1.0f - sp.dark));
         }
@@ -5620,7 +5632,7 @@ void fill_card(const CardFill& cf, int bi) {
         // column (x - kx - ox) as the scene's walls do, by its own
         // height (the scene keeps the wall's; the ground behind it
         // is kept apart, g_under_*).
-        if (wet_card.ok && (b.surface || b.prop) && !b.fire && !b.effect) {
+        if (wet_card.ok && (b.surface || b.prop) && !b.fire && !b.effect && !(b.surface && range_lift(sp, k))) {
             const WetV& v = wet_card.v;
             float c[3] = {static_cast<float>(sp.atlas_rgb[a * 3]), static_cast<float>(sp.atlas_rgb[a * 3 + 1]),
                           static_cast<float>(sp.atlas_rgb[a * 3 + 2])};
@@ -5636,10 +5648,13 @@ void fill_card(const CardFill& cf, int bi) {
         // Lifted terrain is terrain: its texels take its own
         // occlusion here (the scene's pixel there is the surface
         // behind, and takes that one's below).
-        if (b.surface && sp.lift_ao && sp.lift_ao[k] < 255u)
+        if (b.surface && sp.lift_ao && sp.lift_ao[k] < 255u) {
+            unsigned la = sp.lift_ao[k];
+            if (range_lift(sp, k)) la = static_cast<unsigned>(std::lround(255.0f * range_keep(sp, k, la / 255.0f)));
             for (int ch = 0; ch < 3; ++ch)
                 sp.atlas_rgb[a * 3 + ch] = static_cast<std::uint8_t>(
-                    (sp.atlas_rgb[a * 3 + ch] * sp.lift_ao[k] + 127u) / 255u);
+                    (sp.atlas_rgb[a * 3 + ch] * la + 127u) / 255u);
+        }
         // In the terrain's shadow, as the atlas's own texels. A
         // hidden texel keeps the atlas's colour, which kol_focus
         // shaded already: shaded again, a unit behind another
@@ -5655,7 +5670,7 @@ void fill_card(const CardFill& cf, int bi) {
                                                                 shade_soft)
                                  : 1.0f;
         if (own || shade_twice) {
-            const float f = card_f;
+            const float f = b.surface && range_lift(sp, k) ? range_keep(sp, k, card_f) : card_f;
             if (f < 1.0f)
                 for (int ch = 0; ch < 3; ++ch)
                     sp.atlas_rgb[a * 3 + ch] = static_cast<std::uint8_t>(
