@@ -67,6 +67,7 @@ enum class Setting {
     DebugNoSecondScreen,  // as a device with one screen: BACK pauses and shows the options menu over the game (SecondScreen.java)
     SwapFace,         // A <-> B and X <-> Y on the controller (kol_actions pad_swap_set)
     Rewind,           // Cheats: L2 and the on-screen button go back in time (gbarecomp rewind); off by default
+    VSync,            // desktop: each picture waits for the display's refresh, none torn (gbarecomp g_host_vsync); on by default
     Count
 };
 
@@ -126,6 +127,10 @@ const char* width_choice_label(unsigned i);
 unsigned width_choice_width(unsigned i);
 unsigned width_choice_height(unsigned i);
 unsigned width_choice_current();
+// The list's largest size (480x270 at 16:9, 432x270 at 16:10, ...): flagged
+// experimental in the menu (2026-12-03, asked): the maps were not made to be
+// seen that large. Never the authentic 240x160.
+bool width_choice_experimental(unsigned i);
 // The size the PLAYER chose, or 0 when settings were never initialised (the
 // desktop runner, which takes its size from the command line and must not be
 // resized behind its back). The scene policy reads these to decide what to

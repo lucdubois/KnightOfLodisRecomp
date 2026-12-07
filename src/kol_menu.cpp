@@ -699,6 +699,11 @@ const Row kDisplay[] = {
     {Kind::Scaling, 0, "Scaling", nullptr},   // help by value (scaling_choice_help)
 #if defined(__ANDROID__)
     {Kind::BottomScaling, 0, "Bottom Screen", nullptr},   // the same, for a second screen
+#else
+    // Desktop only (2026-12-03, asked: tearing reported on Windows). Android's
+    // presents already wait for the display.
+    {Kind::Setting, static_cast<int>(Setting::VSync), "V-Sync",
+     "Each picture waits for the\nscreen's refresh: no tearing."},
 #endif
     {Kind::Page, 13, "Shader", "RetroArch GLSL presets (.glslp)\nover the picture."},
 #if defined(__ANDROID__)
@@ -1269,7 +1274,9 @@ Text value_text(const Art& a, const Row& r) {
             const unsigned i = width_choice_current();
             if (width_choice_width(i) == 240u && width_choice_height(i) == 160u)
                 return encode("Original");
-            std::snprintf(buf, sizeof buf, "%ux%u", width_choice_width(i), width_choice_height(i));
+            // The largest size is marked experimental (2026-12-03, asked).
+            std::snprintf(buf, sizeof buf, "%ux%u%s", width_choice_width(i), width_choice_height(i),
+                          width_choice_experimental(i) ? " Exp." : "");
             return encode(buf);
         }
         case Kind::Blur: {   // OFF, or on at a strength
@@ -3129,6 +3136,9 @@ bool menu_render(std::uint32_t* argb) {
         const std::size_t cut = why.size() > 31 ? why.rfind(' ', 31) : std::string::npos;
         if (cut != std::string::npos && cut > 0) why[cut] = '\n';
         help = encode(why.c_str());
+    } else if (sel.kind == Kind::View && width_choice_experimental(width_choice_current())) {
+        // The largest size, chosen: why it is marked (2026-12-03, asked).
+        help = encode("Experimental: the maps were\nnot made for a view this big.");
     } else if (sel.kind == Kind::BottomScaling) {
         const int e = bottom_scaling_exact();
         help = encode(e < 0   ? "The same, for a second screen:\nthere is none here."

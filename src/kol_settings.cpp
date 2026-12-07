@@ -39,12 +39,13 @@ constexpr int kCount = static_cast<int>(Setting::Count);
 // the occlusion on, which start off. The water starts on: it only acts
 // where the scene is composed (the perspective or the light). Plant sway
 // starts on: it only acts on lifted props. The new rain starts on: it only
-// acts where the scene is composed.
+// acts where the scene is composed. V-Sync starts on (2026-12-03: players on
+// Windows saw tearing since the OpenGL switch); it only acts on a desktop.
 bool g_on[kCount] = {true, true, true, false, false, false, true, false, false, false,
                      false, false, false, false, false, false, false, false, true,
                      false, false, false, false, false, false, true, true, true, true,
                      false, false, false, false, false, true, true, true, false, false, true, true, true,
-                     false, false, false};
+                     false, false, false, true};
 // The layer switches are for the moment: never saved, never loaded.
 bool persisted(int i) {
     return i < static_cast<int>(Setting::DebugHideBG0) || i > static_cast<int>(Setting::DebugHideOBJ);
@@ -296,7 +297,7 @@ const char* const kKeys[kCount] = {"highlight", "second_screen",
                                    "bump_map", "special_effects", "fast_actions",
                                    "fast_walk", "quick_enemy", "fast_attack", "own_rain", "wet_rain",
                                    "smooth_boxes", "debug_numbered_states", "fast_spells", "smooth_sky", "own_snow", "smooth_pacing",
-                                   "debug_no_second_screen", "swap_face", "rewind"};
+                                   "debug_no_second_screen", "swap_face", "rewind", "vsync"};
 const char* const kLabels[kCount] = {"See-through move range",
                                      "Second screen panel",
                                      "Rain across the whole screen",
@@ -341,7 +342,8 @@ const char* const kLabels[kCount] = {"See-through move range",
                                      "Smooth pacing (frames at the display's 60 Hz; the game 0.46% faster)",
                                      "Debug: no second screen (BACK pauses and shows the menu)",
                                      "Swap face buttons (A/B, X/Y)",
-                                     "Rewind (L2)"};
+                                     "Rewind (L2)",
+                                     "V-Sync (each picture waits for the display's refresh; no tearing)"};
 
 // enhancements.cfg's settings_version=: 2 since lifting went back into
 // Enhanced (2026-11-20); a file without it is older, and is moved to the new
@@ -375,6 +377,15 @@ void apply(Setting s) {
             // the GBA's 59.7275 (gbarecomp runtime_set_frame_rate; the audio
             // bridge follows it).
             gbarecomp::runtime_set_frame_rate(g_on[static_cast<int>(Setting::SmoothPacing)] ? 60.0 : 0.0);
+            break;
+        case Setting::VSync:
+            // A desktop window's presents wait for the display's refresh
+            // (gbarecomp g_host_vsync, set at its next present). Android's
+            // presents are the display's own (present times); the 3DS has
+            // its own host.
+#if !defined(__3DS__)
+            gbarecomp::g_host_vsync = g_on[static_cast<int>(Setting::VSync)] ? 1 : 0;
+#endif
             break;
         case Setting::DebugHideBG0:
         case Setting::DebugHideBG1:
@@ -463,6 +474,7 @@ void save() {
 }  // namespace
 
 unsigned width_choice_count() { return g_choice_count; }
+bool width_choice_experimental(unsigned i) { return i > 0u && i + 1u == g_choice_count; }
 
 const char* width_choice_label(unsigned i) {
     return i < g_choice_count ? g_choices[i].label : "";

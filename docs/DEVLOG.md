@@ -24748,6 +24748,42 @@ one): the two recordings are identical sample for sample except frames
 898.6..914.5, where the build before played the title music (peak 10674) and
 this one plays zeros. The user confirmed it on the Thor.
 
+
+## V-Sync on a computer (2026-12-03)
+
+Players reported tearing on Windows. Since 1.2 a Windows window draws with
+OpenGL (for the shader presets, the disc depth of field and the GL warp
+mesh), and gbarecomp presented it with no swap interval, so nothing kept
+a picture from changing mid-refresh. Direct3D 11's flip model had hidden
+that before. Options > Enhancements > Display > **V-Sync** (desktop
+only, on by default; `vsync=` in enhancements.cfg) sets gbarecomp's
+`g_host_vsync` (ENHANCEMENTS "V-Sync, a game's choice"): each present waits
+for the display's refresh. The pacer stays the clock, so the game's speed,
+its music and fast-forward are as they were. Only the player app sets it
+(the dev runner calls no `settings_init`, so its runs are as before), and
+never on a software renderer (headless runs).
+
+Checked: the Mac and Windows builds compile; the Display page's row and its
+help (`KOL_MENU_PPM`, from `battle0.state`); a dummy-driver run with
+`KOL_SETTINGS_ON=vsync` stays `vsync=no` with no `host_window: vsync` line.
+Not checked: a real window. No windowed run on the Mac, and Wine runs on the
+null driver have no GL. The tearing fix itself needs a Windows PC, in a
+window and in full screen.
+
+## The largest view size flagged experimental (2026-12-03)
+
+Asked: the highest view size marked as experimental. The last size of the
+chosen shape's list (480x270 at 16:9, 432x270 at 16:10, 420x280 at 3:2,
+360x270 at 4:3, 280x280 at 1:1) reads e.g. "480x270 Exp." in Graphics > View
+Size, and its help, while it is chosen, says the maps were not made for a
+view this big (kol_settings `width_choice_experimental`, kol_menu). Nothing
+else changes: it can still be chosen, and only 480-wide sizes stay out of
+the automatic picks (`auto_pickable`, as since 2026-11-21).
+
+Checked headless in player mode (`--data-dir` with an enhancements.cfg,
+dummy video, `KOL_MENU_PPM`): 16:9 480x270 and 4:3 360x270 show the mark
+and the help; 384x216 and Original show neither.
+
 ## Clear Move Range opaque again after the unit sheets (2026-12-07)
 
 Reported again: B on a unit (its sheets), B back to the battle, A, and the
