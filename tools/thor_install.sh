@@ -9,7 +9,15 @@ APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 BACKUP="$HOME/thor_slots_backup"
 
 [ -f "$APK" ] || { echo "No APK at $APK (build it first)"; exit 1; }
-"$ADB" get-state >/dev/null 2>&1 || { echo "Thor not connected (adb get-state failed)"; exit 1; }
+# Other devices may be attached too (a TV over the network, an emulator):
+# every adb call below goes to the Thor, found by its model.
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+    ANDROID_SERIAL=$("$ADB" devices -l | awk '/ device / && /model:AYN_Thor/ { print $1; exit }')
+    [ -n "$ANDROID_SERIAL" ] || { echo "Thor not connected (no AYN_Thor in adb devices)"; "$ADB" devices -l; exit 1; }
+    export ANDROID_SERIAL
+fi
+"$ADB" get-state >/dev/null 2>&1 || { echo "Thor not connected (adb get-state failed for $ANDROID_SERIAL)"; exit 1; }
+echo "Thor: $ANDROID_SERIAL"
 
 echo "APK: $(date -r "$APK" '+%Y-%m-%d %H:%M')  $(du -h "$APK" | cut -f1)"
 mkdir -p "$BACKUP"
