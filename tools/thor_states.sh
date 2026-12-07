@@ -9,7 +9,14 @@ ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/states/thor"
 
-"$ADB" get-state >/dev/null 2>&1 || { echo "Thor not connected (adb get-state failed)"; exit 1; }
+# Other devices may be attached too (a TV over the network, an emulator):
+# every adb call below goes to the Thor, found by its model.
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+    ANDROID_SERIAL=$("$ADB" devices -l | awk '/ device / && /model:AYN_Thor/ { print $1; exit }')
+    [ -n "$ANDROID_SERIAL" ] || { echo "Thor not connected (no AYN_Thor in adb devices)"; "$ADB" devices -l; exit 1; }
+    export ANDROID_SERIAL
+fi
+"$ADB" get-state >/dev/null 2>&1 || { echo "Thor not connected (adb get-state failed for $ANDROID_SERIAL)"; exit 1; }
 # (exec-out does not pass the device's exit status back: look at what ls says.)
 if [ -z "$("$ADB" exec-out "run-as com.koldecomp.game sh -c 'ls files/states 2>/dev/null'")" ]; then
     echo "No numbered states on the Thor yet (Debug > Numbered States, then L3+R)"
