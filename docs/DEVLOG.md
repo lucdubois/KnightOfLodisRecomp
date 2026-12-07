@@ -24747,3 +24747,34 @@ with the menu open, `GBARECOMP_AUDIO_RAW`, the build before against this
 one): the two recordings are identical sample for sample except frames
 898.6..914.5, where the build before played the title music (peak 10674) and
 this one plays zeros. The user confirmed it on the Thor.
+
+## Clear Move Range opaque again after the unit sheets (2026-12-07)
+
+Reported again: B on a unit (its sheets), B back to the battle, A, and the
+move range came up opaque. The fix of 2026-11-02 (inked cells read again by
+their tile's art) had been undone by the map 84 fix of 2026-11-10 (the
+palette gate): while index 1 of banks 0-3 disagrees, `highlight_tick` and
+`highlight_world_tick` returned before recording anything. Back from the
+sheets the banks disagree until a range is shown (the range writes its
+colour to all four), so the cells still holding the window's art were read
+again only on the frame A painted the range over them: never seen clean,
+no shadow, opaque. `KOL_HIGHLIGHT_DEBUG` on states/thor/0104 (A, B to clear
+the range, then B, B, A): 950 inked cells on the first frame back, nothing
+read until the range's frame, 93 never recorded.
+
+Now the gate covers only what needs the highlight's colour: the blend
+(`g_ws_bg_underlay_layers`) and the lit mask (`highlight_world_lit`). Clean
+cells are recorded whatever the palette: a tile with no index-1 pixel is
+terrain either way.
+
+Checked (dev build, player mode at 320x200, guest dumps with and without
+`KOL_WS_NO_HIGHLIGHT_BLEND`): A, B, then B, B, A blends 3256 px (was 515;
+the working range 3264); B, B, A at once 3258 (was 511); A, B, A
+byte-identical. A at once on 0104 is see-through now (3250 px changed, sand
+and water under the right cells): its 106 inked cells at the load were
+window art, not a range, so this state was never the "loaded into an open
+range" case it was taken for. Byte-identical present and guest dumps, old
+vs new: thor/0183 at presents 60, 330, 600 and thor/0182 (map 84), thor/0164
+(map 76, banks disagree), thor/0178, S_move_highlight, T_move_highlight2,
+AB_battle_prep at 60 and 200. Invariants: 240 `66e13ab2`, anchor-off 284
+`9054c456`, centre-240 0/160.

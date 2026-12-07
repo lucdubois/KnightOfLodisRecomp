@@ -92,8 +92,14 @@ bool g_enabled = true;
 // own (kol_focus range_keep): pale dashes in the shape of the crystals'
 // outlines over the shaded stairs behind them (states/thor/0183, the user
 // saw the crystals' outline on the stairs). While the banks
-// disagree there is no highlight colour: nothing is recorded, blended or
-// handed out as lit. KOL_HIGHLIGHT_ANY_PALETTE=1: as before.
+// disagree there is no highlight colour: nothing is blended or handed out
+// as lit. KOL_HIGHLIGHT_ANY_PALETTE=1: as before.
+// Clean cells are still recorded meanwhile: a tile with no index-1 pixel is
+// terrain whatever the palette says. Back from the unit sheets the banks
+// disagree until a range is shown (the range writes its colour to all four),
+// and the cells that still held the window's art were read again only once
+// the range was already painted over them: never seen clean, opaque
+// (states/thor/0104: A, B, then B, B, A).
 bool g_reserved = true;
 int g_stat_shadowed = 0;
 int g_stat_fallback = 0;
@@ -371,8 +377,9 @@ void highlight_tick() {
         };
         g_reserved = any_palette || !pal ||
                      (colour(0) == colour(1) && colour(0) == colour(2) && colour(0) == colour(3));
+        // (Recording below goes on either way: only the blend and the lit
+        // mask need the highlight's colour.)
         gba::g_ws_bg_underlay_layers = g_reserved ? 0x3u : 0x0u;
-        if (!g_reserved) return;   // (the shadows stay as they were)
     }
 
     for (int b = 0; b < kLayers; ++b) {
@@ -456,7 +463,8 @@ void highlight_tick() {
 void highlight_world_tick() {
     if (!g_installed || !g_enabled || !g_world_on || !g_vram || !g_io) return;
     if (!is_battle_scene()) return;   // highlight_tick has already reset
-    if (!g_reserved) return;          // no highlight colour this frame
+    // (Read with no highlight colour too: see g_reserved. Nothing is handed
+    // out then: highlight_world_lit checks it.)
     // Only a map verified THIS frame against what the guest drew is read. A
     // frame it does not verify leaves the shadow as it was.
     if (!map_source_armed()) return;
