@@ -24797,3 +24797,73 @@ apart in the battle; `GBARECOMP_SHARP_NO_WARP=1` gives the old picture byte
 for byte; Stretch, Integer and all three modes on the sheet unchanged. The
 user checked it under Wine through the GL warp mesh. The Android library
 builds; not run on a device.
+
+## TO_KoL_Enhanced: a mod that changes code, compiled (2026-12-07)
+
+Asked: support the TO_KoL_Enhanced_v1.0.bps mod. It changes the game's code
+(the level cap, shop prices, ten times the war funds after a battle, EXP),
+so the build refused it at load: it runs the stock ROM's code compiled. The
+user chose the second of three routes: compile only the mod's changed and
+new routines into the program and switch them in only for that mod's code
+(keyed on the code's bytes, so a release of the mod that changes only data
+still plays). The user's condition: the base game must not break.
+
+How (gbarecomp ENHANCEMENTS "A mod that changes code, compiled" has the
+runtime side):
+
+- `code_mods/<name>.bps` (ignored by git: the mod is its author's) and
+  `tools/build_code_mods.sh`: applies the patch (`tools/code_mods/apply_bps.py`,
+  every CRC checked), recompiles the patched ROM with game.toml (its
+  `[identity]` alone changed) into a scratch folder, and gbarecomp's
+  `tools/code_mod_extract.py` writes `generated_mods/<name>.cpp` (ignored,
+  regenerated like `generated/`). Run it again after every regeneration of
+  `generated/`.
+- Both CMakeLists link `generated_mods/*.cpp` into the USA program only
+  (desktop `KOL_REGION` ATOE, Android `main`; the mod is made against the
+  USA ROM).
+- The player picks it as any patch (the Mod setting). With it the game has
+  its own save and states (`totkol-<sha1 8>.sav`, the patched ROM's SHA-1
+  in each state) and no achievements, as for every patch.
+
+For this mod: 13 changed + 25 new routines (223 dispatch entries) compiled
+from 446 bytes of the patched ROM; 143 changed bytes of compiled stock code
+(10 of them outside every routine kept: a literal and padding the patch's
+code no longer reaches); 30 stock routines gone (pieces of the three
+routines it rewrote); 286 stale stock instructions and entries.
+
+Checked (Mac dev build):
+
+- **The game without the mod:** the two render invariants (66e13ab2 /
+  9054c456, 480 as before); the program before this work and this one on 7
+  states x 600 frames (B_rictor, BL, DO, EV, GC, HJ, EM): picture and every
+  memory (EWRAM, IWRAM, VRAM, OAM, palette, I/O) identical, FULLY_STATIC, no
+  code-mod line. Time on EM, 6000 frames, ABBA x2: 25.84 s before, 25.80 s
+  now. A first version tested the mod's pointer before every instruction and
+  cost ~0.8%; the test now rides on the force-interp hook's null test, which
+  was already there, and the per-instruction function's hot path is the old
+  instruction sequence.
+- **The mod against the reference interpreter** (`GBARECOMP_FORCE_INTERP=1`,
+  the whole game interpreted from the patched bytes; states with the
+  patched ROM's SHA-1 in the session scratchpad): BL, GC, B_rictor over 1200
+  frames identical (20, 23 and 0 dispatches into the mod), and a battle won
+  (`KOL_AUTO_WIN_ANY=1` on BL, 3000 frames: one trap of stock code at a
+  changed instruction, the funds +2000 where the stock game gives +200)
+  identical. DO_overworld differs, but the mod never ran there and the stock
+  game differs compiled vs interpreted on it as well (283 EWRAM bytes at 1200
+  frames): a pre-existing divergence of the interpreter on that state, not
+  looked into.
+- **Updates:** the same mod as an IPS file switches in (it is the code that
+  is matched, not the file); one more changed data byte still switches in;
+  one more changed code byte is refused ("144 changed code bytes, the mod
+  knows 143"); a mod file made against another `generated/` is refused
+  ("make it again").
+- With the mod in, the game takes ~3.4% longer headless (26.7 vs 25.85 s
+  for 6000 frames on EM): the trap's page test before every instruction.
+
+The Android debug APK builds with it (15:54): the mod's routines are in
+`libmain.so` and not in `libmain_jp.so`. Not installed, not run on a device.
+
+Not done: an in-game play of the mod; the Windows, AppImage and release
+builds; the parts of the mod no state reached (the level cap, the shop price, 0813E3BC, 0811BBBE, the 08134B86
+rewrite). The mod is someone else's work: shipping its compiled code in a
+release is the user's call, with its author's permission.

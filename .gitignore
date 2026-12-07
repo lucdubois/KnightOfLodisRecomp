@@ -6,6 +6,10 @@ totkol.gba
 # Derivative of the copyrighted ROM — regenerate locally with
 # gba_recompile (see README.md). Never hand-edited, never committed.
 /generated/
+# Code mods (tools/build_code_mods.sh): the mods' patches are their authors',
+# and what is compiled from them is regenerated like generated/.
+/code_mods/
+/generated_mods/
 recompile.log
 recomp_master_misses*.toml.frag
 recomp_seed_proposals.toml

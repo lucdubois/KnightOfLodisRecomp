@@ -54,6 +54,14 @@ if(EXISTS "${KOL_GENERATED_DIR}/symbol_map.cpp")
     list(APPEND KOL_GENERATED_SOURCES
         "${KOL_GENERATED_DIR}/symbol_map.cpp")
 endif()
+# Code mods (tools/build_code_mods.sh): a mod that changes the game's code,
+# its changed routines compiled, switched in only for that mod's patch. The
+# mods are made against the USA ROM, so the USA program alone has them.
+if(KOL_REGION STREQUAL "ATOE")
+    file(GLOB KOL_CODE_MOD_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/generated_mods/*.cpp")
+    list(APPEND KOL_GENERATED_SOURCES ${KOL_CODE_MOD_SOURCES})
+endif()
 if(KOL_GENERATED_SHARDS STREQUAL "")
     message(WARNING
         "generated/recompiled_*.cpp not found. Run "
