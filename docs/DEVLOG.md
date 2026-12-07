@@ -24778,3 +24778,22 @@ vs new: thor/0183 at presents 60, 330, 600 and thor/0182 (map 84), thor/0164
 (map 76, banks disagree), thor/0178, S_move_highlight, T_move_highlight2,
 AB_battle_prep at 60 and 200. Invariants: 240 `66e13ab2`, anchor-off 284
 `9054c456`, centre-240 0/160.
+
+## Smooth scaling did nothing in battles (2026-12-07)
+
+Reported on Windows: Options > Display > Scaling > Smooth did not soften
+the picture. It did on flat screens (menus, the unit sheets) but not in a
+battle: gbarecomp skipped its sharp prescale under a present-time warp, and
+the perspective drew straight to the window, nearest at the fractional
+scale. Present dumps at 3.125x (state thor/0104, a 1000x625 window): Smooth
+and Stretch byte-identical in the battle, 192,896 px apart on the unit
+sheet. Every desktop build and Android alike (not seen on the Thor, which
+fills at exactly 4x).
+
+gbarecomp `1dc1b12` (`present_job_sharp`; ENHANCEMENTS "Sharp scaling
+under a present-time warp") draws the warp at the whole multiple into the
+prescale target and stretches it linear, as a flat frame. Now 216,934 px
+apart in the battle; `GBARECOMP_SHARP_NO_WARP=1` gives the old picture byte
+for byte; Stretch, Integer and all three modes on the sheet unchanged. The
+user checked it under Wine through the GL warp mesh. The Android library
+builds; not run on a device.
