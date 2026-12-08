@@ -25801,3 +25801,232 @@ emblems; a swipe left then right: emblems, stats. The same on EH (a
 unit's profile from the world map) and in the Japanese build (b_status:
 its EMBLEM page). Not done: R's row of icons over the window (the same
 row as Organize's, EC). Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: a long press shows the HELP (2026-12-08)
+
+Asked: "Can a long click and hold on a weapon (or any other interface zone
+that supports help text) show the help text as if we pressed select and
+went to that part?" On a unit's status window (0319_character_sheet),
+Select brings up the game's HELP: a hand (drawn on a layer, no sprite) on
+one of the window's rows, the D-pad moving it from row to row, A opening
+the row's box, A or B turning its pages (the last one closes it), B with
+the hand up leaving. The window control block keeps it: +0x61A6 is 1 with
+the hand up and 3 with a box, the rows are at [+0x6188] (in ROM for the
+stats page, 0x0860E568; built in EWRAM for the EMBLEM page), the hand's
+row is u16 +0x618E. A row is 12 bytes: the help id, its kind, x and y
+(u16 each), then the rows the hand goes to with Left, Right, Up and Down.
+x, y is the subject's left and top: the hand is drawn from x - 16 to
+x - 2 and from y to y + 7 (measured on all 27 rows of the stats page). On
+the EMBLEM page, rows 19 on are the emblems, 24 apart from x 24, a line
+every 16 from y 92. The Japanese table had both offsets.
+
+Written, +0x618E puts the hand on that row at once, and A then opens that
+row's box (Kaukown's four pages, Ice Javelin's one). So a long press (the
+left button held 27 polls, about 0.45 s, the pointer within 3 pixels) on
+the window finds the row under it and goes there as the player would:
+Select if the HELP is not up, the hand put on the row, A. A row's zone
+runs from 4 left of its x to 4 left of the next row's on its line (or the
+screen's edge), from 4 over its y to 4 over the next row's below it (12
+under its y at most); of the zones holding the point, the one starting
+furthest right; the portrait (96..144, 7..57) is nobody's, though the
+lines of the name, the level and the experience run across it. The rows
+are the ones the hand can reach from the first (the stats table in ROM is
+followed by another).
+
+While the box is up a click is A (the next page; the last closes it), as
+the right button is B. When it closes, B again if the long press brought
+the HELP up (the window as it was); if the player had the HELP up, it
+stays. A HELP box changes the screen's layers (kol::is_status_scene says
+no while it is up): while the long press's HELP is under way, the window
+block alone says the window is there (the first try lost its place there
+and left the hand up after the box). The wheel and swipes turn no page
+while the HELP is up. (A quick click did nothing on the window at first;
+since the next section it opens R's row.)
+
+Checked headless (384x270, 0319): a long press on Kaukown: its box, four
+clicks through its four pages, then the window as before; Ice Javelin:
+its box, a click: closed, B, the window as before ("START DATA" back in
+the corner); the wheel to the EMBLEM page, a long press on the first
+emblem: "Emblem: Blood Reign. Awarded for killing 25 foes."; a long press
+on the portrait: nothing. Japanese (b_status): the first and the third
+equipment rows' boxes. Invariants unchanged (66e13ab2 / 9054c456).
+
+Test trap: in the Japanese player build a test's `down` event moves the
+pointer to its window point (the picture's 240 sit 72 in): give it the
+window point, not the picture's.
+
+## Mouse control: a click opens R's row (2026-12-08)
+
+Asked: "Can we make it so a click opens the R menu?" On a unit's status
+window a click (the left button let go before a long press, the pointer
+within 3 pixels of where it went down) is R: the game opens its row of
+icons over the window (Item, Spell, Class, ...; window block +0x61A4 goes
+from 1 to 27). Only with no HELP up (+0x61A6 0) and none of ours under way;
+a drag is neither a click nor a long press.
+
+The row was not one the mouse knew: it is drawn with other tiles than the
+battle's and the world's. Its hand is 0x2F4 (16x16, priority 0 or 1,
+bobbing), its icons 0x30D..0x354, the name under the lit one 0x355 on. On
+the status window: four icons, x 88..136, y 96 (screen 27). Organize's
+own R row (screen 3, over the grid; state EC) uses the same tiles: six
+icons, x 72..152, and one of them (x 136) is not a 16x16 but a 16x8
+(0x31D) over two 8x8s (0x31F, 0x320) at y 104. `icon_row` takes a
+`pieces` flag for these: 16x8 and 8x8 pieces count, the row is the line
+the icons' tops share, a piece under that line or inside another icon's
+16 pixels on it is part of that icon, and the hand is the one square
+sprite of the hand's tile that is no icon. Both rows wrap at their ends
+and skip nothing, so the battle's Left / Right stepping works as it is:
+the pointer over an icon lights it, a click on one is A, a right click B
+(the row closes). Gate: the window block's screen byte is 27 or 3.
+
+Checked headless (384x270): 0319_character_sheet: a click, the row;
+the pointer over the second icon: "Class" lit; a right click: closed; a
+click on Item: the equipment screen with its NAVI ("To change
+equipment..."). EC: the pointer over the sixth icon, "Expendables" lit.
+Japanese (org_status, window points +72): a click, the row; the pointer
+over the third icon, クラスチェンジ lit. The Japanese battle states
+b_status / b2_status open nothing on R in the game itself. Invariants
+unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the equipment screen and the stock (2026-12-08)
+
+Asked: "Make the equipment menu work with the mouse. When you hover on an
+equipment slot, you can click to go to the item menu and make everything
+work as expect. You can also click on Power type, Ideal type, Release all
+and Release." The screen is R's Item on a unit's status window: the window
+block's screen byte (+0x61A4) is 28 there, 29 in the item list it opens.
+
+**The equipment screen (28).** The hand's place is u16 +0x618E (the field
+the HELP's hand uses on the status page): 0..3 the four slots, lines at y
+88 + 16 r, 4..6 POWER TYPE, IDEAL TYPE and RELEASE ALL (x 152..199, on the
+first three lines). Up and Down wrap in a column; Left and Right both go
+across (a slot to the button on its line, the fourth slot to RELEASE ALL,
+a button to the slot on its line). A on a button does it at once (no
+confirmation). A on a slot picks it (a second hand stays beside it); A on
+another slot then swaps the two, A on the same slot opens the item list,
+in a battle as in Organize. L empties the slot under the hand; the L
+RELEASE button (x 184..231, y 136..151) is drawn only with the hand on a
+slot and no pick, and L does nothing otherwise (checked: on a button, and
+during a pick). The NAVI box the screen opens with ("To change
+equipment, select the item you want to replace.") is +0x61A6 3, as a HELP
+box. The table at [+0x6188] is the HELP's (help ids, no places): the moves
+are the game's code, so the zones were measured on the picture.
+
+**The item list (29).** Five tabs at y 72, x 64 + 16 t (t = u8 +0x5746,
+Right the next and Left the one before, both wrapping; the lit tab when it
+opens from a weapon is 1, the second icon), four rows shown (y 88 + 16 k,
+x 56 on), the tab's count u8 +0x573F. Each tab keeps its own hand and
+first row shown: u8 +0x574C + t and +0x5754 + t (my first probe was on tab
+1 and read +0x574D / +0x5755 as fixed: on the boots tab the hand moved and
+the mouse waited for it at the wrong byte). Up and Down scroll past the
+rows shown and stop at the ends; L and R page four rows; arrows (tile
+0x2FB, x 232, y 88 and 144) show there is more. A on an item with a free
+copy equips it into the picked slot and goes back to 28; on one with none
+free (its name in red) a WARNING box, +0x61A6 3 again. This list reads the
+keys twice a frame: a direction held 2 input polls was one frame and not
+seen, so it is held 4 polls there.
+
+**What the mouse does.**
+- 28: the pointer over a slot or a button brings the hand there (the
+  shortest way in its column, across first). A click on one is A once the
+  hand is on it, the game's way: a slot is picked; a click on the slot
+  picked opens the item list, on another swaps the two. A double click on
+  a slot is the item list (the second A waits for the pick to show: the
+  second hand, y 96 + 16 s, where the moving one is at 92 + 16 r). A slot
+  dragged onto another is A on each: swapped too. A click on RELEASE is L
+  with the hand on a slot. The wheel steps the hand.
+
+  The first build made one click A twice (the pick, then the item list),
+  for "click to go to the item menu", and left the swap to a drag. Asked:
+  "Why did you make it so I can't swap two items?" Now a click is one A.
+- 29: the pointer over a row brings the hand there, a click on it is A
+  once it is; a click on a tab turns to it (Right or Left, the short way
+  round), on an arrow pages (R or L); the wheel steps the hand (the list
+  scrolls past the rows shown, nothing past the ends).
+- A box over either (NAVI, WARNING): a click is A. The right button is B
+  everywhere (29 back to 28, 28 back to R's row).
+- Gate: the screen byte and the hand's tile (0x2F8) drawn, so a block left
+  behind does nothing.
+
+Checked headless (384x270): 0319 (battle; states T_equip with the NAVI,
+T_equip_nonavi): the click closing the NAVI; the pointer over slot 2,
+IDEAL TYPE, slot 3; RELEASE (the slot emptied); a drag from slot 0 onto
+slot 2 (swapped); the wheel; a right click (R's row). After the change: a
+click on slot 0, then on slot 2 (swapped); slot 1 twice (the item list);
+a double click on slot 3, 3 polls apart (the item list). Organize (T_org_equip, made
+from EH): POWER TYPE, IDEAL TYPE, RELEASE ALL from clicks; a click on slot
+0 opening the list; a click on the down arrow (a page) and the up arrow;
+tabs 4, 0 and 1 by clicks; a click on Scipplay's Staff (equipped, back to
+the slots); a click on a red item (WARNING) and a click closing it.
+Japanese (org_status, natively 240x160 there): the same flow from the
+status window's click to a tab click, a page and Greasy Boots equipped;
+the four new offsets came from regionmap's stretch (-0x54) and read right.
+Invariants unchanged (66e13ab2 / 9054c456); no equipment trace on the
+battle map, the status window or Organize's grid.
+
+### The spells the same way
+
+Asked: "same thing for the spell selection". R's Spell (the second icon of
+the status window's row: Item, Spell, Class, Dismiss) opens screen 30, the
+spell list screen 31: the equipment screen and its stock again. Four
+TALENT slots on the same lines; two buttons, IDEAL TYPE and RELEASE ALL,
+on the first two lines at the same x (hand rows 4 and 5, Up and Down wrap
+between them); L RELEASE as before; A on a slot picks it, A again the
+spell list. The list has six tabs (element icons, x 64 + 16 t, the tab's
+id its place), the same count, hand and first-row bytes; the window block
+keeps the tab count at u8 +0x5747 (5 in the item list, 6 here), so the
+mouse reads it rather than assuming five. A slot a unit cannot use (the
+crossed ones) gets the game's WARNING ("You can't equip the spellbook in
+this space."), closed by a click as any box. Spell names in red have no
+free book, grey ones are the class's no-go.
+
+Checked headless (T_org_spell from EH, Alphonse): the pointer on IDEAL
+TYPE and RELEASE ALL (the third line, no button there, does nothing); a
+click on a crossed slot (WARNING) and a click closing it; slot 0 clicked
+twice (the list on the water tab); tabs 5, 0 and 3 by clicks (Right the
+short way round six); a click on a row (A). No book in this save is free,
+so no spell was equipped. The item screen still steps to its three
+buttons. Japanese: no unit of that save has a usable spell slot (Soldier,
+Beast Tamer, Cerberus): the WARNING and its click checked; the tab count
+(+0x56F3 there, by the stretch) checked on the item list, where a click on
+the fifth tab went Left twice (with six tabs it would have gone Right).
+Invariants unchanged (66e13ab2 / 9054c456).
+
+### Clicks on the release, a long press for the HELP
+
+Asked: "Can you make everything in both of those menus (equipment and
+spells) work on click release? That way we can have the click hold for
+the help info". On screens 28 to 31 the press now only holds (`eq_hold`):
+let go within 27 polls (0.45 s) without moving more than 3 native pixels,
+a click on the place pressed; held still that long, a long press (its
+release does nothing); moved past that, a drag, from its start to its
+release.
+
+- A long press on a slot or a button (28, 30), or on a row of the list
+  (29, 31): the hand goes there, then Select. The game's own HELP box
+  comes up for the hand's row: +0x61A6 131 for a slot, 3 for a button or
+  a list row. A click is A on it (the next page; the last closes it).
+- A drag from a slot picks it as it starts (A); let go over another slot,
+  A there (swapped); let go anywhere else, B once the pick shows (the pick
+  undone, the screen stays). The hand follows the pointer meanwhile, as
+  it does on a hover.
+- A press let go off the place pressed does nothing (a drag on the list,
+  or from a button).
+
+One trap met: the stock holds a key 4 polls, and the box opened by the
+Select came up before the hold ended. `equip_box` returned early while
+the box was up, so the rest of the hold waited and pressed Select again
+the moment the box closed: it reopened on its first page. A box coming up
+now ends any held key.
+
+Checked headless (real button events): T_equip_nonavi: IDEAL TYPE's HELP
+by a long press, two clicks closing it; slot 0 dragged onto slot 3
+(swapped); slot 1 dragged off the slots (picked, then unpicked); a click
+on RELEASE (slot 1 emptied); POWER TYPE on the release. T_org_equip_pick:
+the HELP of a list row (two pages, then closed), a tab by a click, a
+press dragged off the rows (nothing), a click on a row (A: the game's
+"already being worn" WARNING for those boots). T_org_spell: a slot's HELP
+(box 131), a double click opening the list, a list row's HELP. Japanese
+(org_status): a slot's HELP (the tower shield's two pages) by a long
+press. Invariants unchanged (66e13ab2 / 9054c456).
+

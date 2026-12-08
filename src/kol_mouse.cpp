@@ -90,6 +90,30 @@
 //   trackpad with two fingers (or scroll on the wheel) to change to the
 //   medals"): the wheel down or a swipe to the left turns to the EMBLEM
 //   page, the wheel up or a swipe to the right back to the stats.
+//   A long press on anything the game's HELP knows (an item, a talent, an
+//   emblem, a stat; asked: "Can a long click and hold on a weapon ... show
+//   the help text as if we pressed select and went to that part?") opens
+//   that HELP box: Select, the HELP hand put on its row, A; a click turns
+//   its pages, and when it closes the HELP goes as it came. A click (let
+//   go before a long press; asked: "Can we make it so a click opens the R
+//   menu?") is R: the window's row of icons, which then works as the
+//   battle's (Organize's own R row over the grid too).
+// - The equipment screen (2026-12-08, asked: "When you hover on an
+//   equipment slot, you can click to go to the item menu ... You can also
+//   click on Power type, Ideal type, Release all and Release"): the pointer
+//   over a slot or a button brings the game's hand there; a click on one
+//   is A, as the game has it (a slot picked; the same slot again, or a
+//   double click, the item list; another slot, the two swapped), on
+//   RELEASE L; a slot dragged onto another swaps them too. In the item list
+//   the pointer brings the hand to a row, a click equips it, a click on a
+//   tab turns to it, on an arrow pages; the wheel steps the hand. The spells
+//   the same (asked: "same thing for the spell selection"). On all four
+//   screens a click is the release (asked: "Can you make everything in
+//   both of those menus (equipment and spells) work on click release? That
+//   way we can have the click hold for the help info"): a press held still
+//   brings the hand there and the game's HELP box for it (Select); a drag
+//   picks its slot as it starts, and let go off the other slots puts it
+//   back (B).
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -309,6 +333,13 @@ constexpr unsigned kIconFirst = 0x1D7u, kIconEnd = 0x1F3u;   // the icons' tiles
 // on the world map's layers (kol::world_map_scene): the control block's
 // state (+0x14 of [0x02029C5C]) stays 4 under the menu R opens.
 constexpr unsigned kWorldIconFirst = 0x269u, kWorldIconEnd = 0x28Du;
+// R's row over a unit's status window (Item, ...: four icons; the window
+// block's screen 27) and over the army's grid (six: screen 3; EC) is the
+// same kind of row again, its own tiles: the hand 0x2F4 (16x16, over the
+// icon, bobbing), the icons 0x30D-0x354 (16x16; one in the grid's row is a
+// 16x8 over two 8x8), the label's after them. Wraps, skips nothing.
+constexpr unsigned kRRowIconFirst = 0x30Du, kRRowIconEnd = 0x355u, kRRowHand = 0x2F4u;
+constexpr std::uint8_t kRRowOnStatus = 27, kRRowOnGrid = 3;
 constexpr int kMaxIcons = 8;
 constexpr std::uint16_t kKeyRight = 1u << 4, kKeyLeft = 1u << 5;
 constexpr int kNavHold = 2;    // polls a direction is held: one poll is not seen
@@ -327,7 +358,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -430,6 +461,85 @@ constexpr std::uint8_t kStatusScreen = 1;
 constexpr std::uint32_t kStatusHelp = usa_ctl(0x61A6u), kStatusTurning = usa_ctl(0x61A7u);
 constexpr std::uint32_t kStatusPage = usa_ctl(0x61D6u);
 int g_page_target = -1;        // the page the wheel or a swipe asked for
+// Its HELP (asked: "Can a long click and hold on a weapon (or any other
+// interface zone that supports help text) show the help text as if we
+// pressed select and went to that part?"): Select puts the game's HELP hand
+// on the window (+0x61A6 1), the D-pad moves it from row to row, A opens the
+// row's box (+0x61A6 3; A or B turns a page, the last one closes it), B
+// with the hand up leaves (0). The rows ([+0x6188]: ROM for the stats page,
+// built in EWRAM for the EMBLEM page) are 12 bytes: the help id (u16), its
+// kind (u16), x and y (u16, the subject's left and top: the hand is drawn
+// from x - 16 to x - 2, y to y + 7), then the rows Left, Right, Up and Down
+// go to. The hand's row is u16 +0x618E; written, the hand is drawn there
+// and A opens that row's box. A long press (the pointer still) on a row
+// does that: Select if the HELP is not up, the row, A; while a box is up a
+// click is A; when it closes, B again if the long press brought the HELP.
+constexpr std::uint32_t kHelpRows = usa_ctl(0x6188u), kHelpRow = usa_ctl(0x618Eu);
+constexpr std::uint8_t kHelpHand = 1, kHelpBox = 3;
+constexpr std::uint16_t kKeyA = 1u << 0, kKeyB = 1u << 1, kKeySelect = 1u << 2, kKeyR = 1u << 8;
+constexpr int kHelpRowsMax = 64;
+constexpr int kLongPress = 27;      // polls held (0.45 s)
+constexpr int kLongSlack = 3;       // native pixels the pointer may move meanwhile
+constexpr int kHelpWait = 40;       // polls at most for the game to answer a key
+enum class HelpStep { Idle, Entering, Opening, Shown, Leaving };
+HelpStep g_help = HelpStep::Idle;
+bool g_help_ours = false;      // the long press brought the HELP up: B when its box closes
+bool g_help_box_seen = false;
+int g_help_row = -1, g_help_polls = 0;
+int g_hold_polls = -1;         // polls the left button has been held (-1: no long press under way)
+int g_hold_x = 0, g_hold_y = 0;
+// The equipment screen (asked: "Make the equipment menu work with the
+// mouse. When you hover on an equipment slot, you can click to go to the
+// item menu and make everything work as expect. You can also click on Power
+// type, Ideal type, Release all and Release"): R's Item on a status window,
+// the same block's screen 28. The hand's place is u16 +0x618E: 0..3 the
+// four slots (lines at y 88 + 16 r), 4..6 POWER TYPE, IDEAL TYPE and
+// RELEASE ALL (x 152..199, on the slots' first three lines). Up and Down
+// wrap in a column; Left and Right both go across (a slot to the button on
+// its line, the fourth to RELEASE ALL; a button to the slot on its line). A
+// on a slot picks it: the army's stock in Organize (screen 29), a second
+// hand in a battle (A on another slot swaps the two). A on a button does it
+// at once. L empties the slot under the hand (the L RELEASE button, x
+// 184..231, y 136..151, is drawn only then; L does nothing elsewhere). The
+// NAVI box it opens with and the stock's WARNING box are +0x61A6 3, as a
+// HELP box.
+// The stock (screen 29): five tabs at y 72 (x 64 + 16 t; t = u8 +0x5746;
+// Right the next, Left the one before, both wrapping), four rows shown (y
+// 88 + 16 k, x 56 on), the hand's row among them u8 +0x574C + t and the
+// first shown u8 +0x5754 + t (each tab keeps its own), the tab's count u8
+// +0x573F. Up and Down scroll past the rows shown and stop at the ends; R
+// and L page four rows; up and down arrows (tile 0x2FB, x 232, y 88 and
+// 144) show there is more. A on an item equips it (back to screen 28), or a
+// WARNING box when none of it is free (its name in red).
+// The spells (asked: "same thing for the spell selection"): R's Spell, the
+// same two screens as 30 and 31: four TALENT slots, two buttons (IDEAL
+// TYPE, RELEASE ALL) on the first two lines, L RELEASE; the spell list has
+// six tabs. The tab count is u8 +0x5747 (5 for the items, 6 for the spells).
+constexpr std::uint8_t kEquipScreen = 28, kStockScreen = 29, kSpellScreen = 30, kSpellStockScreen = 31;
+constexpr std::uint32_t kStockCount = usa_ctl(0x573Fu), kStockTab = usa_ctl(0x5746u);
+constexpr std::uint32_t kStockTabCount = usa_ctl(0x5747u);
+constexpr std::uint32_t kStockHand = usa_ctl(0x574Cu), kStockTop = usa_ctl(0x5754u);   // + the tab
+constexpr unsigned kEquipHandTile = 0x2F8u;
+constexpr std::uint16_t kKeyL = 1u << 9;
+constexpr int kEquipSlots = 4, kEquipRelease = 7;   // the buttons: 3 for the items, 2 for the spells
+constexpr int kStockShown = 4, kStockTabsMax = 8, kStockTabFirst = 10, kStockUp = -2, kStockDown = -3;
+constexpr int kStockHold = 4;  // polls a key is held in the stock (it reads the keys twice a frame: 2 were one frame, not seen)
+int g_eq_target = -1;          // the place the mouse chose (28: 0..6; 29: a row shown, 0..3)
+bool g_eq_a = false;           // A once the hand is there (a click on it)
+bool g_eq_release = false;     // a click on RELEASE: L
+int g_eq_tab = -1;             // the stock's tab a click chose
+int g_eq_scroll = 0;           // a click on the stock's up (-1) or down (+1) arrow: a page that way
+int g_eq_press_place = -1;     // the place under the press (the release is the click)
+bool g_eq_hold_drag = false;   // the press moved: a drag
+bool g_eq_hold_long = false;   // the press was held still: a long press (its release does nothing)
+int g_eq_dragged = -1;         // the slot a drag picked: let go over another, the two swapped; elsewhere, unpicked
+bool g_eq_unpick = false;      // B once the pick shows (a drag let go off the other slots)
+int g_eq_help_at = -1;         // a long press's place: the hand there, then Select (its HELP box)
+int g_eq_second = -1;          // the slot for A again once the pick shows (the stock, or the two swapped)
+int g_eq_pending = -1;         // the slot an A was sent to, its pick not yet shown (a second click there: the stock)
+int g_eq_pending_polls = 0;
+int g_eq_wait = 0;             // polls left to wait for the pick to show
+int g_eq_pause = 0;            // polls left after an A (let go before the next key)
 constexpr int kGridCols = 4, kGridRowsShown = 3, kGridX = 46, kGridY = 6, kGridStep = 48;
 struct UnitGrid {
     int pos = 0, count = 0, first_row = 0;
@@ -864,6 +974,18 @@ bool pointer_view(float* fx, float* fy) {
         *fy = (static_cast<float>(g_my.load() - r[1]) + 0.5f) * static_cast<float>(fh) / static_cast<float>(r[3]);
     }
     return *fx >= 0.0f && *fy >= 0.0f && *fx < static_cast<float>(fw) && *fy < static_cast<float>(fh);
+}
+
+// The pointer on the game's 240x160 screen (native pixels), false off the
+// picture.
+bool pointer_native(int* nx, int* ny) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return false;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return false;
+    *nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    *ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    return true;
 }
 
 // World point -> view pixel, as the presented picture placed it.
@@ -1354,8 +1476,11 @@ std::uint16_t key_pan(std::uint16_t keys) {
 // hand is the 16x16 sprite over one of them (8-24 rows up: it bobs).
 // One row of icons with tiles in [first, end) and the hand above one of them.
 // narrow: an icon may be two 8x16 halves side by side (the world's).
-bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow) {
-    struct Obj { int x, y; unsigned tile; bool half; };
+// pieces: an icon may be a 16x8 over smaller pieces (R's rows): the row is
+// the icons' top line, the pieces under it go with it. hand: the hand's
+// tile (0: any 16x16 over an icon).
+bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow, bool pieces = false, unsigned hand = 0) {
+    struct Obj { int x, y; unsigned tile; bool half, square; };
     Obj small[128];
     int n_small = 0;
     m->n = 0;
@@ -1365,16 +1490,29 @@ bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow) {
         if ((a0 & 0x0300u) == 0x0200u) continue;                     // not drawn
         const bool square = (a0 >> 14) == 0u && (a1 >> 14) == 1u;     // 16x16
         const bool half = narrow && (a0 >> 14) == 2u && (a1 >> 14) == 0u;   // 8x16
-        if (!square && !half) continue;
+        const bool piece = pieces && (a1 >> 14) == 0u && (a0 >> 14) <= 1u;  // 16x8, 8x8
+        if (!square && !half && !piece) continue;
         int x = static_cast<int>(a1 & 0x1FFu), y = static_cast<int>(a0 & 0xFFu);
         if (x >= 256) x -= 512;
         if (y >= 160) y -= 256;
-        small[n_small++] = Obj{x, y, a2 & 0x3FFu, half};
+        small[n_small++] = Obj{x, y, a2 & 0x3FFu, half, square};
     }
     auto icon = [&](const Obj& s) { return s.tile >= first && s.tile < end; };
+    int top = 1000;   // pieces: the icons' top line
+    if (pieces)
+        for (int i = 0; i < n_small; ++i)
+            if (icon(small[i])) top = std::min(top, small[i].y);
     for (int i = 0; i < n_small; ++i) {
         const Obj& s = small[i];
         if (!icon(s)) continue;
+        if (pieces && s.y != top) continue;   // a piece under an icon's top
+        if (pieces && !s.square) {            // a piece inside another's 16 on the top line is that icon's
+            bool inner = false;
+            for (int j = 0; j < n_small; ++j)
+                if (j != i && icon(small[j]) && small[j].y == top && small[j].x < s.x && small[j].x + 16 > s.x)
+                    inner = true;
+            if (inner) continue;
+        }
         if (s.half) {   // the right half of an icon: its left half stands for it
             bool right_half = false;
             for (int j = 0; j < n_small; ++j)
@@ -1392,7 +1530,8 @@ bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow) {
     m->hand = -1;
     for (int i = 0; i < n_small && m->hand < 0; ++i) {
         const Obj& s = small[i];
-        if (icon(s) || s.half) continue;
+        if (icon(s) || s.half || !s.square) continue;
+        if (hand != 0u && s.tile != hand) continue;
         if (s.y < m->y - 24 || s.y > m->y - 8) continue;
         for (int j = 0; j < m->n; ++j)
             if (s.x == m->x[j]) m->hand = j;
@@ -1404,7 +1543,12 @@ bool command_menu(MenuRow* m) {
     const std::uint8_t task = bus_read_u8(kMoveTaskState);
     if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, false)) return true;
     // The battle's task byte keeps its last value on the world map.
-    return world_map_scene() && icon_row(m, kWorldIconFirst, kWorldIconEnd, true);
+    if (world_map_scene() && icon_row(m, kWorldIconFirst, kWorldIconEnd, true)) return true;
+    const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
+    if (ctl < 0x02000000u || ctl >= 0x02040000u - 0x6200u) return false;
+    const std::uint8_t screen = bus_read_u8(ctl + kGridScreen);
+    return (screen == kRRowOnStatus || screen == kRRowOnGrid) &&
+           icon_row(m, kRRowIconFirst, kRRowIconEnd, false, true, kRRowHand);
 }
 
 // Nothing chosen, no step under way (and the mouse's moves so far seen):
@@ -1429,6 +1573,15 @@ void nav_forget() {
     g_spin_step = 0;
     g_world_click = g_world_a = false;
     g_page_target = -1;
+    g_help = HelpStep::Idle;
+    g_help_ours = g_help_box_seen = false;
+    g_hold_polls = -1;
+    g_eq_target = g_eq_tab = -1;
+    g_eq_a = g_eq_release = false;
+    g_eq_scroll = 0;
+    g_eq_second = g_eq_pending = g_eq_press_place = g_eq_dragged = g_eq_help_at = -1;
+    g_eq_hold_drag = g_eq_hold_long = g_eq_unpick = false;
+    g_eq_wait = g_eq_pause = g_eq_pending_polls = 0;
     g_nav_polls = g_nav_wait = g_nav_fails = 0;
     g_nav_kind = 0;
 }
@@ -2284,32 +2437,180 @@ int arrow_under_pointer() {
 
 // While the arrows are up (choosing a book): the wheel and a click on an
 // arrow page (the game's Left / Right), one step at a time.
-// A unit's status window up, with no row of icons nor HELP over it: its
-// control block, else 0.
+// A unit's status window up, with no row of icons over it: its control
+// block, else 0. A HELP box changes the screen's layers: while a long
+// press's HELP is under way, the block alone says it.
 std::uint32_t status_window() {
-    if (!kol::is_status_scene()) return 0u;
+    if (!kol::is_status_scene() && g_help == HelpStep::Idle) return 0u;
     const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
     if (ctl < 0x02000000u || ctl >= 0x02040000u - 0x6200u) return 0u;
-    if (bus_read_u8(ctl + kGridScreen) != kStatusScreen || bus_read_u8(ctl + kStatusHelp) != 0u) return 0u;
+    if (bus_read_u8(ctl + kGridScreen) != kStatusScreen) return 0u;
     return ctl;
+}
+
+// The HELP row whose subject is under the native point (x, y), or -1. A row
+// reaches from just left of its x to just left of the next row's on its
+// line (or the screen's edge), and from 4 over its y down to 4 over the
+// next row's below it (12 under its y at most); of the rows holding the
+// point, the one starting the furthest right.
+int help_row_at(std::uint32_t ctl, int x, int y) {
+    // The portrait (on both pages; 0319) is no row's, though the rows' lines
+    // run across it.
+    if (x >= 96 && x < 145 && y >= 7 && y < 58) return -1;
+    const std::uint32_t rows = bus_read_u32(ctl + kHelpRows);
+    const bool rom = rows >= 0x08000000u && rows < 0x0A000000u;
+    if (!rom && (rows < 0x02000000u || rows >= 0x02040000u)) return -1;
+    struct Row { int x, y; };
+    Row r[kHelpRowsMax];
+    bool have[kHelpRowsMax] = {};
+    int todo[kHelpRowsMax], n_todo = 0;
+    todo[n_todo++] = 0;
+    have[0] = true;
+    while (n_todo > 0) {   // every row the hand can reach from the first
+        const int i = todo[--n_todo];
+        const std::uint32_t e = rows + static_cast<std::uint32_t>(i) * 12u;
+        r[i] = Row{bus_read_u16(e + 4u), bus_read_u16(e + 6u)};
+        for (std::uint32_t k = 8; k < 12; ++k) {
+            const int j = bus_read_u8(e + k);
+            if (j < kHelpRowsMax && !have[j]) {
+                have[j] = true;
+                todo[n_todo++] = j;
+            }
+        }
+    }
+    constexpr int kLead = 4;   // the zone starts this far left of x and over y
+    int best = -1, best_x0 = 0;
+    for (int i = 0; i < kHelpRowsMax; ++i) {
+        if (!have[i]) continue;
+        const int x0 = r[i].x - kLead, y0 = r[i].y - kLead;
+        int x1 = 240, y1 = r[i].y + 12;
+        for (int j = 0; j < kHelpRowsMax; ++j) {
+            if (!have[j] || j == i) continue;
+            if (std::abs(r[j].y - r[i].y) <= kLead && r[j].x > r[i].x) x1 = std::min(x1, r[j].x - kLead);
+            if (r[j].y > r[i].y + kLead && std::abs(r[j].x - r[i].x) < 16) y1 = std::min(y1, r[j].y - kLead);
+        }
+        if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
+        if (best < 0 || x0 > best_x0) {
+            best = i;
+            best_x0 = x0;
+        }
+    }
+    return best;
+}
+
+// A key the HELP needs: held kNavHold polls, then a poll let go.
+std::uint16_t help_key(std::uint16_t keys, std::uint16_t key) {
+    g_nav_key = key;
+    g_nav_polls = kNavHold - 1;
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// The long press and the HELP it brings up; true while it takes the keys.
+bool help_keys(std::uint16_t* keys, std::uint32_t ctl, bool pressed) {
+    const std::uint8_t help = bus_read_u8(ctl + kStatusHelp);
+    if (pressed) {   // a press: a long press may begin; with a box up it is A
+        int nx = 0, ny = 0;
+        g_hold_polls = pointer_native(&nx, &ny) ? 0 : -1;
+        g_hold_x = nx;
+        g_hold_y = ny;
+        if (help == kHelpBox) {
+            *keys = help_key(*keys, kKeyA);
+            return true;
+        }
+    }
+    if (g_hold_polls >= 0) {
+        int nx = 0, ny = 0;
+        if (!pointer_native(&nx, &ny) || std::abs(nx - g_hold_x) > kLongSlack ||
+            std::abs(ny - g_hold_y) > kLongSlack) {
+            g_hold_polls = -1;   // moved: neither a long press nor a click
+        } else if (!g_left.load()) {
+            // Let go before a long press: a click. R, the window's row of
+            // icons (asked: "Can we make it so a click opens the R menu?").
+            g_hold_polls = -1;
+            if (help == 0u && g_help == HelpStep::Idle) {
+                if (g_trace) std::printf("mouse: call=%ld status click: R\n", g_calls);
+                *keys = help_key(*keys, kKeyR);
+                return true;
+            }
+        } else if (++g_hold_polls >= kLongPress) {
+            g_hold_polls = -1;
+            const int row = help != kHelpBox ? help_row_at(ctl, g_hold_x, g_hold_y) : -1;
+            if (g_trace) std::printf("mouse: call=%ld long press at (%d,%d): help row %d\n", g_calls, g_hold_x, g_hold_y, row);
+            if (row >= 0) {
+                g_help_row = row;
+                g_help_box_seen = false;
+                g_help_polls = kHelpWait;
+                if (help == 0u) {
+                    g_help_ours = true;
+                    g_help = HelpStep::Entering;
+                    *keys = help_key(*keys, kKeySelect);
+                } else {
+                    g_help = HelpStep::Opening;
+                }
+                return true;
+            }
+        }
+    }
+    switch (g_help) {
+    case HelpStep::Idle:
+        return help != 0u;   // the player's own HELP: no pages turned under it
+    case HelpStep::Entering:   // Select in: the hand up
+        if (help == kHelpHand) g_help = HelpStep::Opening;
+        else if (--g_help_polls <= 0) g_help = HelpStep::Idle;
+        return true;
+    case HelpStep::Opening:    // the hand to the row, A
+        if (g_trace) std::printf("mouse: call=%ld help hand to row %d, A\n", g_calls, g_help_row);
+        bus_write_u16(ctl + kHelpRow, static_cast<std::uint16_t>(g_help_row));
+        g_help = HelpStep::Shown;
+        g_help_polls = kHelpWait;
+        *keys = help_key(*keys, kKeyA);
+        return true;
+    case HelpStep::Shown:      // the box: its pages are the player's
+        if (help == kHelpBox) {
+            g_help_box_seen = true;
+        } else if (g_help_box_seen || --g_help_polls <= 0) {
+            if (g_trace) std::printf("mouse: call=%ld help box closed (help %u)\n", g_calls, help);
+            if (help == kHelpHand && g_help_ours) {   // closed: leave the HELP as it was
+                g_help = HelpStep::Leaving;
+                g_help_polls = kHelpWait;
+                *keys = help_key(*keys, kKeyB);
+            } else {
+                g_help = HelpStep::Idle;
+                g_help_ours = false;
+            }
+        }
+        return true;
+    case HelpStep::Leaving:
+        if (help == 0u || --g_help_polls <= 0) {
+            if (g_trace) std::printf("mouse: call=%ld help left (help %u)\n", g_calls, help);
+            g_help = HelpStep::Idle;
+            g_help_ours = false;
+        }
+        return true;
+    }
+    return true;
 }
 
 // Its pages: the wheel down or a swipe to the left (the next page) asks for
 // the EMBLEM page, the wheel up or a swipe to the right for the stats; with
 // two pages, more of the same asks nothing more. Turned through the game's
 // own Right / Left, once the page drawn last is done.
-std::uint16_t status_keys(std::uint16_t keys, std::uint32_t ctl) {
+std::uint16_t status_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
     const int wheel = g_wheel.exchange(0);   // + up
     const int swipe = g_swipe.exchange(0);   // + the next page
     if (wheel != 0) g_page_target = wheel < 0 ? 1 : 0;
     if (swipe != 0) g_page_target = swipe > 0 ? 1 : 0;
-    if (g_nav_polls > 0) {   // a turn going in
+    if (g_nav_polls > 0) {   // a key going in
         --g_nav_polls;
         if (g_nav_polls == 0) g_nav_wait = 2;
         return static_cast<std::uint16_t>(keys & ~g_nav_key);
     }
-    if (g_nav_wait > 0) {    // let go a poll or two: the turn has begun
+    if (g_nav_wait > 0) {    // let go a poll or two: the game has it
         --g_nav_wait;
+        return keys;
+    }
+    if (help_keys(&keys, ctl, pressed)) {
+        g_page_target = -1;
         return keys;
     }
     const int page = bus_read_u8(ctl + kStatusPage);
@@ -2322,6 +2623,380 @@ std::uint16_t status_keys(std::uint16_t keys, std::uint32_t ctl) {
     g_nav_polls = kNavHold - 1;
     if (g_trace) std::printf("mouse: call=%ld status page %d -> %d\n", g_calls, page, g_page_target);
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
+// The equipment screen (28) or its stock (29), the spells' (30, 31), with the
+// block; 0 when none is up (the hand drawn: the block's screen is not one
+// left behind).
+std::uint8_t equip_screen(std::uint32_t* ctl_out) {
+    const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
+    if (ctl < 0x02000000u || ctl >= 0x02040000u - 0x6200u) return 0u;
+    const std::uint8_t screen = bus_read_u8(ctl + kGridScreen);
+    if (screen < kEquipScreen || screen > kSpellStockScreen) return 0u;
+    bool hand = false;
+    for (int k = 0; k < 128 && !hand; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        hand = (bus_read_u16(o) & 0x0300u) != 0x0200u && (bus_read_u16(o + 4) & 0x3FFu) == kEquipHandTile;
+    }
+    if (!hand) return 0u;
+    *ctl_out = ctl;
+    return screen;
+}
+
+// The slots screen's place at a native point: a slot 0..3, a button 4..,
+// kEquipRelease, or -1.
+int equip_place_at(int x, int y, int buttons) {
+    if (x >= 184 && x < 232 && y >= 136 && y < 152) return kEquipRelease;
+    if (y < 88 || y >= 88 + 16 * kEquipSlots) return -1;
+    const int r = (y - 88) / 16;
+    if (x >= 0 && x < 140) return r;
+    if (x >= 152 && x < 200 && r < buttons) return kEquipSlots + r;
+    return -1;
+}
+
+// The direction from the hand's place to another.
+std::uint16_t equip_key(int lit, int target, int buttons) {
+    const bool lit_slot = lit < kEquipSlots;
+    if (lit_slot != (target < kEquipSlots)) return lit_slot ? kKeyRight : kKeyLeft;
+    const int n = lit_slot ? kEquipSlots : buttons;
+    const int down = (target - lit + n) % n;
+    return 2 * down <= n ? kKeyDown : kKeyUp;
+}
+
+// The stock's place at a native point: a row shown with an item 0..3, a tab
+// kStockTabFirst + t, an arrow with more past it (kStockUp, kStockDown), or
+// -1.
+int stock_tabs(std::uint32_t ctl) {
+    return std::clamp<int>(bus_read_u8(ctl + kStockTabCount), 1, kStockTabsMax);
+}
+int stock_place_at(std::uint32_t ctl, int x, int y) {
+    const int tabs = stock_tabs(ctl);
+    const std::uint32_t tab = std::min<std::uint32_t>(bus_read_u8(ctl + kStockTab), tabs - 1);
+    const int count = bus_read_u8(ctl + kStockCount), top = bus_read_u8(ctl + kStockTop + tab);
+    if (y >= 72 && y < 86 && x >= 64 && x < 64 + 16 * tabs) return kStockTabFirst + (x - 64) / 16;
+    if (x < 56 || x >= 240 || y < 88 || y >= 88 + 16 * kStockShown) return -1;
+    const int k = (y - 88) / 16;
+    if (x >= 228 && k == 0 && y < 100 && top > 0) return kStockUp;
+    if (x >= 228 && k == kStockShown - 1 && y >= 140 && top + kStockShown < count) return kStockDown;
+    return top + k < count ? k : -1;
+}
+
+// A step of the hand under way: the direction held, then the hand waited
+// for. True while it is (the keys set). `lit` changes when the hand moves;
+// three steps it does not follow drop the choice.
+bool equip_step_busy(std::uint16_t* keys, int lit) {
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        *keys = static_cast<std::uint16_t>(*keys & ~g_nav_key);
+        return true;
+    }
+    if (g_nav_wait <= 0) return false;
+    --g_nav_wait;
+    if (lit != g_nav_from) {
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+    } else if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+        g_nav_fails = 0;
+        g_eq_target = g_eq_tab = g_eq_help_at = -1;
+        g_eq_a = g_eq_unpick = false;
+        g_eq_scroll = 0;
+        if (g_trace) std::printf("mouse: call=%ld equipment hand stuck at %d, choice dropped\n", g_calls, lit);
+    }
+    return true;
+}
+
+std::uint16_t equip_step(std::uint16_t keys, int lit, std::uint16_t key, int hold = kNavHold) {
+    g_nav_key = key;
+    g_nav_from = lit;
+    g_nav_polls = hold - 1;
+    if (g_trace) std::printf("mouse: call=%ld equipment, hand at %d, key %04x\n", g_calls, lit, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// The left button on these screens (asked: "Can you make everything in
+// both of those menus (equipment and spells) work on click release? That
+// way we can have the click hold for the help info"): a press only holds;
+// let go before kLongPress polls without moving, a click; held still that
+// long, a long press (its release does nothing); moved past kLongSlack, a
+// drag (from its start to its release).
+enum class Hold { None, Click, Long, DragStart, DragEnd };
+Hold eq_hold(bool pressed, int place) {
+    int nx = 0, ny = 0;
+    const bool in = pointer_native(&nx, &ny);
+    if (pressed) {
+        g_hold_polls = in ? 0 : -1;
+        g_hold_x = nx;
+        g_hold_y = ny;
+        g_eq_press_place = place;
+        g_eq_hold_drag = g_eq_hold_long = false;
+    }
+    if (g_hold_polls < 0) return Hold::None;
+    if (!g_left.load()) {   // let go
+        g_hold_polls = -1;
+        if (g_eq_hold_long) return Hold::None;
+        return g_eq_hold_drag ? Hold::DragEnd : Hold::Click;
+    }
+    if (g_eq_hold_long || g_eq_hold_drag) return Hold::None;
+    if (!in || std::abs(nx - g_hold_x) > kLongSlack || std::abs(ny - g_hold_y) > kLongSlack) {
+        g_eq_hold_drag = true;
+        return Hold::DragStart;
+    }
+    if (++g_hold_polls >= kLongPress) {
+        g_eq_hold_long = true;
+        return Hold::Long;
+    }
+    return Hold::None;
+}
+
+// A box over either screen (+0x61A6: the NAVI and WARNING boxes and a
+// button's or a row's HELP 3, a slot's HELP 131): the player's; a click is
+// A on it (the next page, the last closes it). True while one is up.
+bool equip_box(std::uint32_t ctl, Hold hold) {
+    const std::uint8_t help = bus_read_u8(ctl + kStatusHelp);
+    if (help == 0u) return false;
+    // A key still held (the Select that opened it: the stock holds 4 polls)
+    // ends here; left, it pressed again once the box closed and reopened it.
+    g_nav_polls = 0;
+    g_nav_wait = 0;
+    g_eq_target = g_eq_tab = g_eq_second = g_eq_dragged = g_eq_help_at = -1;
+    g_eq_a = g_eq_release = g_eq_unpick = false;
+    g_eq_scroll = 0;
+    g_wheel.store(0);
+    if (hold == Hold::Click || hold == Hold::DragEnd) {
+        g_a_polls = kClickPolls;
+        if (g_trace) std::printf("mouse: call=%ld equipment box %u: A\n", g_calls, help);
+    }
+    return true;
+}
+
+// The slot a pick is under way on (the game's second hand, still, beside
+// it at y 96 + 16 s; the moving hand is at 92 + 16 r), or -1.
+int equip_picked() {
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kEquipHandTile) continue;
+        const int y = a0 & 0xFF;
+        if (y >= 96 && y < 96 + 16 * kEquipSlots && (y - 96) % 16 == 0) return (y - 96) / 16;
+    }
+    return -1;
+}
+
+// A click on the slots screen's place `at`: RELEASE is L; a slot or a
+// button A once the hand is on it (a second click on a slot whose pick has
+// not shown yet, a double click: A again once it shows, the stock).
+void equip_click(int at, int picked) {
+    if (g_trace) std::printf("mouse: call=%ld equipment click on %d (picked %d)\n", g_calls, at, picked);
+    if (at == kEquipRelease) {
+        g_eq_release = true;
+    } else if (at >= 0 && at < kEquipSlots && picked < 0 && ((g_eq_a && g_eq_target == at) || g_eq_pending == at)) {
+        g_eq_second = at;
+        g_eq_wait = kHelpWait;
+    } else if (at >= 0) {
+        g_eq_target = at;
+        g_eq_a = true;
+        g_eq_second = -1;
+    }
+}
+
+// The equipment screen (and the spells'): the pointer over a slot or a
+// button puts the hand there. A click (at the release) on one is A once the
+// hand is on it, as the game has it: on a slot it picks it; on the slot
+// picked, the stock (a double click: A again once the pick shows); on
+// another, the two swapped. A slot dragged onto another: picked as the drag
+// starts, A on the other at the release (swapped); let go anywhere else,
+// unpicked (B). A long press on a slot or a button: the hand there, then
+// Select (the game's HELP box for it). A click on RELEASE is L (with the
+// hand on a slot). The wheel steps the hand in its column.
+std::uint16_t equip_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed, int buttons) {
+    int nx = 0, ny = 0;
+    const int over = pointer_native(&nx, &ny) ? equip_place_at(nx, ny, buttons) : -1;
+    const Hold hold = eq_hold(pressed, over);
+    if (equip_box(ctl, hold)) return keys;
+    const int picked = equip_picked();
+    if (g_eq_pending >= 0 && (picked >= 0 || --g_eq_pending_polls <= 0)) g_eq_pending = -1;
+    const int at = g_eq_press_place;
+    switch (hold) {
+    case Hold::Click:
+        equip_click(at, picked);
+        break;
+    case Hold::DragStart:   // a slot taken along: picked now
+        if (at >= 0 && at < kEquipSlots && picked < 0) {
+            if (g_trace) std::printf("mouse: call=%ld equipment drag from slot %d\n", g_calls, at);
+            g_eq_target = at;
+            g_eq_a = true;
+            g_eq_second = -1;
+            g_eq_dragged = at;
+        }
+        break;
+    case Hold::DragEnd:
+        if (g_eq_dragged >= 0) {
+            if (g_trace) std::printf("mouse: call=%ld equipment let go over %d (dragged %d)\n", g_calls, over, g_eq_dragged);
+            if (over >= 0 && over < kEquipSlots && over != g_eq_dragged)
+                g_eq_second = over;
+            else
+                g_eq_unpick = true;
+            g_eq_wait = kHelpWait;
+            g_eq_dragged = -1;
+        } else if (over == at) {   // let go over the place pressed: a click
+            equip_click(at, picked);
+        }
+        break;
+    case Hold::Long:
+        if (at >= 0 && at < kEquipRelease) {
+            if (g_trace) std::printf("mouse: call=%ld equipment long press on %d: its HELP\n", g_calls, at);
+            g_eq_help_at = at;
+            g_eq_target = at;
+            g_eq_a = false;
+        }
+        break;
+    case Hold::None:
+        break;
+    }
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        // Not while a key is owed somewhere (a drag must not take an A along).
+        if (over >= 0 && over < kEquipRelease && !g_eq_a && g_eq_second < 0 && g_eq_help_at < 0 && !g_eq_unpick)
+            g_eq_target = over;
+    }
+    if (g_eq_pause > 0) {
+        --g_eq_pause;
+        return keys;
+    }
+    const int lit = bus_read_u16(ctl + kHelpRow);
+    if (equip_step_busy(&keys, lit)) return keys;
+    if (lit >= kEquipSlots + buttons) return keys;
+    if ((g_eq_second >= 0 || g_eq_unpick) && !g_eq_a) {   // A again (or B), once the pick shows
+        if (picked >= 0 && g_eq_unpick) {
+            g_eq_unpick = false;
+            if (g_trace) std::printf("mouse: call=%ld equipment: unpicked (B)\n", g_calls);
+            return equip_step(keys, kNoIcon, kKeyB);
+        }
+        if (picked >= 0) {
+            g_eq_target = g_eq_second;
+            g_eq_a = true;
+            g_eq_second = -1;
+        } else if (--g_eq_wait <= 0) {
+            if (g_trace) std::printf("mouse: call=%ld equipment: no pick showed\n", g_calls);
+            g_eq_second = -1;
+            g_eq_unpick = false;
+        } else {
+            return keys;
+        }
+    }
+    if (g_eq_release) {
+        g_eq_release = false;
+        if (lit < kEquipSlots) return equip_step(keys, kNoIcon, kKeyL);
+    }
+    const bool owed = g_eq_a || g_eq_second >= 0 || g_eq_help_at >= 0;
+    const int wheel = owed ? 0 : g_wheel.exchange(0);   // + up (taken between steps)
+    if (wheel != 0) {   // the wheel takes over from the pointer
+        g_eq_target = -1;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+        return equip_step(keys, lit, wheel > 0 ? kKeyUp : kKeyDown);
+    }
+    if (g_eq_target >= 0 && g_eq_target != lit) return equip_step(keys, lit, equip_key(lit, g_eq_target, buttons));
+    if (g_eq_help_at >= 0 && g_eq_help_at == lit) {
+        g_eq_help_at = -1;
+        if (g_trace) std::printf("mouse: call=%ld equipment HELP on %d: Select\n", g_calls, lit);
+        return equip_step(keys, kNoIcon, kKeySelect);
+    }
+    if (g_eq_target == lit && g_eq_a) {
+        g_a_polls = kClickPolls;
+        g_eq_pause = kClickPolls + 1;
+        if (lit < kEquipSlots && picked < 0) {   // a pick to come
+            g_eq_pending = lit;
+            g_eq_pending_polls = kHelpWait;
+        }
+        if (g_trace) std::printf("mouse: call=%ld equipment A on %d\n", g_calls, lit);
+    }
+    g_eq_a = false;
+    return keys;
+}
+
+// A click on the stock's place `at`: a tab turns to it, an arrow pages, a
+// row is A once the hand is on it.
+void stock_click(int at) {
+    if (g_trace) std::printf("mouse: call=%ld stock click on %d\n", g_calls, at);
+    if (at >= kStockTabFirst) {
+        g_eq_tab = at - kStockTabFirst;
+        g_eq_target = -1;
+        g_eq_a = false;
+    } else if (at == kStockUp || at == kStockDown) {
+        g_eq_scroll = at == kStockUp ? -1 : 1;
+        g_eq_target = -1;
+        g_eq_a = false;
+    } else if (at >= 0) {
+        g_eq_target = at;
+        g_eq_a = true;
+    }
+}
+
+// The stock: the pointer over a row puts the hand there, a click (at the
+// release) on one is A once it is; a click on a tab turns to it (Right or
+// Left), on an arrow pages (R or L); a long press on a row: the hand there,
+// then Select (its HELP box); the wheel steps the hand (the list scrolls
+// past the rows shown).
+std::uint16_t stock_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
+    int nx = 0, ny = 0;
+    const int over = pointer_native(&nx, &ny) ? stock_place_at(ctl, nx, ny) : -1;
+    const Hold hold = eq_hold(pressed, over);
+    if (equip_box(ctl, hold)) return keys;
+    const int at = g_eq_press_place;
+    if (hold == Hold::Click || (hold == Hold::DragEnd && over == at)) {
+        stock_click(at);
+    } else if (hold == Hold::Long && at >= 0 && at < kStockShown) {
+        if (g_trace) std::printf("mouse: call=%ld stock long press on row %d: its HELP\n", g_calls, at);
+        g_eq_help_at = at;
+        g_eq_target = at;
+        g_eq_a = false;
+    }
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0 && over < kStockShown && !g_eq_a && g_eq_help_at < 0) g_eq_target = over;
+    }
+    const int tab = bus_read_u8(ctl + kStockTab), tabs = stock_tabs(ctl);
+    if (tab >= tabs) return keys;
+    const int hand = bus_read_u8(ctl + kStockHand + tab), top = bus_read_u8(ctl + kStockTop + tab);
+    const int count = bus_read_u8(ctl + kStockCount);
+    const int lit = tab * 4096 + top * 8 + hand;
+    if (equip_step_busy(&keys, lit)) return keys;
+    if (hand >= kStockShown) return keys;
+    if (g_eq_tab >= 0) {
+        if (g_eq_tab != tab)
+            return equip_step(keys, lit, (g_eq_tab - tab + tabs) % tabs <= tabs / 2 ? kKeyRight : kKeyLeft, kStockHold);
+        g_eq_tab = -1;
+    }
+    const int wheel = g_eq_help_at >= 0 ? 0 : g_wheel.exchange(0);   // + up (taken between steps)
+    if (wheel != 0) {   // the wheel takes over from the pointer; nothing past the ends
+        g_eq_target = -1;
+        g_eq_a = false;
+        g_eq_scroll = 0;
+        if ((wheel > 0 && top + hand == 0) || (wheel < 0 && top + hand + 1 >= count)) return keys;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+        return equip_step(keys, lit, wheel > 0 ? kKeyUp : kKeyDown, kStockHold);
+    }
+    if (g_eq_scroll != 0) {   // an arrow: a page (R or L)
+        const int step = g_eq_scroll;
+        g_eq_scroll = 0;
+        return equip_step(keys, lit, step < 0 ? kKeyL : kKeyR, kStockHold);
+    }
+    if (g_eq_target >= 0 && g_eq_target != hand)
+        return equip_step(keys, lit, g_eq_target > hand ? kKeyDown : kKeyUp, kStockHold);
+    if (g_eq_help_at >= 0 && g_eq_help_at == hand) {
+        g_eq_help_at = -1;
+        if (g_trace) std::printf("mouse: call=%ld stock HELP on row %d: Select\n", g_calls, hand);
+        return equip_step(keys, kNoIcon, kKeySelect, kStockHold);
+    }
+    if (g_eq_target == hand && g_eq_a) {
+        g_a_polls = kClickPolls;
+        if (g_trace) std::printf("mouse: call=%ld stock A on row %d (item %d)\n", g_calls, hand, top + hand);
+    }
+    g_eq_a = false;
+    return keys;
 }
 
 std::uint16_t arrows_keys(std::uint16_t keys) {
@@ -2489,17 +3164,6 @@ std::uint16_t fields_keys(std::uint16_t keys, const Fields& fl, bool pressed) {
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
 }
 
-// The pointer on the game's 240x160 screen (native pixels), false off the
-// picture.
-bool pointer_native(int* nx, int* ny) {
-    float fx = 0.0f, fy = 0.0f;
-    if (!pointer_view(&fx, &fy)) return false;
-    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
-    if (fw < 240 || fh < 160) return false;
-    *nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
-    *ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
-    return true;
-}
 
 // The roaming task's first word (kol_stick_cursor): the sword under the
 // pointer while it moves, or at a click until it rests. True when the sword
@@ -2636,6 +3300,15 @@ std::uint16_t filter(std::uint16_t keys) {
         keys = menu_keys(keys, row, fresh || clicked);
         g_a_hold = false;
         g_wheel.store(0);
+    } else if (std::uint32_t eq_ctl = 0; const std::uint8_t eq = equip_screen(&eq_ctl)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        // The slots (28 items, 30 spells) or their stock (29, 31).
+        const bool slots = eq == kEquipScreen || eq == kSpellScreen;
+        nav_kind(slots ? 14 : 15);
+        keys = slots ? equip_keys(keys, eq_ctl, fresh || clicked, eq == kEquipScreen ? 3 : 2)
+                     : stock_keys(keys, eq_ctl, fresh || clicked);
+        g_a_hold = false;
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
         g_list_shown = true;
@@ -2717,7 +3390,7 @@ std::uint16_t filter(std::uint16_t keys) {
     } else if (const std::uint32_t sw = status_window(); sw != 0u) {
         g_nav_gone = 0;
         nav_kind(13);
-        keys = status_keys(keys, sw);
+        keys = status_keys(keys, sw, fresh || clicked);
         paging = true;
     } else if (world) {
         roaming = true;
