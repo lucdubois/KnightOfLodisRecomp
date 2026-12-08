@@ -25501,3 +25501,42 @@ the wheel three down: pos 12, the rows a row on, then hover on the last
 row's second cell: 13. The Japanese program (`org`, presented at 240x160
 there): the same steps, unit 11's window. Invariants unchanged (66e13ab2 /
 9054c456).
+
+## Mouse control: our own options menu (2026-12-08)
+
+Asked: "Make our own custom options menu compatible with mouse control".
+
+- While the menu is open (Mouse Control on) it takes the mouse
+  (kol_mouse routes to kol_menu's `menu_mouse_*`), and the game gets
+  nothing of it: no press, no release after the menu closed, no pointer
+  moves counted. kol_desktop records where the menu's picture is in the
+  window at each present (`menu_set_screen_rect`; output pixels, as
+  kol_mouse's pointer), so a pointer maps to the menu's own canvas.
+- The pointer is the hand: the row under it (a dialog's button, the login
+  form's field or button, a save state) takes it. A click is then
+  Android's tap on the selected row (`menu_touch`), which is A on it: a
+  page opens, a value steps forward and wraps. A drag scrolls as a finger
+  does; a long press on a save state marks it for deleting, as on the
+  second screen. The login form (desktop only, no touch path before) takes
+  clicks on its fields (the keyboard then types there) and Log In / Cancel.
+- The wheel moves the hand a row (a row of save states, a dialog's button,
+  a login field), stopping at the ends rather than wrapping as the pad's Up
+  / Down do. The Licenses page keeps its own wheel.
+- The right button is B through the pad's own handling (a press for one
+  poll in `menu_filter_keys`), so every page goes back exactly as with the
+  pad, and the B that closes the menu stays swallowed. The game is paused
+  while the menu is open, but the host pumps input then, so the filter
+  still runs.
+- Tests: `KOL_DESKTOP_MENU_AT` + `KOL_DESKTOP_MENU_CLOSE_AT` (the paused
+  game never reaches `--frames` with the menu open), `n:swheel,dy` pushes
+  a real wheel event; SDL-event test steps now fire once (a setting change
+  loads the menu's held state again, which counts the calls from 0 and
+  replayed the clicks).
+
+Checked headless on B_rictor: hover Save States, the wheel one down:
+Achievements; a click on Enhancements: its page, hover Graphics; a right
+click: back, the hand on Enhancements; the wheel 20 down: Technical, the
+last row; Debug > Perspective Mesh clicked: ON; Quit Game > hover Cancel,
+click: the dialog closed; Achievements > Log In: the form, hover Password,
+click Cancel: closed. Both programs build; invariants unchanged (66e13ab2 /
+9054c456).

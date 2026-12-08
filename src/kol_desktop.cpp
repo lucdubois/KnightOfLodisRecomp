@@ -295,6 +295,7 @@ int overlay_provider(gbarecomp::PresentOverlay* out, int max, int out_w, int out
             m.x = (out_w - m.dw) / 2;
             m.y = (out_h - m.dh) / 2;
             m.version = ++g_overlay_version;
+            menu_set_screen_rect(m.x, m.y, m.dw, m.dh);   // where the mouse finds it (kol_mouse)
             ++n;
         }
     }
