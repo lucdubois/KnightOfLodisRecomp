@@ -25769,3 +25769,35 @@ to 10 right: the sword to the pointer, pulled home; a click 3 right of
 the middle: kept, A at (147, 115). The picture at the third move: the
 sword on the town, the pointer up and left of it. Japanese (worldmap):
 the same lines. Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: a status window's pages (2026-12-08)
+
+Asked, with a new state on a unit's status window (0319, Alphonse on map
+9; states/0319_character_sheet): "Make it so you can swipe left or right
+on a trackpad with two fingers (or scroll on the wheel) to change to the
+medals". The window has two pages, the stats and the EMBLEM page; Right
+and Left both turn to the other one (R opens a row of icons over it, L and
+Up do nothing here).
+
+What the game keeps, in the window control block ([0x02002B1C], the one
+the army's grid uses): the screen at +0x61A4 is 1 on this window (27 with
+R's row over it, 0 in the grid), +0x61A6 the HELP mode, +0x61D6 the page
+(0 the stats, 1 the emblems), and +0x61A7 is 1 from a turn until the new
+page is drawn, 33 frames, during which the game drops a press (a second
+Right 30 frames after the first was lost, 32 after it was taken). The
+Japanese table had all four offsets.
+
+With the mouse, on that window (kol::is_status_scene, screen 1, no HELP):
+the wheel down or a swipe to the left (the next page, as with the books)
+asks for the EMBLEM page, the wheel up or a swipe to the right for the
+stats. Two pages, so a direction is a page: more of the same asks nothing
+more. The turn goes in as the game's own Right (to the emblems) or Left,
+held two polls, once +0x61A7 is back to 0; a wish made during a turn waits
+for its end.
+
+Checked headless (384x270): on 0319, the wheel down: emblems; down again:
+nothing; up during the turn: the stats once it ended (poll 55); down:
+emblems; a swipe left then right: emblems, stats. The same on EH (a
+unit's profile from the world map) and in the Japanese build (b_status:
+its EMBLEM page). Not done: R's row of icons over the window (the same
+row as Organize's, EC). Invariants unchanged (66e13ab2 / 9054c456).

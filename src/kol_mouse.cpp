@@ -86,6 +86,10 @@
 //   pull onto a town near it does the rest), a click puts it there and is
 //   A once it rests (on a town: the march), a right click is R (the world's
 //   menu); the world's rows of icons as the battle's.
+// - A unit's status window (2026-12-08, asked: "swipe left or right on a
+//   trackpad with two fingers (or scroll on the wheel) to change to the
+//   medals"): the wheel down or a swipe to the left turns to the EMBLEM
+//   page, the wheel up or a swipe to the right back to the stats.
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -323,7 +327,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -416,6 +420,16 @@ constexpr std::uint32_t kWinCtlPtr = usa(0x02002B1Cu);
 constexpr std::uint32_t kGridScreen = usa_ctl(0x61A4u), kGridPos = usa_ctl(0x5ECBu), kGridList = usa_ctl(0x58FCu);
 constexpr std::uint32_t kGridFirstRow = usa_ctl(0x5846u);
 constexpr unsigned kGridFrameA = 0x3F5u, kGridFrameB = 0x3F6u;
+// A unit's status window (0319_character_sheet; asked: "swipe left or right
+// on a trackpad with two fingers (or scroll on the wheel) to change to the
+// medals"): the same block's screen is 1 there (27 with R's row of icons
+// over it), +0x61A6 the HELP mode, +0x61D6 the page (0 the stats, 1 the
+// EMBLEM page), +0x61A7 1 while a page is drawn after a turn (33 frames,
+// a press meanwhile is lost). Right and Left both turn to the other page.
+constexpr std::uint8_t kStatusScreen = 1;
+constexpr std::uint32_t kStatusHelp = usa_ctl(0x61A6u), kStatusTurning = usa_ctl(0x61A7u);
+constexpr std::uint32_t kStatusPage = usa_ctl(0x61D6u);
+int g_page_target = -1;        // the page the wheel or a swipe asked for
 constexpr int kGridCols = 4, kGridRowsShown = 3, kGridX = 46, kGridY = 6, kGridStep = 48;
 struct UnitGrid {
     int pos = 0, count = 0, first_row = 0;
@@ -1414,6 +1428,7 @@ void nav_forget() {
     g_field_target = -1;
     g_spin_step = 0;
     g_world_click = g_world_a = false;
+    g_page_target = -1;
     g_nav_polls = g_nav_wait = g_nav_fails = 0;
     g_nav_kind = 0;
 }
@@ -2269,6 +2284,46 @@ int arrow_under_pointer() {
 
 // While the arrows are up (choosing a book): the wheel and a click on an
 // arrow page (the game's Left / Right), one step at a time.
+// A unit's status window up, with no row of icons nor HELP over it: its
+// control block, else 0.
+std::uint32_t status_window() {
+    if (!kol::is_status_scene()) return 0u;
+    const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
+    if (ctl < 0x02000000u || ctl >= 0x02040000u - 0x6200u) return 0u;
+    if (bus_read_u8(ctl + kGridScreen) != kStatusScreen || bus_read_u8(ctl + kStatusHelp) != 0u) return 0u;
+    return ctl;
+}
+
+// Its pages: the wheel down or a swipe to the left (the next page) asks for
+// the EMBLEM page, the wheel up or a swipe to the right for the stats; with
+// two pages, more of the same asks nothing more. Turned through the game's
+// own Right / Left, once the page drawn last is done.
+std::uint16_t status_keys(std::uint16_t keys, std::uint32_t ctl) {
+    const int wheel = g_wheel.exchange(0);   // + up
+    const int swipe = g_swipe.exchange(0);   // + the next page
+    if (wheel != 0) g_page_target = wheel < 0 ? 1 : 0;
+    if (swipe != 0) g_page_target = swipe > 0 ? 1 : 0;
+    if (g_nav_polls > 0) {   // a turn going in
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = 2;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {    // let go a poll or two: the turn has begun
+        --g_nav_wait;
+        return keys;
+    }
+    const int page = bus_read_u8(ctl + kStatusPage);
+    if (g_page_target < 0 || bus_read_u8(ctl + kStatusTurning) != 0u) return keys;
+    if (page == g_page_target) {
+        g_page_target = -1;
+        return keys;
+    }
+    g_nav_key = g_page_target == 1 ? kKeyRight : kKeyLeft;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace) std::printf("mouse: call=%ld status page %d -> %d\n", g_calls, page, g_page_target);
+    return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
 std::uint16_t arrows_keys(std::uint16_t keys) {
     if (g_nav_polls > 0) {
         --g_nav_polls;
@@ -2658,6 +2713,11 @@ std::uint16_t filter(std::uint16_t keys) {
             }
         }
         keys = arrows_keys(keys);
+        paging = true;
+    } else if (const std::uint32_t sw = status_window(); sw != 0u) {
+        g_nav_gone = 0;
+        nav_kind(13);
+        keys = status_keys(keys, sw);
         paging = true;
     } else if (world) {
         roaming = true;
