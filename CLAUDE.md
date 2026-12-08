@@ -1,3 +1,10 @@
+## HANDOFF — 2026-12-07: 1.3.1 released (read this first)
+
+**Released:** GitHub release "Knight of Lodis Recomp 1.3.1" (tag v1.3.1, main pushed; gbarecomp stays local, its commits up to 1161839 are needed to build). Files: `KnightOfLodisRecomp.apk` (com.totkol.game 1.3.1 / 10, key 23abc386...), `-1.3.1-x86_64.AppImage`, `-1.3.1-macos-arm64.zip`, `-1.3.1-windows-x64.zip`; notes `docs/RELEASE_1.3.1.md` (V-Sync, "Exp." view size, Smooth in battles, Clear Move Range after the sheets, lifted walls through the range). The 1.3 APK kept as `KnightOfLodisRecomp-1.3.apk`; `symbols-1.3.1/` has all 8 unstripped programs (xz).
+
+- **TO_KoL_Enhanced is NOT in the public packages** (the user's choice): `generated_mods/` was moved aside while they built, then back. Do the same for every public build unless the user decides to ship a mod. The public programs refuse it at load (message box, original game starts). Dev/debug builds keep it.
+- Checked: all 8 programs say 1.3.1 and hold no `gm_tfunc_*`; Mac, Windows (Wine) and the AppImage (Deck) on a pre-region player folder (files unchanged, Continue picture identical to 1.3's) and the Japanese hand-over (same opening on all three); Android on the emulator: installed over 1.3, ROM/BIOS/mod given through the system picker, refusal box, then the original game's opening. V-Sync has never run in a real window (on by default on computers); the 1.3.1 AppImage was put on the Deck's desktop for the user to try.
+
 ## HANDOFF — 2026-11-26: 1.3 released (read this first)
 
 **Released:** GitHub release "Knight of Lodis Recomp 1.3" (tag v1.3 on 8db2407, main pushed; gbarecomp stays local, its commits up to e7bba11 are needed to build). Files: `KnightOfLodisRecomp.apk` (com.totkol.game 1.3 / 9), `-1.3-x86_64.AppImage`, `-1.3-macos-arm64.zip`, `-1.3-windows-x64.zip`; notes `docs/RELEASE_1.3.md`. Unstripped binaries of both programs on all four platforms in `build/release/symbols-1.3/` (xz); the 1.2.2 APK kept as `KnightOfLodisRecomp-1.2.2.apk`. The Thor's public app was updated to 1.3 over 1.2.2 (adb install -r, the user's ask). The checks are in the 11-26 bullets of the block below.
