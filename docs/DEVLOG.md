@@ -25360,3 +25360,43 @@ hand on Cancel), a click on the map: A on Cancel, back to the target
 choice. The pointer resting on Cancel (lit), the wheel one up (Attack
 lit), a click without moving: A on Attack, the attack plays. Invariants
 unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the facing at a turn's end (2026-12-08)
+
+Asked, from a state saved while a unit chose its facing (`states/0314_direction`,
+map 9): "the position of the mouse relative to the character changes the
+selected direction".
+
+What the game does there: four 8x8 chevrons over the acting unit, two over
+two, 24 pixels apart (OAM tiles 0x132 top, 0x136 bottom; the lit one 0x135
+or 0x137, and it blinks: every few frames only three are drawn; the right
+two flipped). The D-pad sets the facing outright, kept in the unit's map
+object ([0x0202A5F0]) +0x48: 0 Right = +X (down-right on screen), 1 Down =
++Z, 2 Left = -X, 3 Up = -Z (up-right). A ends the turn, B goes back. The
+move task's state byte is not one value there: 0x18 in 0314, 0x27 after the
+command row's last icon and its Wait box (CL_menu_embedded: Left, A, A).
+After an attack the turn ends with no choice. So the chevrons say it (three
+of the four in place at least).
+
+Now: while they are up, the unit turns toward the pointer as it moves.
+The unit's feet (object +0x10 X, Y, Z) and a step along each of the four
+grid ways are put through the picture's projection (the warp's camera, or
+the game's flat one), and the way nearest in angle on the screen to the
+pointer wins (the plain view: the quarter of the screen round the feet).
+Within 4 view pixels of the feet nothing changes. The turn goes in as the
+game's own D-pad (held 2 polls, the next once the facing changed). A click
+anywhere turns the unit toward the click, then is A. The flat projection
+took its camera from the cursor's sprite slot, and there is no cursor
+there: it now falls back to the acting unit's own slot (slot +4 = the
+object).
+
+Checked headless: 0314 flat and with the perspective (look 0.6,-0.5): the
+pointer down-left, down-right, up-left of the unit: facings 1, 0, 2; a
+click up-right: facing 3, then A. The CL route (task 0x27): the same four.
+The confirmation box and a move choice as before. Invariants unchanged
+(66e13ab2 / 9054c456).
+
+Not checked in the Japanese game: there (b_cmd: Left, A, then A on
+待機する) the turn ended with no facing choice at all (tasks 2C, 43, 04, 08,
+the next unit), so its chevron tiles are unknown; if they differ, the
+mouse does nothing new there and a click stays A.

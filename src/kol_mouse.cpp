@@ -65,6 +65,12 @@
 //   was off there for a while (asked), then back, with a click anywhere = A
 //   on the row lit (asked: "if you click anywhere, it acts as if you
 //   pressed A on the currently selected option").
+// - The facing at the end of a turn (2026-12-08, asked: "the position of
+//   the mouse relative to the character changes the selected direction"):
+//   while the game's four chevrons are over the unit, it turns toward the
+//   pointer (the grid way nearest in angle on the screen, from its feet;
+//   through the game's own D-pad), a click anywhere turns it toward the
+//   click and is A.
 // - The right button is B, anywhere (backs out of a menu, as the pad's B):
 //   a click, at its release, when it was not dragged.
 // - The right button dragged moves the camera as the right stick does
@@ -247,7 +253,7 @@ bool g_menu_a = false;         // A once the hand is over it (a click on it)
 int g_nav_polls = 0, g_nav_wait = 0;
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -292,6 +298,26 @@ constexpr unsigned kFrameTopLeft = 0x19u, kFrameTopRight = 0x1Au, kFrameBottomLe
 int g_list_target = -1;        // the row the mouse chose (of all the list's)
 bool g_list_a = false;         // A once the light is on it (a click on it)
 bool g_list_a_lit = false;     // A on whatever is lit once the light rests (the confirmation: a click anywhere)
+// The facing at the end of a turn (ended with no action: after an attack the
+// turn ends with none; 0314_direction): four 8x8 chevrons over the acting
+// unit, two over two, 24 pixels apart (OAM tiles 0x132 top, 0x136 bottom,
+// 0x135 / 0x137 the lit one; the right two flipped). The D-pad sets the
+// facing (the unit's map object +0x48: 0 Right = +X, down-right on screen;
+// 1 Down = +Z; 2 Left = -X; 3 Up = -Z), A ends the turn, B goes back. The
+// move task's state byte differs with the way there (0x18 in 0314), so the
+// chevrons say it. The object has its world X, Y (up), Z at +0x10.
+constexpr std::uint32_t kActingObject = usa(0x0202A5F0u);
+constexpr std::uint32_t kObjX = 0x10u, kObjY = 0x12u, kObjZ = 0x14u, kObjFacing = 0x48u;
+constexpr unsigned kChevronTop = 0x132u, kChevronTopLit = 0x135u, kChevronBottom = 0x136u,
+                   kChevronBottomLit = 0x137u;
+constexpr std::uint16_t kFacingKeys[4] = {kKeyRight, kKeyDown, kKeyLeft, kKeyUp};
+constexpr float kFacingDead = 4.0f;   // view pixels round the unit's feet that choose nothing
+struct Facing {
+    int facing = 0;                   // 0..3, as above
+    float X = 0.0f, Y = 0.0f, Z = 0.0f;   // the unit's feet
+};
+int g_face_target = -1;        // the facing the mouse chose
+bool g_face_a = false;         // A once the unit faces it (a click)
 // The wheel: rows to step (+ up), from the event watch.
 std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
@@ -518,9 +544,21 @@ bool projection(Projection* p) {
     }
     const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
     if (fw < 240 || fh < 160) return false;
-    for (int s = 0; s < kSlots; ++s) {
-        const std::uint32_t o = kSlotArray + static_cast<std::uint32_t>(s) * kSlotStride;
-        if (bus_read_u32(o) != kCursorSlotFn) continue;
+    // The cursor's slot, or failing that (no cursor: the facing at a turn's
+    // end) the acting unit's own (+4 its map object).
+    const std::uint32_t acting = bus_read_u32(kActingObject);
+    int found = -1;
+    for (int pass = 0; pass < 2 && found < 0; ++pass)
+        for (int s = 0; s < kSlots; ++s) {
+            const std::uint32_t o = kSlotArray + static_cast<std::uint32_t>(s) * kSlotStride;
+            if (pass == 0 ? bus_read_u32(o) == kCursorSlotFn
+                          : in_ewram(acting) && bus_read_u32(o + 4) == acting && bus_read_u32(o) != 0u) {
+                found = s;
+                break;
+            }
+        }
+    if (found >= 0) {
+        const std::uint32_t o = kSlotArray + static_cast<std::uint32_t>(found) * kSlotStride;
         const int X = s16(o + 0x08), Y = s16(o + 0x0A), Z = s16(o + 0x0C);
         const int sx = s16(o + 0x1C), sy = s16(o + 0x1E);
         // The game's own projection (0x080769D0), shifts and all.
@@ -1003,6 +1041,8 @@ void nav_forget() {
     g_list_target = -1;
     g_list_a = false;
     g_list_a_lit = false;
+    g_face_target = -1;
+    g_face_a = false;
     g_nav_polls = g_nav_wait = 0;
     g_nav_kind = 0;
 }
@@ -1242,6 +1282,130 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
 }
 
+// The facing choice up now, with the acting unit's place and facing; false
+// when the chevrons are not shown.
+bool facing_choice(Facing* f) {
+    const std::uint32_t obj = bus_read_u32(kActingObject);
+    if (!in_ewram(obj) || !in_ewram(obj + 0x50u)) return false;
+    const int facing = bus_read_u8(obj + kObjFacing);
+    if (facing > 3) return false;
+    int tx[8], ty[8];
+    bool top[8];
+    int n = 0;
+    for (int k = 0; k < 128 && n < 8; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // shown, 8x8
+        const unsigned t = a2 & 0x3FFu;
+        if (t != kChevronTop && t != kChevronTopLit && t != kChevronBottom && t != kChevronBottomLit) continue;
+        tx[n] = a1 & 0x1FF;
+        ty[n] = a0 & 0xFF;
+        top[n] = t == kChevronTop || t == kChevronTopLit;
+        ++n;
+    }
+    // Three of the four in their places at least: the lit one blinks (every
+    // other few frames it is not there).
+    for (int i = 0; i < n; ++i) {
+        for (int side = 0; side < 2; ++side) {
+            const int ox = (tx[i] - 24 * side) & 0x1FF, oy = (ty[i] - (top[i] ? 0 : 8)) & 0xFF;
+            int found = 0;
+            for (int at = 0; at < 4; ++at) {
+                const int x = (ox + (at & 1) * 24) & 0x1FF, y = (oy + (at >> 1) * 8) & 0xFF;
+                const bool want_top = at < 2;
+                for (int j = 0; j < n; ++j)
+                    if (top[j] == want_top && tx[j] == x && ty[j] == y) {
+                        ++found;
+                        break;
+                    }
+            }
+            if (found >= 3) {
+                f->facing = facing;
+                f->X = static_cast<float>(s16(obj + kObjX));
+                f->Y = static_cast<float>(s16(obj + kObjY));
+                f->Z = static_cast<float>(s16(obj + kObjZ));
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The facing toward the pointer from the unit's feet, as the picture shows
+// them (the warp's camera too): of the four ways along the grid, the one
+// nearest in angle on the screen (with the plain view: the quarter of the
+// screen round the feet, up-right Up, down-right Right, ...); -1 when the
+// pointer is off the picture or on the feet.
+int facing_under_pointer(const Facing& f) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    Projection p;
+    if (!projection(&p)) return -1;
+    float c[2];
+    p.at(f.X, f.Y, f.Z, c);
+    const float ux = fx - c[0], uy = fy - c[1];
+    const float ul = std::sqrt(ux * ux + uy * uy);
+    if (ul < kFacingDead) return -1;
+    static constexpr int kDx[4] = {1, 0, -1, 0}, kDz[4] = {0, 1, 0, -1};
+    int best = -1;
+    float best_cos = -2.0f;
+    for (int d = 0; d < 4; ++d) {
+        float q[2];
+        p.at(f.X + 32.0f * static_cast<float>(kDx[d]), f.Y, f.Z + 32.0f * static_cast<float>(kDz[d]), q);
+        const float vx = q[0] - c[0], vy = q[1] - c[1];
+        const float vl = std::sqrt(vx * vx + vy * vy);
+        if (vl < 0.001f) continue;
+        const float cs = (ux * vx + uy * vy) / (ul * vl);
+        if (cs > best_cos) {
+            best_cos = cs;
+            best = d;
+        }
+    }
+    return best;
+}
+
+// While the facing is chosen: the unit turns toward the pointer as it moves
+// (through the game's own D-pad, held 2 polls, the next once the facing
+// changed); a click anywhere turns it toward the click, then is A.
+std::uint16_t facing_keys(std::uint16_t keys, const Facing& f, bool pressed) {
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        const int d = facing_under_pointer(f);
+        if (d >= 0) g_face_target = d;
+    }
+    if (pressed) {
+        const int d = facing_under_pointer(f);
+        if (d >= 0) g_face_target = d;
+        g_face_a = true;
+        if (g_trace) std::printf("mouse: call=%ld facing click toward %d\n", g_calls, d);
+    }
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (f.facing == g_nav_from) return keys;
+        g_nav_wait = 0;
+        return keys;
+    }
+    if (g_face_target >= 0 && g_face_target != f.facing) {
+        g_nav_key = kFacingKeys[g_face_target];
+        g_nav_from = f.facing;
+        g_nav_polls = kNavHold - 1;
+        if (g_trace) std::printf("mouse: facing %d, to %d\n", f.facing, g_face_target);
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_face_a) {
+        g_a_polls = kClickPolls;
+        if (g_trace) std::printf("mouse: facing A on %d\n", f.facing);
+    }
+    g_face_target = -1;
+    g_face_a = false;
+    return keys;
+}
+
 // A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
@@ -1296,6 +1460,12 @@ std::uint16_t filter(std::uint16_t keys) {
         nav_kind(3);
         // The wheel steps the light; a click anywhere is A on the row lit.
         keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (Facing face; facing_choice(&face)) {
+        g_nav_gone = 0;
+        nav_kind(4);
+        g_wheel.store(0);
+        keys = facing_keys(keys, face, fresh || clicked);
         g_a_hold = false;
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
