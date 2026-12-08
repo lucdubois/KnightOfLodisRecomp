@@ -72,7 +72,11 @@
 //   through the game's own D-pad), a click anywhere turns it toward the
 //   click and is A.
 // - The right button is B, anywhere (backs out of a menu, as the pad's B):
-//   a click, at its release, when it was not dragged.
+//   a click, at its release, when it was not dragged. While browsing the
+//   map, a right click on a cell of the field with no unit is R (the
+//   game's battle menu) (2026-12-08, asked: "if you right click on a tile
+//   with no unit, it presses R"). That menu takes the mouse as the command
+//   menu does (asked: "In the menu that opens, I need the mouse to work").
 // - The right button dragged moves the camera as the right stick does
 //   (2026-12-08, asked for the middle button, then moved to the right one):
 //   past 4 window points from the press it is a drag, not B; a drag of 0.4
@@ -114,6 +118,7 @@
 
 #include "kol_mouse.h"
 
+#include "kol_focus.h"
 #include "kol_menu.h"
 #include "kol_perspective.h"
 #include "kol_settings.h"
@@ -228,13 +233,19 @@ constexpr std::uint8_t kTileChoices[] = {0x0Bu, 0x07u, 0x17u, 0x18u, 0x2Eu};
 std::atomic<unsigned> g_right_presses{0};
 unsigned g_seen_right = 0;
 int g_b_polls = 0;
+int g_r_polls = 0;              // R held this many input polls more (a right click on an empty cell)
 
 // The battle's command menu: a row of icons (Attack, a weapon, Item, ...)
 // over the label of the lit one; the game's hand stands over the lit icon.
 // Left / Right step the light along the row (hidden slots skipped, round
 // at the ends). The move task (0x0202A5B0) is in state 0x02 while it is up.
 constexpr std::uint32_t kMoveTaskState = usa(0x0202A5B0u) + 0x27Eu;
+constexpr std::uint8_t kBrowsing = 0x05u;           // its state while the cursor browses the map
 constexpr std::uint8_t kCommandMenu = 0x02u;
+// The battle menu R opens while browsing (End of Turn, ..., Option) is the
+// same row of icons, its hand and label alike, with the task in state 0x01
+// (B_rictor_highlighted_map, R: five icons at y 104, the hand at y 87).
+constexpr std::uint8_t kBattleMenu = 0x01u;
 constexpr unsigned kIconFirst = 0x1D7u, kIconEnd = 0x1F3u;   // the icons' tiles; the label's follow
 constexpr int kMaxIcons = 8;
 constexpr std::uint16_t kKeyRight = 1u << 4, kKeyLeft = 1u << 5;
@@ -996,7 +1007,8 @@ std::uint16_t key_pan(std::uint16_t keys) {
 // pieces, 0x1F3 on, are under it; the same tiles in the Japanese game); the
 // hand is the 16x16 sprite over one of them (8-24 rows up: it bobs).
 bool command_menu(MenuRow* m) {
-    if (bus_read_u8(kMoveTaskState) != kCommandMenu) return false;
+    const std::uint8_t task = bus_read_u8(kMoveTaskState);
+    if (task != kCommandMenu && task != kBattleMenu) return false;
     struct Obj { int x, y; unsigned tile; };
     Obj small[128];
     int n_small = 0;
@@ -1406,6 +1418,21 @@ std::uint16_t facing_keys(std::uint16_t keys, const Facing& f, bool pressed) {
     return keys;
 }
 
+// A right click while browsing the map, on a cell of the field no unit
+// stands on: R there (the game's battle menu), not B.
+bool right_click_is_r() {
+    if (bus_read_u8(kMoveTaskState) != kBrowsing || bus_read_u8(kCursor + kMode) != kModeFree) return false;
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return false;
+    const Map m = map_now();
+    Projection p;
+    int cx = -1, cz = -1;
+    if (!m.ok() || !projection(&p) || !pick(m, p, fx, fy, &cx, &cz)) return false;
+    const bool unit = kol::unit_on_cell(cx, cz);
+    if (g_trace) std::printf("mouse: right click on cell (%d,%d), %s\n", cx, cz, unit ? "a unit: B" : "empty: R");
+    return !unit;
+}
+
 // A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
@@ -1430,7 +1457,7 @@ std::uint16_t filter(std::uint16_t keys) {
     const bool right = rights != g_seen_right;
     g_seen_right = rights;
     if (!setting_on(Setting::MouseControl) || menu_is_open()) {
-        g_a_polls = g_b_polls = 0;
+        g_a_polls = g_b_polls = g_r_polls = 0;
         g_a_hold = false;
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
@@ -1442,6 +1469,7 @@ std::uint16_t filter(std::uint16_t keys) {
     g_list_shown = false;
     MenuRow row;
     ListView list;
+    bool plain = false;   // none of the boxes the mouse knows is up
     if (command_menu(&row)) {
         g_nav_gone = 0;
         nav_kind(1);
@@ -1472,6 +1500,7 @@ std::uint16_t filter(std::uint16_t keys) {
         // frame of the window being redrawn, must not lose the choice).
         if (++g_nav_gone >= kNavGone) nav_forget();
         g_wheel.store(0);
+        plain = true;
         if (clicked) g_a_polls = kClickPolls;   // let go without a drag: A now
         if (fresh) {
             float fx = 0.0f, fy = 0.0f;
@@ -1484,11 +1513,21 @@ std::uint16_t filter(std::uint16_t keys) {
     if (!g_left.load()) g_a_hold = false;
     if (g_a_hold || g_a_polls > 0) keys = static_cast<std::uint16_t>(keys & ~1u);
     if (g_a_polls > 0) --g_a_polls;
-    // The right button: B, anywhere (backs out of a menu, as the pad's B).
-    if (right) g_b_polls = kClickPolls;
+    // The right button: B, anywhere (backs out of a menu, as the pad's B);
+    // R on an empty cell while browsing the map.
+    if (right) {
+        if (plain && right_click_is_r())
+            g_r_polls = kClickPolls;
+        else
+            g_b_polls = kClickPolls;
+    }
     if (g_b_polls > 0) {
         keys = static_cast<std::uint16_t>(keys & ~2u);
         --g_b_polls;
+    }
+    if (g_r_polls > 0) {
+        keys = static_cast<std::uint16_t>(keys & ~0x100u);
+        --g_r_polls;
     }
     return keys;
 }

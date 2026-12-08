@@ -25400,3 +25400,34 @@ Not checked in the Japanese game: there (b_cmd: Left, A, then A on
 待機する) the turn ended with no facing choice at all (tasks 2C, 43, 04, 08,
 the next unit), so its chevron tiles are unknown; if they differ, the
 mouse does nothing new there and a click stays A.
+
+## Mouse control: a right click on an empty cell is R (2026-12-08)
+
+Asked: "if you right click on a tile with no unit, it presses R". While
+the map is browsed (move task state 0x05, the cursor free) and none of the
+boxes the mouse knows is up, a right click (released without a drag) on a
+cell of the field no unit stands on is R: the game's battle menu (the row
+with End of Turn). On a unit it stays B (its status window), and off the
+field, in the menus and boxes, and while a move or a target is chosen it
+stays B (there B cancels). The cell is the one under the pointer as the
+picture shows it (the same pick as the left click's); a unit = a map object
+on the field standing in the cell's middle (`kol::unit_on_cell`, the
+query the second screen's sheet uses).
+
+Checked headless on B_rictor: the pointer on cell (6,6), empty: R, the
+battle menu opens; on Rictor (3,8): B, his status window; S_move_highlight
+with the pointer on an empty cell: B (no R). The Japanese battle0 and
+battle2: cell (13,13), empty: R. Invariants unchanged (66e13ab2 /
+9054c456).
+
+Then (asked: "In the menu that opens, I need the mouse to work"): the
+battle menu R opens is the command menu's kind of row (16x16 icons, tiles
+0x1D7-0x1EF, at one height, the label under them, the game's hand 0x114
+over the lit one; Left / Right step it), with the move task in state 0x01
+in place of 0x02. `command_menu` takes both: the pointer over an icon
+lights it, a click on it is A, right is B. System's own row (Pumpkin Tip,
+Option) is the same and works too. Checked on B_rictor: R by a right
+click, hover icon 2 (Expendables), icon 4 (System), click: System's row;
+hover its second icon: Option. Not done: what icons 1-3 open are other
+windows (the winning condition, the SUPPLY list, the army's grid of
+units), left to the buttons for now. Invariants unchanged.

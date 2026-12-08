@@ -65,6 +65,14 @@ std::uint32_t cursor_unit_record() {
     return o ? rd32(ew, ew_off(o)) : 0u;
 }
 
+bool unit_on_cell(int cx, int cz) {
+    const std::uint8_t* ew = guest_ew();
+    if (!ew || cx < 0 || cz < 0 || cx >= 32 || cz >= 32) return false;
+    const std::uint32_t list = rd32(ew, ew_off(kObjectsPtr));
+    if (!in_ewram(list, kObjects * kObjStride)) return false;
+    return object_at(ew, list, static_cast<unsigned>(cx * 32 + 16), static_cast<unsigned>(cz * 32 + 16), 0u, true) != 0u;
+}
+
 // The map cursor is out: IWRAM 0x03000FD5 is 1 while the player moves it over
 // the map, browsing (B_rictor_highlighted_map, BO, D_thor_unit_bar,
 // H_terrain_info) or choosing the acting unit's move or target (CN, CO,
