@@ -24927,3 +24927,31 @@ change, 122 of them the tile below Alphonse, where the figure is gone; the
 two render invariants hold (66e13ab2 / 9054c456). The Mac draws without
 GL, so the disc depth of field was not in the picture. APK 16:22, not seen
 on the Thor.
+
+## A player's crash on Windows: a talent's leftover target (2026-12-08)
+
+A player's 1.3 crash log (Windows, an access violation reading
+0xaa42717f3e at `KnightOfLodisRecomp.exe+0x119dc4`, guest pc 0x08058EBC,
+mid-battle). Named with `build/release/symbols-1.3/` (mingw `addr2line`
+gives files only; the function names come from `nm`, the nearest symbol
+below image base 0x140000000 + offset): `kol::acting_target()` +0x274,
+called by `unit_dump_tick` from the frame hook. The faulting instruction is
+the first read after `talent_targets` returns one target:
+`rd32(ew, ew_off(objs[0]))`. The talent block (0x02029D80) is never
+cleared, so its target slot +0x28 can hold anything while its user (+0x04)
+is the acting unit, and that value was used as an address unchecked (the
+attack pairs above it pass `is_map_object`; `talent_results` checks its
+own objects). A value outside EWRAM reads gigabytes past the copy.
+
+Reproduced with the released 1.3.1 exe under Wine: a state saved from IB
+with the block's user set to the acting unit, count 1 and target
+0xDEADBEEF crashes at the same offset; the untouched state runs. On the
+Mac the same read lands in mapped memory and returns garbage, no crash,
+so a Mac run cannot show it.
+
+Fix: the talent's target counts only when `is_obj` (a map object), as the
+pairs' targets do. The fixed Windows build runs the bad state 600 frames.
+On five states with a live talent (ID, IF, JW, BW, thor/0088) the sheet
+probe's target and lower card are the same, frame for frame, as before.
+Every other read through a guest pointer in kol_focus_queries.cpp is
+already range-checked.

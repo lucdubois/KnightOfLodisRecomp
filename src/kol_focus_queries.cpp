@@ -296,10 +296,13 @@ std::uint32_t acting_target() {
     // A talent's own block names its targets from the moment the unit picks
     // it (see talent_targets), before it moves: Rictor's heal on Lara. Read
     // after the attack's pairs, which an attack writes and a talent does
-    // not, since the block is not cleared after its action.
+    // not, since the block is not cleared after its action. Its target
+    // counts only as a map object, as the pairs' do: the block's leftovers
+    // can name anything, and a player's Windows 1.3 crashed reading one as
+    // an address (12-08, an access violation here).
     {
         std::uint32_t objs[1];
-        if (talent_targets(objs, 1) == 1 && objs[0] != actor) {
+        if (talent_targets(objs, 1) == 1 && objs[0] != actor && is_obj(objs[0])) {
             const std::uint32_t rec = rd32(ew, ew_off(objs[0]));
             if (in_ewram(rec, 0x68)) return rec;
         }
