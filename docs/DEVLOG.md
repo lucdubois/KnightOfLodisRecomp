@@ -25431,3 +25431,37 @@ click, hover icon 2 (Expendables), icon 4 (System), click: System's row;
 hover its second icon: Option. Not done: what icons 1-3 open are other
 windows (the winning condition, the SUPPLY list, the army's grid of
 units), left to the buttons for now. Invariants unchanged.
+
+## Mouse control: the SUPPLY list and the Switch / Quantity box (2026-12-08)
+
+Asked, from a state with the box open over the battle menu's SUPPLY list
+(`states/0315_supply_sort`, map 56): "I have a window open to switch or
+sort by quantity. This also needs to work with the mouse".
+
+- The SUPPLY list is the battle work block's first list window (as ARMS
+  and TALENT: +0x206C; 18 rows, 6 shown, the first shown at +0x16, the lit
+  one at +0x1A; it scrolls at the ends) with the mode byte at 0. A second,
+  still hand stays on the row marked for a Switch, so the lit row is read
+  from the window. `battle_list` takes mode 0 when the hand is 8 to 28
+  pixels left of the rows (the byte is 0 in much else) and no hand is
+  among the rows (that one is a box's over the list).
+- The box over it is framed on BG3 with the windows' frame (0x11 top left
+  ... 0x18 right; the confirmation's is 0x19 ... 0x20), its hand the same
+  16x8 tile 0x118, 16 pixels a row. Its mode byte is 5 the first time, 2
+  the next: no use. So `framed_box`: the innermost box of either frame
+  round a hand, accepted when that hand is the only one in it. The frame
+  walk is the confirmation's, now shared (`box_round_hand`).
+- In the list: hover lights a row, a click on a row is A, the wheel steps
+  (and scrolls). In a box: hover, the wheel, and a click anywhere is A on
+  the row lit (as in the confirmation, and as a click anywhere was A in
+  such boxes before they took the pointer).
+- A light that does not follow three steps in a row drops the choice (a
+  box read wrong must not have Up / Down pressed forever).
+
+Checked headless: 0315 hover Quantity, Switch, Quantity, a click on it: the
+list sorted by quantity; hover Quantity and a click off the box: the same.
+A right click: back to the list; hover its third row: two steps up; the
+wheel three down: three steps; a click on its first row: A (the item's
+help). The Japanese 待機する / キャンセル box after Wait (b_cmd, Left, A) takes
+the wheel. BV unchanged. In the USA game Wait shows a NAVI message, no
+box. Invariants unchanged (66e13ab2 / 9054c456).
