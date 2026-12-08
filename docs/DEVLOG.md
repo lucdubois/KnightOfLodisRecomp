@@ -25158,3 +25158,69 @@ player-mode program ignores `KOL_VIEW_SIZE` (a scratch data folder with
 goes to `<data>/logs/last_run.log`, and without `--data-dir` it uses the
 real player folder (two runs rotated its last_run.log / previous_run.log).
 The trace's "no pointer, map or camera" line now names which one.
+
+## Mouse control: the battle's menus (2026-12-08)
+
+Asked: "Make it so the mouse also controls the attack, item, etc menu".
+
+The menu a unit's turn opens is a row of icons over the unit (Attack, a
+spell, Item, Persuade, Wait, ...), the lit one's name under it and the
+game's hand over it; Left / Right step the light, round at the ends. Found
+with the TCP rig (Right x3, Left in CL_menu_embedded): the lit slot is
+EWRAM 0x02029D66 (0, 1, 2, 3, 2), the move task's state byte is 0x02 while
+the row is up. In HY only three of the five slots show and Right goes 0,
+2, 4: the index counts slots, hidden ones skipped. A press must be held
+two frames (one is not seen); one step every three frames. Writing the
+index alone moved the light but left the label ("Attack" under
+Persuade), so the mouse goes through the game's own keys.
+
+The row as drawn: the icons are the 16x16 sprites of tiles 0x1D7-0x1F2 on
+one row (y 104 in every state seen; the label's pieces, 0x1F3 on, under
+it), the hand the 16x16 sprite 8-24 rows above an icon at its x (tile
+0x114, bobbing). The same tiles in the Japanese game (b_cmd).
+
+The lists after it (ARMS after Attack, TALENT after a spell, ITEM after
+Item), from the battle's work block [0x0202B26C]: mode +0x2047 is 3 for
+ARMS and TALENT (window object +0x206C) and 4 for ITEM (the next one,
++0x208C). A window object: u16 +0x0C rows shown << 8 | width in tiles,
++0x10 tile row << 8 | column where the rows start, +0x14 its rows, +0x16
+the first shown, +0x1A the lit one among those shown, +0x1C rows shown.
+Rows are 16 pixels apart; the list's hand (tile 0x118, 16x8) is at the lit
+row's top + 4. Down past the last shown row scrolls; R / L page ITEM by 4.
+The Japanese windows have the same fields (b_arms, b_talent).
+
+src/kol_mouse.cpp, in the key filter:
+
+- The row: the icon under the pointer becomes the target; Left or Right
+  (the shorter way round) is held 2 polls, then the filter waits (8 polls
+  at most) for the hand to move, then the next. A click on an icon is A
+  once the hand is on it; a click elsewhere does nothing (it was A).
+- A list: the row under the pointer (the window's columns, from 24
+  pixels left of them for the hand, and its shown rows) the same way with
+  Up / Down; the wheel steps the light (as the system reports it, natural
+  scrolling and all; one row a step, 8 waiting at most). The box's shift
+  when the wide view anchors it to an edge is the hand's
+  (`kol::ui_sprite_shift`).
+- The right button is B anywhere.
+- Once the light is where the mouse chose, the pad is free again (the
+  target is dropped). A row or list seen gone for 6 polls in a row is
+  forgotten: the hand slides between rows, and requiring it on the lit
+  row lost the target for ~30 frames.
+- The Attack / Cancel box (BV) keeps its row in a heap byte (0x0203995A
+  there): not done; a left click there is A (the lit row), right B.
+
+Checked headless: CL (5 icons) hover on the fourth: two Lefts round the
+end, "Persuade" under it; a click on the bag mid-way: two Rights then A,
+ITEM opens; hover row 3 and click: Antidote lit, A, the item's target
+choice; the wheel 6 down: the list scrolls to start at Revive Stone; a
+right click in the list: back to the row with Item lit; a right click on
+the row: back to the move range. HY (3 icons): Attack, ARMS, hover Tower
+Shield and click: the attack's range. The same with the perspective, and
+at 384x270. The target choice after Attack already follows the mouse
+(CN). Japanese build (b_cmd, 4 icons): the bag by a click, a 15-item
+list, hover row 2 and click: A. Both invariants unchanged (66e13ab2 /
+9054c456); the map cursor and its hold as before.
+
+Tests: `KOL_MOUSE_TEST` gained `n:right` and `n:wheel,dy`; where the
+cursor's task does not run (a list is open) the input polls go on
+counting the test's calls.

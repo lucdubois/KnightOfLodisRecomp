@@ -47,15 +47,31 @@
 //   following the pointer. The camera's target is moved, kept within the
 //   bounds the game gives the camera (cursor +0x5C min, +0x58 max), and
 //   stopped there (velocity 0).
+// - The battle's menus (2026-12-08, asked: "the mouse also controls the
+//   attack, item, etc menu"): the row of icons a unit's turn opens (Attack,
+//   a spell, Item, Persuade, ...; move task state 0x02, index 0x02029D66,
+//   hidden slots skipped) and the lists after it (ARMS, TALENT, ITEM: the
+//   battle work block's windows). The mouse over an icon or a row lights it
+//   through the game's own Left / Right or Up / Down, held 2 polls (one is
+//   not seen), the next once the game's hand has moved (setting the index
+//   alone left the label as it was); a click on one is A once the light is
+//   on it; a click elsewhere does nothing; the wheel steps a list's light
+//   (it scrolls past the ends). Where they are drawn: the icons' and the
+//   hand's sprites (OAM), the lists' window objects. The Attack / Cancel box
+//   and the other boxes are left to the buttons: a left click is A there.
+// - The right button is B, anywhere (backs out of a menu, as the pad's B).
 //
-// KOL_MOUSE_TEST="a-b:x,y;n:click;a-b:pan,dx,dy;a-b:keys,kx,ky;n:down,x,y;
-// n:move,x,y;n:up,x,y;..." (headless runs) puts the pointer at view pixel
-// (x, y) from the a-th call of the cursor's task after a state load to its
-// b-th (a move at a), clicks at the n-th, drags by (dx, dy) view pixels a
+// KOL_MOUSE_TEST="a-b:x,y;n:click;n:right;n:wheel,dy;a-b:pan,dx,dy;
+// a-b:keys,kx,ky;n:down,x,y;n:move,x,y;n:up,x,y;..." (headless runs) puts
+// the pointer at view pixel (x, y) from the a-th call of the cursor's task
+// after a state load to its b-th (a move at a), clicks (left, right) at the
+// n-th, turns the wheel by dy steps (+ up), drags by (dx, dy) view pixels a
 // call, or holds pan keys (kx, ky in -1..1) over calls a..b; down / move / up
-// push SDL's own left-button events at window point (x, y) at the n-th call; KOL_MOUSE_TRACE=1 logs each look for the cell
-// and each move of the camera; KOL_MOUSE_NO_HOLD=1 lets the game's follow
-// run (the camera pans as before).
+// push SDL's own left-button events at window point (x, y) at the n-th call.
+// Where the task does not run (a list is open) the input polls count on.
+// KOL_MOUSE_TRACE=1 logs each look for the cell, each move of the camera and
+// each step in a menu; KOL_MOUSE_NO_HOLD=1 lets the game's follow run (the
+// camera pans as before).
 
 #include "kol_mouse.h"
 
@@ -63,6 +79,7 @@
 #include "kol_perspective.h"
 #include "kol_settings.h"
 #include "kol_stick_cursor.h"
+#include "kol_widescreen.h"
 
 #include <SDL.h>
 
@@ -72,6 +89,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "mod_function_hooks.h"
@@ -148,8 +166,68 @@ unsigned g_seen_presses = 0, g_seen_clicks = 0;
 int g_a_polls = 0;
 bool g_a_hold = false;
 
+// The right button: B (a press, two polls), from the event watch.
+std::atomic<unsigned> g_right_presses{0};
+unsigned g_seen_right = 0;
+int g_b_polls = 0;
+
+// The battle's command menu: a row of icons (Attack, a weapon, Item, ...)
+// over the label of the lit one; the game's hand stands over the lit icon.
+// Left / Right step the light along the row (hidden slots skipped, round
+// at the ends). The move task (0x0202A5B0) is in state 0x02 while it is up.
+constexpr std::uint32_t kMoveTaskState = usa(0x0202A5B0u) + 0x27Eu;
+constexpr std::uint8_t kCommandMenu = 0x02u;
+constexpr unsigned kIconFirst = 0x1D7u, kIconEnd = 0x1F3u;   // the icons' tiles; the label's follow
+constexpr int kMaxIcons = 8;
+constexpr std::uint16_t kKeyRight = 1u << 4, kKeyLeft = 1u << 5;
+constexpr int kNavHold = 2;    // polls a direction is held: one poll is not seen
+constexpr int kNavWait = 8;    // polls at most for the hand to move after one
+constexpr int kNoIcon = -10000;
+struct MenuRow {
+    int n = 0;
+    int x[kMaxIcons] = {};     // the icons' left edges, left to right (native screen pixels)
+    int y = 0;                 // their top
+    int hand = -1;             // the icon the game's hand is over
+};
+unsigned g_menu_seen_moves = 0;
+int g_menu_target = kNoIcon;   // the left edge of the icon the mouse chose
+bool g_menu_a = false;         // A once the hand is over it (a click on it)
+int g_nav_polls = 0, g_nav_wait = 0;
+std::uint16_t g_nav_key = 0;
+int g_nav_from = kNoIcon;      // where the hand was when the direction went in
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list
+int g_nav_gone = 0;            // polls since neither was up
+constexpr int kNavGone = 6;
+
+// The battle's lists after the icons: ARMS (Attack), TALENT (a spell) and
+// ITEM. The battle's work block [0x0202B26C] (it moves) has the list's mode
+// at +0x2047 (3 ARMS or TALENT, 4 ITEM) and its window objects (0x20 bytes)
+// from +0x206C: ARMS and TALENT use the first, ITEM the second. In one:
+// u16 +0x0C its size (rows shown << 8 | width in tiles), +0x10 where its
+// rows start (tile row << 8 | tile column), +0x14 the rows it has, +0x16
+// the first row shown, +0x1A the lit row among those shown, +0x1C the rows
+// shown (4 at most). The rows are 16 pixels apart; the game's hand (tile
+// 0x118, 16x8) points at the lit one, 4 rows down from its top. Up and
+// Down step the light (the list scrolls at its ends), R and L page ITEM.
+// The same in the Japanese game (its block's offsets through usa_ctl).
+constexpr std::uint32_t kWorkBlock = usa(0x0202B26Cu);
+constexpr std::uint32_t kListMode = usa_ctl(0x2047u);
+constexpr std::uint32_t kListWindows = usa_ctl(0x206Cu);
+constexpr std::uint8_t kListArmsTalent = 3u, kListItems = 4u;
+constexpr unsigned kListHandTile = 0x118u;
+constexpr std::uint16_t kKeyUp = 1u << 6, kKeyDown = 1u << 7;
+struct ListView {
+    int rows = 0, shown = 0, first = 0, lit = 0;   // +0x14, +0x1C, +0x16, +0x1A
+    int x0 = 0, x1 = 0, y0 = 0;                    // the rows' box (native screen pixels)
+};
+int g_list_target = -1;        // the row the mouse chose (of all the list's)
+bool g_list_a = false;         // A once the light is on it (a click on it)
+// The wheel: rows to step (+ up), from the event watch.
+std::atomic<int> g_wheel{0};
+float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
+
 // Tests: the pointer at a view pixel, clicks, drags and pan keys.
-enum class TestKind { Pointer, Click, Pan, Keys, Down, Move, Up };
+enum class TestKind { Pointer, Click, Right, Wheel, Pan, Keys, Down, Move, Up };
 struct TestStep { long a, b; float x, y; TestKind kind; };
 std::vector<TestStep> g_test;
 bool g_test_pointer = false;
@@ -210,7 +288,13 @@ int on_event(void*, SDL_Event* e) {
         }
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
-            if (e->button.which == SDL_TOUCH_MOUSEID || e->button.button != SDL_BUTTON_LEFT) break;
+            if (e->button.which == SDL_TOUCH_MOUSEID) break;
+            if (e->button.button == SDL_BUTTON_RIGHT) {
+                if (e->type == SDL_MOUSEBUTTONDOWN && setting_on(Setting::MouseControl))
+                    g_right_presses.fetch_add(1);
+                break;
+            }
+            if (e->button.button != SDL_BUTTON_LEFT) break;
             put(e->button.windowID, e->button.x, e->button.y);
             g_left.store(e->type == SDL_MOUSEBUTTONDOWN);
             if (e->type == SDL_MOUSEBUTTONDOWN) {
@@ -227,6 +311,15 @@ int on_event(void*, SDL_Event* e) {
                 if (!g_dragging.exchange(false)) g_clicks.fetch_add(1);
             }
             break;
+        case SDL_MOUSEWHEEL: {
+            // As the system gives it (natural scrolling and all): + is up.
+            if (e->wheel.which == SDL_TOUCH_MOUSEID || !setting_on(Setting::MouseControl)) break;
+            g_wheel_rest += e->wheel.preciseY;
+            const int steps = static_cast<int>(g_wheel_rest);
+            g_wheel_rest -= static_cast<float>(steps);
+            if (steps != 0) g_wheel.fetch_add(steps);
+            break;
+        }
         case SDL_WINDOWEVENT:
             if (e->window.event == SDL_WINDOWEVENT_LEAVE) g_inside.store(false);
             break;
@@ -407,8 +500,12 @@ void test_tick() {
         g_key_pan_y.store(0);
     }
     for (const TestStep& t : g_test) {
-        if (t.kind == TestKind::Click) {
-            if (g_calls == t.a) g_presses.fetch_add(1);
+        if (t.kind == TestKind::Wheel) {
+            if (g_calls == t.a) g_wheel.fetch_add(static_cast<int>(t.y));
+            continue;
+        }
+        if (t.kind == TestKind::Click || t.kind == TestKind::Right) {
+            if (g_calls == t.a) (t.kind == TestKind::Click ? g_presses : g_right_presses).fetch_add(1);
             continue;
         }
         if (t.kind == TestKind::Down || t.kind == TestKind::Move || t.kind == TestKind::Up) {
@@ -670,34 +767,311 @@ std::uint16_t key_pan(std::uint16_t keys) {
     return keys;
 }
 
+// The command menu as the sprites show it (OAM, live: the icons do not
+// move while it is up, and the hand's place is the freshest there). The
+// icons are the 16x16 sprites of tiles 0x1D7-0x1F2 on one row (the label's
+// pieces, 0x1F3 on, are under it; the same tiles in the Japanese game); the
+// hand is the 16x16 sprite over one of them (8-24 rows up: it bobs).
+bool command_menu(MenuRow* m) {
+    if (bus_read_u8(kMoveTaskState) != kCommandMenu) return false;
+    struct Obj { int x, y; unsigned tile; };
+    Obj small[128];
+    int n_small = 0;
+    m->n = 0;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const unsigned a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u) continue;                     // not drawn
+        if ((a0 >> 14) != 0u || (a1 >> 14) != 1u) continue;          // 16x16 only
+        int x = static_cast<int>(a1 & 0x1FFu), y = static_cast<int>(a0 & 0xFFu);
+        if (x >= 256) x -= 512;
+        if (y >= 160) y -= 256;
+        small[n_small++] = Obj{x, y, a2 & 0x3FFu};
+    }
+    for (int i = 0; i < n_small; ++i) {
+        const Obj& s = small[i];
+        if (s.tile < kIconFirst || s.tile >= kIconEnd) continue;
+        if (m->n > 0 && s.y != m->y) return false;   // not one row: not the menu
+        if (m->n == kMaxIcons) return false;
+        m->y = s.y;
+        m->x[m->n++] = s.x;
+    }
+    if (m->n == 0) return false;
+    std::sort(m->x, m->x + m->n);
+    m->hand = -1;
+    for (int i = 0; i < n_small && m->hand < 0; ++i) {
+        const Obj& s = small[i];
+        if (s.tile >= kIconFirst && s.tile < kIconEnd) continue;
+        if (s.y < m->y - 24 || s.y > m->y - 8) continue;
+        for (int j = 0; j < m->n; ++j)
+            if (s.x == m->x[j]) m->hand = j;
+    }
+    return true;
+}
+
+// Nothing chosen, no step under way (and the mouse's moves so far seen):
+// when neither the icons nor a list is up, and when one gives way to the other.
+void nav_forget() {
+    g_menu_seen_moves = g_moves.load();
+    g_menu_target = kNoIcon;
+    g_menu_a = false;
+    g_list_target = -1;
+    g_list_a = false;
+    g_nav_polls = g_nav_wait = 0;
+    g_nav_kind = 0;
+}
+
+void nav_kind(int kind) {
+    if (g_nav_kind != kind) nav_forget();
+    g_nav_kind = kind;
+}
+
+// The icon under the pointer, or -1.
+int icon_under_pointer(const MenuRow& m) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return -1;
+    // The native screen sits in the middle of the view (the icons are
+    // interface: drawn where their OAM says, the warp or not).
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    if (ny < m.y || ny >= m.y + 16) return -1;
+    for (int i = 0; i < m.n; ++i)
+        if (nx >= m.x[i] && nx < m.x[i] + 16) return i;
+    return -1;
+}
+
+// While the command menu is up: the mouse over an icon lights it, through
+// the game's own Left / Right (the light, the hand, the label and the sound
+// all as the pad does it); a click on an icon is A once the light is on it;
+// a click elsewhere does nothing.
+std::uint16_t menu_keys(std::uint16_t keys, const MenuRow& m, bool pressed) {
+    const int over = icon_under_pointer(m);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_menu_target = m.x[over];
+    }
+    if (pressed && over >= 0) {
+        g_menu_target = m.x[over];
+        g_menu_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld menu click on icon %d\n", g_calls, over);
+    if (g_nav_polls > 0) {   // a direction going in
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {    // let go: wait for the hand to move
+        --g_nav_wait;
+        if (m.hand < 0 || m.x[m.hand] == g_nav_from) return keys;
+        g_nav_wait = 0;
+        return keys;         // one poll let go before the next
+    }
+    int t = -1;
+    for (int i = 0; i < m.n; ++i)
+        if (m.x[i] == g_menu_target) t = i;
+    if (t < 0) {             // none chosen, or the row changed
+        g_menu_target = kNoIcon;
+        g_menu_a = false;
+        return keys;
+    }
+    if (m.hand < 0) return keys;   // no hand seen: wait for it
+    if (m.hand != t) {
+        // The shorter way round.
+        const int right = (t - m.hand + m.n) % m.n;
+        g_nav_key = right <= m.n - right ? kKeyRight : kKeyLeft;
+        g_nav_from = m.x[m.hand];
+        g_nav_polls = kNavHold - 1;
+        if (g_trace)
+            std::printf("mouse: menu %d icons, hand on %d, to %d: %s\n", m.n, m.hand, t,
+                        g_nav_key == kKeyRight ? "right" : "left");
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    // The hand is over it: done; A if it was a click. The pad is free again.
+    g_menu_target = kNoIcon;
+    if (g_menu_a) {
+        g_menu_a = false;
+        g_a_polls = kClickPolls;
+        if (g_trace) std::printf("mouse: menu A on icon %d\n", t);
+    }
+    return keys;
+}
+
+// The list open now, as the game keeps it; false when none is, or when the
+// game's hand is not beside its rows (the window is not the one shown).
+bool battle_list(ListView* l) {
+    const std::uint32_t b = bus_read_u32(kWorkBlock);
+    if (!in_ewram(b) || !in_ewram(b + 0x2100u)) return false;
+    const unsigned mode = bus_read_u8(b + kListMode);
+    if (mode != kListArmsTalent && mode != kListItems) return false;
+    const std::uint32_t w = b + kListWindows + (mode == kListItems ? 0x20u : 0u);
+    const unsigned size = bus_read_u16(w + 0x0Cu), at = bus_read_u16(w + 0x10u);
+    const int width = static_cast<int>(size & 0xFFu), col = static_cast<int>(at & 0xFFu);
+    const int row0 = static_cast<int>(at >> 8);
+    l->rows = bus_read_u16(w + 0x14u);
+    l->first = bus_read_u16(w + 0x16u);
+    l->lit = bus_read_u16(w + 0x1Au);
+    l->shown = std::min<int>(bus_read_u16(w + 0x1Cu), l->rows - l->first);
+    if (width < 1 || col + width > 30 || row0 >= 20 || l->rows < 1 || l->rows > 99 || l->shown < 1 ||
+        l->shown > 8 || l->lit >= l->shown)
+        return false;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kListHandTile) continue;
+        // Beside the rows (it slides from one to the next as the light moves).
+        const int hy = static_cast<int>(a0 & 0xFFu);
+        if (hy < row0 * 8 || hy > row0 * 8 + l->shown * 16) continue;
+        // The box anchored to an edge of the wide view takes its hand along.
+        int dx = 0, dy = 0;
+        kol::ui_sprite_shift(a0, a1, a2, &dx, &dy);
+        l->x0 = col * 8 - 24 + dx;   // the hand's place too
+        l->x1 = (col + width) * 8 + dx;
+        l->y0 = row0 * 8 + dy;
+        return true;
+    }
+    return false;
+}
+
+// The row of the list under the pointer (of all its rows), or -1.
+int row_under_pointer(const ListView& l) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return -1;
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    if (nx < l.x0 || nx >= l.x1 || ny < l.y0) return -1;
+    const int k = (ny - l.y0) / 16;
+    return k < l.shown ? l.first + k : -1;
+}
+
+// While a list is up: the mouse over a row lights it (the game's Up / Down),
+// a click on a row is A once the light is on it, the wheel steps the light
+// (the list scrolls past its ends), a click elsewhere does nothing.
+std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed) {
+    const int over = row_under_pointer(l);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_list_target = over;
+    }
+    if (pressed && over >= 0) {
+        g_list_target = over;
+        g_list_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld list click on row %d\n", g_calls, over);
+    const int lit = l.first + l.lit;
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (lit == g_nav_from) return keys;
+        g_nav_wait = 0;
+        return keys;
+    }
+    const int wheel = g_wheel.exchange(0);
+    int step = 0;
+    if (wheel != 0) {   // the wheel takes over from the pointer
+        g_list_target = -1;
+        g_list_a = false;
+        step = wheel > 0 ? -1 : 1;
+        // The rest later, one step at a time (a trackpad's flick keeps 8 at most).
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_list_target >= 0 && g_list_target < l.rows && g_list_target != lit) {
+        step = g_list_target > lit ? 1 : -1;
+    } else {
+        if (g_list_target == lit && g_list_a) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: list A on row %d\n", lit);
+        }
+        g_list_target = -1;
+        g_list_a = false;
+        return keys;
+    }
+    g_nav_key = step > 0 ? kKeyDown : kKeyUp;
+    g_nav_from = lit;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace)
+        std::printf("mouse: list %d rows (%d shown from %d), light on %d, %s\n", l.rows, l.shown, l.first, lit,
+                    step > 0 ? "down" : "up");
+    return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
 // A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
+    if (!g_test.empty()) {
+        // Tests count the cursor task's calls; where it does not run (a list
+        // is open), the input polls go on counting.
+        static long seen = -1;
+        forget_on_state_load();
+        if (g_calls == seen) {
+            ++g_calls;
+            test_tick();
+        }
+        seen = g_calls;
+    }
     const unsigned presses = g_presses.load();
     const bool fresh = presses != g_seen_presses;
     g_seen_presses = presses;
     const unsigned clicks = g_clicks.load();
     const bool clicked = clicks != g_seen_clicks;
     g_seen_clicks = clicks;
+    const unsigned rights = g_right_presses.load();
+    const bool right = rights != g_seen_right;
+    g_seen_right = rights;
     if (!setting_on(Setting::MouseControl) || menu_is_open()) {
-        g_a_polls = 0;
+        g_a_polls = g_b_polls = 0;
         g_a_hold = false;
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
+        nav_forget();
+        g_wheel.store(0);
         return keys;
     }
     keys = key_pan(keys);
-    if (clicked) g_a_polls = kClickPolls;   // let go without a drag: A now
-    if (fresh) {
-        float fx = 0.0f, fy = 0.0f;
-        if (pointer_view(&fx, &fy)) {
-            g_a_polls = kClickPolls;
-            g_a_hold = true;
+    MenuRow row;
+    ListView list;
+    if (command_menu(&row)) {
+        g_nav_gone = 0;
+        nav_kind(1);
+        keys = menu_keys(keys, row, fresh || clicked);
+        g_a_hold = false;
+        g_wheel.store(0);
+    } else if (battle_list(&list)) {
+        g_nav_gone = 0;
+        nav_kind(2);
+        keys = list_keys(keys, list, fresh || clicked);
+        g_a_hold = false;
+    } else {
+        // Gone: forgotten after a few polls (a hand between two places, a
+        // frame of the window being redrawn, must not lose the choice).
+        if (++g_nav_gone >= kNavGone) nav_forget();
+        g_wheel.store(0);
+        if (clicked) g_a_polls = kClickPolls;   // let go without a drag: A now
+        if (fresh) {
+            float fx = 0.0f, fy = 0.0f;
+            if (pointer_view(&fx, &fy)) {
+                g_a_polls = kClickPolls;
+                g_a_hold = true;
+            }
         }
     }
     if (!g_left.load()) g_a_hold = false;
     if (g_a_hold || g_a_polls > 0) keys = static_cast<std::uint16_t>(keys & ~1u);
     if (g_a_polls > 0) --g_a_polls;
+    // The right button: B, anywhere (backs out of a menu, as the pad's B).
+    if (right) g_b_polls = kClickPolls;
+    if (g_b_polls > 0) {
+        keys = static_cast<std::uint16_t>(keys & ~2u);
+        --g_b_polls;
+    }
     return keys;
 }
 
@@ -719,6 +1093,10 @@ void parse_test() {
             t.b = t.a;
             t.kind = TestKind::Down;
             g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:wheel,%f", &t.a, &t.y) == 2) {
+            t.b = t.a;
+            t.kind = TestKind::Wheel;
+            g_test.push_back(t);
         } else if (std::sscanf(e, "%ld:move,%f,%f", &t.a, &t.x, &t.y) == 3) {
             t.b = t.a;
             t.kind = TestKind::Move;
@@ -727,9 +1105,10 @@ void parse_test() {
             t.b = t.a;
             t.kind = TestKind::Up;
             g_test.push_back(t);
-        } else if (std::sscanf(e, "%ld:click", &n) == 1) {
+        } else if (int at = 0; std::sscanf(e, "%ld:%n", &n, &at) == 1 && at > 0 &&
+                               (std::strncmp(e + at, "click", 5) == 0 || std::strncmp(e + at, "right", 5) == 0)) {
             t.a = t.b = n;
-            t.kind = TestKind::Click;
+            t.kind = e[at] == 'c' ? TestKind::Click : TestKind::Right;
             g_test.push_back(t);
         }
         while (*e && *e != ';') ++e;

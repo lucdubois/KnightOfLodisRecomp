@@ -795,7 +795,7 @@ const Row kGameplay[] = {
     // Desktop only, for now (2026-12-08, asked: Gameplay until the options
     // are reorganized). kol_mouse.
     {Kind::Setting, static_cast<int>(Setting::MouseControl), "Mouse Control",
-     "The map's cursor follows the\nmouse; a left click is A."},
+     "Cursor and menus follow the\nmouse; clicks are A and B."},
 #endif
     {Kind::Rumble, 0, "Rumble", "The handheld shakes with the\ngame's thunder, this strongly."},
     {Kind::FastForward, 0, "Fast Forward", "R2 (2 on a keyboard): held,\nor a press turns it on or off."},
