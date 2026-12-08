@@ -33,3 +33,4 @@ ctl 1E94 1E40 checked  # the list's ids: 2E 52 (ARMS) and 57 (TALENT) there, the
 ctl 203C 1FE8 checked  # the acting record: 02001B00 there, the Japanese game's copy of the USA 02001420
 ctl 2047 1FF3 checked  # the mode byte: 3 there with either list open
 ctl 206C 2018 checked  # the list's window object: 0x20 bytes equal to the USA ones but for two heap pointers, titles 0x22F and 0x255
+ctl 5846 57F2 checked  # the army grid's first row shown (kol_mouse): 0, 1, 2 as its cursor goes down a 20-unit list (org), kept on the way back up, as the USA +0x5846
