@@ -25465,3 +25465,39 @@ wheel three down: three steps; a click on its first row: A (the item's
 help). The Japanese 待機する / キャンセル box after Wait (b_cmd, Left, A) takes
 the wheel. BV unchanged. In the USA game Wait shows a NAVI message, no
 box. Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the army's grid of units (2026-12-08)
+
+Asked, from a state on the grid of the army's units
+(`states/0316_unit_list`, 14 units): "I have a new state with a list of
+units. I need the mouse to work in this interface".
+
+- The grid is the window control block's screen 0 (+0x61A4; the block at
+  [0x02002B1C], as kol_actions reads it): the cursor's place in the list
+  at +0x5ECB (row * 4 + column), the list of units at +0x58FC (0xFF ends).
+  Four columns 48 pixels apart from x 46, three rows shown 48 apart from
+  y 6; the cursor's frame is 8x8 sprites (tiles 0x3F5 / 0x3F6) with its
+  top left at the cell's.
+- The rows are not scrolled: they are drawn again a row on when the
+  cursor passes the bottom (BG scroll stays 0). The first row shown is a
+  byte at +0x5846: it stays when the cursor goes back up inside the rows
+  shown, so it cannot be worked out from the cursor (found by diffing
+  memory between pos 8 before and after a scroll; Japanese +0x57F2, the
+  block's usual -0x54, checked on its 20-unit `org` state, added to the
+  ctl table as a checked line).
+- The frame reaches the new cell a frame or more after the position
+  changes. A press sent before is lost: the grid waits until the frame
+  sits on the cursor's cell (it read the old row for a frame and a wheel
+  step was lost before that).
+- Hover moves the cursor to the unit under the pointer (D-pad steps:
+  columns first going down, so the shorter last row is never stepped past
+  its end; rows first going up); a click on a unit is A once the cursor is
+  there (the unit's window); the wheel steps a row and scrolls. A choice
+  the cursor does not follow in three steps is dropped.
+
+Checked headless: hover on the second row's third cell: the cursor walks
+there (Lethe); a click on unit 11: Right x3, Down x2, A, Honey's window;
+the wheel three down: pos 12, the rows a row on, then hover on the last
+row's second cell: 13. The Japanese program (`org`, presented at 240x160
+there): the same steps, unit 11's window. Invariants unchanged (66e13ab2 /
+9054c456).

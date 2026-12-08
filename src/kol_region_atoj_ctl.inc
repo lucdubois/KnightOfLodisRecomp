@@ -11,6 +11,7 @@
     {0x206Cu, 0x2018u},   // by hand, checked: the list's window object: 0x20 bytes equal to the USA ones but for two heap pointers, titles 0x22F and 0x255
     {0x582Cu, 0x57D8u},   // voted 85/86
     {0x5838u, 0x57E4u},   // range: 131 voted offsets from 0x1EA4 to 0x61DC all moved -54
+    {0x5846u, 0x57F2u},   // by hand, checked: the army grid's first row shown (kol_mouse): 0, 1, 2 as its cursor goes down a 20-unit list (org), kept on the way back up, as the USA +0x5846
     {0x5854u, 0x5800u},   // range: 131 voted offsets from 0x1EA4 to 0x61DC all moved -54
     {0x5860u, 0x580Cu},   // voted 13/13
     {0x58C3u, 0x586Fu},   // range: 131 voted offsets from 0x1EA4 to 0x61DC all moved -54

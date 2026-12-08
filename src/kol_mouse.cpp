@@ -72,6 +72,10 @@
 //   row is A, in a box a click anywhere is A on the row lit
 //   (2026-12-08, asked: "I have a window open to switch or sort by
 //   quantity. This also needs to work with the mouse").
+// - The army's grid of units (2026-12-08, asked: "I have a new state with a
+//   list of units. I need the mouse to work in this interface"): the
+//   pointer over a unit moves the cursor to it, a click on one is A once
+//   the cursor is there, the wheel steps a row (the grid scrolls).
 // - The facing at the end of a turn (2026-12-08, asked: "the position of
 //   the mouse relative to the character changes the selected direction"):
 //   while the game's four chevrons are over the unit, it turns toward the
@@ -272,7 +276,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -343,6 +347,29 @@ struct Facing {
 };
 int g_face_target = -1;        // the facing the mouse chose
 bool g_face_a = false;         // A once the unit faces it (a click)
+// The army's grid of units (the battle menu's fourth icon; 0316_unit_list):
+// the window control block ([0x02002B1C], as kol_actions reads it) has the
+// screen at +0x61A4 (0 = the grid), the cursor's position in the list at
+// +0x5ECB (row * 4 + column) and the list of units at +0x58FC (0xFF ends).
+// Right / Left step it by one, Down / Up by a row (Down stops at the last
+// unit). Three rows show, 48 pixels apart from (46, 6), four columns 48
+// apart; the cursor's frame is 8x8 sprites (tiles 0x3F5, 0x3F6), its top
+// left at the cell's. The rows are drawn again, a row on, when the cursor
+// passes the bottom or the top (no scrolling): the first row shown is at
+// +0x5846 (it stays when the cursor goes back up within the rows shown).
+// The frame reaches the cursor's cell a frame or more after the position
+// changes.
+constexpr std::uint32_t kWinCtlPtr = usa(0x02002B1Cu);
+constexpr std::uint32_t kGridScreen = usa_ctl(0x61A4u), kGridPos = usa_ctl(0x5ECBu), kGridList = usa_ctl(0x58FCu);
+constexpr std::uint32_t kGridFirstRow = usa_ctl(0x5846u);
+constexpr unsigned kGridFrameA = 0x3F5u, kGridFrameB = 0x3F6u;
+constexpr int kGridCols = 4, kGridRowsShown = 3, kGridX = 46, kGridY = 6, kGridStep = 48;
+struct UnitGrid {
+    int pos = 0, count = 0, first_row = 0;
+    bool moving = false;   // the frame not yet on the cursor's cell: wait
+};
+int g_grid_target = -1;        // the position the mouse chose
+bool g_grid_a = false;         // A once the cursor is on it (a click)
 // The wheel: rows to step (+ up), from the event watch.
 std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
@@ -1069,6 +1096,8 @@ void nav_forget() {
     g_list_a_lit = false;
     g_face_target = -1;
     g_face_a = false;
+    g_grid_target = -1;
+    g_grid_a = false;
     g_nav_polls = g_nav_wait = g_nav_fails = 0;
     g_nav_kind = 0;
 }
@@ -1543,6 +1572,120 @@ bool right_click_is_r() {
     return !unit;
 }
 
+// The army's grid up now, with its cursor and the first row shown.
+bool unit_grid(UnitGrid* g) {
+    const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
+    if (!in_ewram(ctl) || !in_ewram(ctl + 0x6200u)) return false;
+    if (bus_read_u8(ctl + kGridScreen) != 0u) return false;
+    int count = 0;
+    while (count < 32 && bus_read_u8(ctl + kGridList + static_cast<std::uint32_t>(count)) != 0xFFu) ++count;
+    const int pos = bus_read_u8(ctl + kGridPos);
+    if (count < 1 || pos >= count) return false;
+    int fx = 1 << 20, fy = 1 << 20, pieces = 0;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // shown, 8x8
+        const unsigned t = a2 & 0x3FFu;
+        if (t != kGridFrameA && t != kGridFrameB) continue;
+        fx = std::min(fx, static_cast<int>(a1 & 0x1FFu));
+        fy = std::min(fy, static_cast<int>(a0 & 0xFFu));
+        ++pieces;
+    }
+    if (pieces < 4) return false;
+    g->pos = pos;
+    g->count = count;
+    g->first_row = bus_read_u8(ctl + kGridFirstRow);
+    const int shown = pos / kGridCols - g->first_row;
+    g->moving = shown < 0 || shown >= kGridRowsShown || fx != kGridX + (pos % kGridCols) * kGridStep ||
+                fy != kGridY + shown * kGridStep;
+    return true;
+}
+
+// The unit under the pointer in the grid (its position), or -1.
+int grid_under_pointer(const UnitGrid& g) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return -1;
+    // Each cell's box: from 2 pixels left of and above its frame, 48 across.
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2 - (kGridX - 2);
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2 - (kGridY - 2);
+    if (nx < 0 || ny < 0 || nx >= kGridCols * kGridStep || ny >= kGridRowsShown * kGridStep) return -1;
+    const int p = (g.first_row + ny / kGridStep) * kGridCols + nx / kGridStep;
+    return p < g.count ? p : -1;
+}
+
+// While the grid is up: the pointer over a unit moves the cursor there
+// (through the game's D-pad: going down the columns first, so the last,
+// shorter row is never stepped into past its end; going up the rows first),
+// a click on a unit is A once the cursor is on it, the wheel steps a row.
+std::uint16_t grid_keys(std::uint16_t keys, const UnitGrid& g, bool pressed) {
+    const int over = g.moving ? -1 : grid_under_pointer(g);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_grid_target = over;
+    }
+    if (pressed && over >= 0) {
+        g_grid_target = over;
+        g_grid_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld grid click on %d\n", g_calls, over);
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (g.pos == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_grid_target = -1;
+                g_grid_a = false;
+                if (g_trace) std::printf("mouse: grid cursor stuck on %d, choice dropped\n", g.pos);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        return keys;
+    }
+    if (g.moving) return keys;
+    const int wheel = g_wheel.exchange(0);
+    std::uint16_t key = 0;
+    if (wheel != 0) {   // the wheel takes over from the pointer
+        g_grid_target = -1;
+        g_grid_a = false;
+        key = wheel > 0 ? kKeyUp : kKeyDown;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_grid_target >= 0 && g_grid_target < g.count && g_grid_target != g.pos) {
+        const int r = g.pos / kGridCols, c = g.pos % kGridCols;
+        const int tr = g_grid_target / kGridCols, tc = g_grid_target % kGridCols;
+        if (tr < r)
+            key = kKeyUp;
+        else if (tc != c)
+            key = tc > c ? kKeyRight : kKeyLeft;
+        else
+            key = tr > r ? kKeyDown : kKeyUp;
+    } else {
+        if (g_grid_target == g.pos && g_grid_a) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: grid A on %d\n", g.pos);
+        }
+        g_grid_target = -1;
+        g_grid_a = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = g.pos;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace)
+        std::printf("mouse: grid %d units, cursor on %d (rows from %d), key %04x\n", g.count, g.pos, g.first_row, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
 // A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
@@ -1612,6 +1755,12 @@ std::uint16_t filter(std::uint16_t keys) {
         nav_kind(4);
         g_wheel.store(0);
         keys = facing_keys(keys, face, fresh || clicked);
+        g_a_hold = false;
+    } else if (UnitGrid grid; unit_grid(&grid)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(6);
+        keys = grid_keys(keys, grid, fresh || clicked);
         g_a_hold = false;
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
