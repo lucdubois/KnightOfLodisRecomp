@@ -5031,3 +5031,69 @@ note = "Thor miss; pointers at 0x0860FCD8 and four more"
 addr = 0x08002E74
 mode = "thumb"
 note = "Thor miss; pointers at 0x0815D918 and four more"
+
+# Mouse control (src/kol_mouse.cpp, Options > Gameplay > Mouse Control): the
+# camera's glide starter 0x08027830 (camera 0x02026C70: target +0x10, speed
+# +0x14, velocity +0x18; sets cursor +0x95 when it moves). From the follow
+# routine only (its bl at 0x08057612, LR 0x08057615), while the mouse placed
+# the cursor, the hook sets the target to where the camera is (or where a
+# pan took it), the velocity to 0, and returns to the caller without the
+# glide. Declines every other call (the turn's centring at 0x08057712 too).
+[[mod_function_hook]]
+addr = 0x08027830
+mode = "thumb"
+
+# The grid cursor drawn in the widened view's margins (src/kol_obj_cull.cpp,
+# cursor_window; asked 2026-12-08 with mouse control): the screen compares of
+# the two sprite builders, widened by the margins only while the cursor's own
+# routines build (read off the guest's stack), as 0x08076874-0x0807688C are
+# for units. 0x0800195C (the hand, through 0x08002394):
+[[thumb_alu_immediate_override]]
+addr = 0x080019FC
+note = "Sprite builder: end left of column 0 (cmp r0,#0). Cursor: -extra_left."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A00
+note = "Sprite builder: start right of column 239 (cmp r5,#0xEF). Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A10
+note = "Sprite builder: and its end (cmp r0,#0xEF). Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A4E
+note = "Sprite builder: end above row 0 (cmp r0,#0). Cursor: -extra_top."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A52
+note = "Sprite builder: start below row 159 (cmp r1,#0x9F). Cursor: 159 + extra_bottom."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A62
+note = "Sprite builder: and its end (cmp r0,#0x9F). Cursor: 159 + extra_bottom."
+
+# The IWRAM sprite builder 0x03006328 (from 0x087D5E40; the slot list's
+# routines call it through a pointer): the cursor's corner pieces.
+[[thumb_alu_immediate_override]]
+addr = 0x03006458
+note = "IWRAM sprite builder: end left of column 0. Cursor: -extra_left."
+
+[[thumb_alu_immediate_override]]
+addr = 0x0300645E
+note = "IWRAM sprite builder: start right of column 239. Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x03006474
+note = "IWRAM sprite builder: and its end. Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064D2
+note = "IWRAM sprite builder: end above row 0. Cursor: -extra_top."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064D8
+note = "IWRAM sprite builder: start below row 159. Cursor: 159 + extra_bottom."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064EE
+note = "IWRAM sprite builder: and its end. Cursor: 159 + extra_bottom."

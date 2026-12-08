@@ -41,11 +41,12 @@ constexpr int kCount = static_cast<int>(Setting::Count);
 // starts on: it only acts on lifted props. The new rain starts on: it only
 // acts where the scene is composed. V-Sync starts on (2026-12-03: players on
 // Windows saw tearing since the OpenGL switch); it only acts on a desktop.
+// Mouse control starts off (2026-12-08, asked).
 bool g_on[kCount] = {true, true, true, false, false, false, true, false, false, false,
                      false, false, false, false, false, false, false, false, true,
                      false, false, false, false, false, false, true, true, true, true,
                      false, false, false, false, false, true, true, true, false, false, true, true, true,
-                     false, false, false, true};
+                     false, false, false, true, false};
 // The layer switches are for the moment: never saved, never loaded.
 bool persisted(int i) {
     return i < static_cast<int>(Setting::DebugHideBG0) || i > static_cast<int>(Setting::DebugHideOBJ);
@@ -297,7 +298,8 @@ const char* const kKeys[kCount] = {"highlight", "second_screen",
                                    "bump_map", "special_effects", "fast_actions",
                                    "fast_walk", "quick_enemy", "fast_attack", "own_rain", "wet_rain",
                                    "smooth_boxes", "debug_numbered_states", "fast_spells", "smooth_sky", "own_snow", "smooth_pacing",
-                                   "debug_no_second_screen", "swap_face", "rewind", "vsync"};
+                                   "debug_no_second_screen", "swap_face", "rewind", "vsync",
+                                   "mouse_control"};
 const char* const kLabels[kCount] = {"See-through move range",
                                      "Second screen panel",
                                      "Rain across the whole screen",
@@ -343,7 +345,8 @@ const char* const kLabels[kCount] = {"See-through move range",
                                      "Debug: no second screen (BACK pauses and shows the menu)",
                                      "Swap face buttons (A/B, X/Y)",
                                      "Rewind (L2)",
-                                     "V-Sync (each picture waits for the display's refresh; no tearing)"};
+                                     "V-Sync (each picture waits for the display's refresh; no tearing)",
+                                     "Mouse control (the cursor follows the mouse; a left click is A)"};
 
 // enhancements.cfg's settings_version=: 2 since lifting went back into
 // Enhanced (2026-11-20); a file without it is older, and is moved to the new

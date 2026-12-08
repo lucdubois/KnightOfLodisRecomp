@@ -791,6 +791,12 @@ const Row kGameplay[] = {
      "A and B trade places,\nand X and Y."},
     {Kind::Setting, static_cast<int>(Setting::AnalogCursor), "Analog Cursor",
      "The left stick moves the hand\nfreely; it settles on a tile."},
+#if !defined(__ANDROID__)
+    // Desktop only, for now (2026-12-08, asked: Gameplay until the options
+    // are reorganized). kol_mouse.
+    {Kind::Setting, static_cast<int>(Setting::MouseControl), "Mouse Control",
+     "The map's cursor follows the\nmouse; a left click is A."},
+#endif
     {Kind::Rumble, 0, "Rumble", "The handheld shakes with the\ngame's thunder, this strongly."},
     {Kind::FastForward, 0, "Fast Forward", "R2 (2 on a keyboard): held,\nor a press turns it on or off."},
     {Kind::FastForwardSpeed, 0, "Fast Forward Speed", "How fast the game runs while\nfast forward is on."},

@@ -224,6 +224,7 @@ int on_task(std::uint32_t, int, ArmCpuState*) {
     forget_on_state_load();
     ++g_calls;
     g_pass_hand = g_pass_piece = false;
+    if (g_cursor_task_first) g_cursor_task_first();   // the mouse (kol_mouse)
     const int cx = bus_read_u16(kCursor + kCellX), cz = bus_read_u16(kCursor + kCellZ);
     if (cx != g_cx || cz != g_cz) {   // the game moved it (the pad, a glide, a jump)
         g_cx = cx;
@@ -360,6 +361,8 @@ void parse_test() {
 }
 
 }  // namespace
+
+void (*g_cursor_task_first)() = nullptr;
 
 void stick_cursor_install() {
     static bool done = false;

@@ -1,0 +1,762 @@
+// kol_mouse.cpp — the mouse on the battle map.
+//
+// Options > Gameplay > Mouse Control (`mouse_control`, off by default; the
+// row is on computers only). Step one (2026-12-08, asked): the map's cursor
+// follows the mouse, and a left click is A.
+//
+// - The mouse: an SDL event watch keeps its place (in the window's output
+//   pixels, as gbarecomp's g_present_picture_rect), a count of its moves and
+//   of left presses. Mouse events SDL makes from a finger are left out.
+// - The cell under it, from the cursor's task (0x08056E90, through
+//   kol_stick_cursor's hook, before the stick), once the mouse has moved: the
+//   pointer's pixel of the view, then each cell's top and its two near sides
+//   (+X and +Z, down to the neighbour's height) placed as the picture drew
+//   them. Through the warp's camera (kol::perspective_pick_camera) when the
+//   last picture was warped, else as the game projects ((X - Z) / 2,
+//   (X + Z) / 4 - Y / 2), with the camera read off the cursor's sprite slot
+//   (IWRAM 0x03004150, routine 0x08057AD5: world X, Y, Z at +0x08/+0x0A/
+//   +0x0C, screen x, y at +0x1C/+0x1E) and KoL's margins, even on both sides.
+//   Cells are tried from the front (x + z down): the first one hit is the
+//   one under the pointer. A cell off the field (byte 0xFF) is not there.
+// - The cursor goes there as the pad's step takes it (the cell to +0x44/+0x48,
+//   the new one to +0x3C/+0x40), when the step would go there (flag 0x20),
+//   only in the task's ordinary state with the cursor out (mode 1, not
+//   locked, no key held: what the stick asks too), and not while the camera
+//   pans to the cursor (+0x95): the move waits for the pan's end. The mouse
+//   moving is what moves it: a pan under a still pointer does not chase it.
+// - A left click over the picture is A: a key filter, wrapping the ones
+//   installed before it, holds A while the button is down, and for two input
+//   polls at least for each press (a click shorter than a frame still counts).
+//   Not while the options menu is open. Where the map can be panned (below),
+//   a press is A only when it is let go without a drag: A then comes at the
+//   release, for the two polls.
+// - The camera stays where it is (step two, 2026-12-08, asked): the game pans
+//   it to a cursor that leaves the middle of the view (the follow routine
+//   0x0805748C starts a glide through 0x08027830, from 0x08057612); while the
+//   mouse placed the cursor, a hook there sets the camera's target to where it
+//   is (or where a pan takes it), stops it (velocity 0, so the game's step
+//   0x08021E58 sets it there), and goes back without the glide (nor the
+//   pan's flag +0x95). The game's other moves of the camera (a turn's start,
+//   an action, the enemy) are left alone, and so is the follow once the
+//   cursor moved without the mouse (the pad, the stick, the game).
+// - Panning, where the cursor is out under the pad (mode 1, not locked) and
+//   the options menu is closed: the arrows or W A S D (keyboard keys: not
+//   with a controller attached where the keyboard yields to it; the arrows
+//   are then not the D-pad, and A and S not next / previous unit), 4 pixels
+//   a frame, 8 with Shift; or a drag with the left button held, the map
+//   following the pointer. The camera's target is moved, kept within the
+//   bounds the game gives the camera (cursor +0x5C min, +0x58 max), and
+//   stopped there (velocity 0).
+//
+// KOL_MOUSE_TEST="a-b:x,y;n:click;a-b:pan,dx,dy;a-b:keys,kx,ky;n:down,x,y;
+// n:move,x,y;n:up,x,y;..." (headless runs) puts the pointer at view pixel
+// (x, y) from the a-th call of the cursor's task after a state load to its
+// b-th (a move at a), clicks at the n-th, drags by (dx, dy) view pixels a
+// call, or holds pan keys (kx, ky in -1..1) over calls a..b; down / move / up
+// push SDL's own left-button events at window point (x, y) at the n-th call; KOL_MOUSE_TRACE=1 logs each look for the cell
+// and each move of the camera; KOL_MOUSE_NO_HOLD=1 lets the game's follow
+// run (the camera pans as before).
+
+#include "kol_mouse.h"
+
+#include "kol_menu.h"
+#include "kol_perspective.h"
+#include "kol_settings.h"
+#include "kol_stick_cursor.h"
+
+#include <SDL.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "mod_function_hooks.h"
+#include "runtime.h"
+#include "runtime_arm.h"
+#include "kol_region.h"
+
+namespace kol {
+namespace {
+
+constexpr std::uint32_t kCursor = usa(0x03000FA0u);
+constexpr std::uint32_t kHeld = 0x30u;              // u16 keys held
+constexpr std::uint32_t kMode = 0x35u;              // 1: out under the pad
+constexpr std::uint32_t kLock = 0x36u;              // 0xFF: the step refuses
+constexpr std::uint32_t kCellX = 0x3Cu, kCellZ = 0x40u;
+constexpr std::uint32_t kPrevX = 0x44u, kPrevZ = 0x48u;
+constexpr std::uint32_t kPanning = 0x95u;           // 1 while the camera pans to the cursor
+constexpr std::uint8_t kModeFree = 1;
+constexpr std::uint32_t kCellsPtr = usa(0x02029CCCu);    // u32 -> 32 x 32 cells of 4 bytes
+constexpr std::uint32_t kMapPtr = usa(0x02029CC0u);      // u32 -> map header (+6 width, +8 depth)
+constexpr std::uint8_t kCursorMay = 0x20u;          // cell flag the step requires
+constexpr std::uint8_t kOffField = 0xFFu;           // a cell's map byte off the field
+constexpr std::uint32_t kSlotArray = usa(0x03004150u), kSlotStride = 0x20u;
+constexpr int kSlots = 128;
+constexpr std::uint32_t kCursorSlotFn = usa(0x08057AD5u);
+constexpr int kClickPolls = 2;                      // a click holds A this many input polls at least
+constexpr std::uint32_t kBoundMax = 0x58u, kBoundMin = 0x5Cu;   // the camera's bounds (u16 x, y each)
+
+// The camera (EWRAM 0x02026C70): x, y at +8 (u16 each), the target it goes
+// to at +0x10, its velocity at +0x18 (u16 x, y; 0 = it is set at the target).
+constexpr std::uint32_t kCamPos = usa(0x02026C78u);
+constexpr std::uint32_t kCamTarget = kCamPos + 8u;
+constexpr std::uint32_t kCamVelocity = kCamPos + 0x10u;
+constexpr std::uint32_t kGlideStart = usa(0x08027830u);    // the camera's glide to its target
+constexpr std::uint32_t kFollowReturn = usa(0x08057615u);  // LR of the follow routine's call
+constexpr char kGlideId[] = "kol.mouse-camera-glide";
+
+constexpr float kKeyPan = 4.0f, kKeyPanFast = 8.0f;    // pixels a frame
+constexpr int kDragStart = 4;                       // window points before a press is a drag
+
+// The mouse, from the event watch (the thread that pumps SDL's events).
+std::atomic<int> g_mx{0}, g_my{0};
+std::atomic<bool> g_inside{false}, g_left{false};
+std::atomic<unsigned> g_moves{0}, g_presses{0};
+// A press where the map pans: a click (A at its release) unless it drags.
+std::atomic<bool> g_held_press{false}, g_dragging{false};
+std::atomic<unsigned> g_clicks{0};       // presses let go without a drag
+std::atomic<int> g_drag_dx{0}, g_drag_dy{0};   // output pixels dragged, not yet taken
+int g_press_wx = 0, g_press_wy = 0;      // the press, in window points (event thread)
+
+// Where the map pans now (the cursor's task, read by the key filter and the
+// event watch): the presented picture it was set at.
+std::atomic<bool> g_pan_ok{false};
+std::atomic<std::uint64_t> g_pan_ok_at{0};
+std::atomic<int> g_key_pan_x{0}, g_key_pan_y{0};   // -1..1 from the keys (the key filter)
+std::atomic<bool> g_key_pan_fast{false};
+
+// The cursor's task (the guest's thread).
+unsigned g_seen_moves = 0;
+bool g_pending = false;          // the mouse moved: the cell under it is still to take
+unsigned long long g_epoch = ~0ull;
+long g_calls = 0;                // task calls since the state load (tests)
+// The camera: the mouse placed the cursor (or panned), so the follow is held.
+bool g_owns = false;
+int g_last_cx = -1, g_last_cz = -1;   // the cursor's cell as last seen or written
+bool g_pan_set = false;               // a pan this frame, to (g_pan_tx, g_pan_ty)
+int g_pan_tx = 0, g_pan_ty = 0;
+float g_pan_rx = 0.0f, g_pan_ry = 0.0f;   // fractions of a pixel left over
+bool g_no_hold = false;
+
+// The key filter (the thread that polls input).
+std::uint16_t (*g_prev_filter)(std::uint16_t) = nullptr;
+unsigned g_seen_presses = 0, g_seen_clicks = 0;
+int g_a_polls = 0;
+bool g_a_hold = false;
+
+// Tests: the pointer at a view pixel, clicks, drags and pan keys.
+enum class TestKind { Pointer, Click, Pan, Keys, Down, Move, Up };
+struct TestStep { long a, b; float x, y; TestKind kind; };
+std::vector<TestStep> g_test;
+bool g_test_pointer = false;
+float g_test_x = 0.0f, g_test_y = 0.0f;
+bool g_trace = false;
+float g_test_pan_x = 0.0f, g_test_pan_y = 0.0f;   // view pixels dragged this call (tests)
+
+bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x02040000u; }
+
+// The window's point (x, y) as the window's output pixel.
+void put(Uint32 window_id, int x, int y) {
+    int px = x, py = y;
+    if (SDL_Window* w = SDL_GetWindowFromID(window_id)) {
+        int ww = 0, wh = 0, ow = 0, oh = 0;
+        SDL_GetWindowSize(w, &ww, &wh);
+        SDL_Renderer* r = SDL_GetRenderer(w);
+        if (r && ww > 0 && wh > 0 && SDL_GetRendererOutputSize(r, &ow, &oh) == 0 && ow > 0 && oh > 0) {
+            px = static_cast<int>(static_cast<long long>(x) * ow / ww);
+            py = static_cast<int>(static_cast<long long>(y) * oh / wh);
+        }
+    }
+    g_mx.store(px);
+    g_my.store(py);
+    g_inside.store(true);
+}
+
+// Whether the map pans now: set by the cursor's task within the last two
+// pictures (it stops being called off the battle map).
+bool pan_ok_now() {
+    if (!g_pan_ok.load()) return false;
+    const std::uint64_t at = g_pan_ok_at.load();
+    return gbarecomp::g_runtime_presented_frame <= at + 2;
+}
+
+int on_event(void*, SDL_Event* e) {
+    switch (e->type) {
+        case SDL_MOUSEMOTION: {
+            if (e->motion.which == SDL_TOUCH_MOUSEID) break;
+            const int ox = g_mx.load(), oy = g_my.load();
+            put(e->motion.windowID, e->motion.x, e->motion.y);
+            if (g_held_press.load()) {
+                if (!g_dragging.load() && (std::abs(e->motion.x - g_press_wx) > kDragStart ||
+                                           std::abs(e->motion.y - g_press_wy) > kDragStart)) {
+                    g_dragging.store(true);
+                    // From the press, so the map keeps to the pointer.
+                    g_drag_dx.fetch_add(g_mx.load() - ox);
+                    g_drag_dy.fetch_add(g_my.load() - oy);
+                    break;
+                }
+                if (g_dragging.load()) {
+                    g_drag_dx.fetch_add(g_mx.load() - ox);
+                    g_drag_dy.fetch_add(g_my.load() - oy);
+                    break;   // no look for the cell while dragging
+                }
+            }
+            g_moves.fetch_add(1);
+            break;
+        }
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+            if (e->button.which == SDL_TOUCH_MOUSEID || e->button.button != SDL_BUTTON_LEFT) break;
+            put(e->button.windowID, e->button.x, e->button.y);
+            g_left.store(e->type == SDL_MOUSEBUTTONDOWN);
+            if (e->type == SDL_MOUSEBUTTONDOWN) {
+                if (setting_on(Setting::MouseControl) && pan_ok_now()) {
+                    // A drag or a click: known at the release.
+                    g_press_wx = e->button.x;
+                    g_press_wy = e->button.y;
+                    g_dragging.store(false);
+                    g_held_press.store(true);
+                } else {
+                    g_presses.fetch_add(1);
+                }
+            } else if (g_held_press.exchange(false)) {
+                if (!g_dragging.exchange(false)) g_clicks.fetch_add(1);
+            }
+            break;
+        case SDL_WINDOWEVENT:
+            if (e->window.event == SDL_WINDOWEVENT_LEAVE) g_inside.store(false);
+            break;
+        default:
+            break;
+    }
+    return 1;
+}
+
+// The pointer as a pixel of the presented view, false off the picture.
+bool pointer_view(float* fx, float* fy) {
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (g_test_pointer) {
+        *fx = g_test_x;
+        *fy = g_test_y;
+    } else {
+        const int* r = gbarecomp::g_present_picture_rect;
+        if (!g_inside.load() || r[2] <= 0 || r[3] <= 0 || fw <= 0 || fh <= 0) return false;
+        *fx = (static_cast<float>(g_mx.load() - r[0]) + 0.5f) * static_cast<float>(fw) / static_cast<float>(r[2]);
+        *fy = (static_cast<float>(g_my.load() - r[1]) + 0.5f) * static_cast<float>(fh) / static_cast<float>(r[3]);
+    }
+    return *fx >= 0.0f && *fy >= 0.0f && *fx < static_cast<float>(fw) && *fy < static_cast<float>(fh);
+}
+
+// World point -> view pixel, as the presented picture placed it.
+struct Projection {
+    bool warp = false;
+    PerspectivePick pick;
+    float kx = 0.0f, ky = 0.0f;   // not warped: (X - Z) / 2 + kx, (X + Z) / 4 - Y / 2 + ky
+    void at(float X, float Y, float Z, float* v) const {
+        if (warp) {
+            perspective_pick_project(pick, X, Y, Z, &v[0], &v[1]);
+        } else {
+            v[0] = (X - Z) * 0.5f + kx;
+            v[1] = (X + Z) * 0.25f - Y * 0.5f + ky;
+        }
+    }
+};
+
+int s16(std::uint32_t a) { return static_cast<std::int16_t>(bus_read_u16(a)); }
+
+bool projection(Projection* p) {
+    if (perspective_pick_camera(&p->pick)) {
+        p->warp = true;
+        return true;
+    }
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return false;
+    for (int s = 0; s < kSlots; ++s) {
+        const std::uint32_t o = kSlotArray + static_cast<std::uint32_t>(s) * kSlotStride;
+        if (bus_read_u32(o) != kCursorSlotFn) continue;
+        const int X = s16(o + 0x08), Y = s16(o + 0x0A), Z = s16(o + 0x0C);
+        const int sx = s16(o + 0x1C), sy = s16(o + 0x1E);
+        // The game's own projection (0x080769D0), shifts and all.
+        const int hw_kx = sx - ((X - Z) >> 1);
+        const int hw_ky = sy - (((X + Z) >> 2) - (Y >> 1));
+        p->kx = static_cast<float>(hw_kx + (fw - 240) / 2);
+        p->ky = static_cast<float>(hw_ky + (fh - 160) / 2);
+        return true;
+    }
+    return false;
+}
+
+// Whether (px, py) is inside the quad v (convex, either way round); a quad
+// seen edge on holds nothing.
+bool inside(const float v[4][2], float px, float py) {
+    float area = 0.0f;
+    int pos = 0, neg = 0;
+    for (int i = 0; i < 4; ++i) {
+        const float* a = v[i];
+        const float* b = v[(i + 1) & 3];
+        area += a[0] * b[1] - b[0] * a[1];
+        const float c = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+        if (c > 0.0f) ++pos;
+        else if (c < 0.0f) ++neg;
+    }
+    return std::fabs(area) >= 1.0f && !(pos && neg);
+}
+
+struct Map {
+    std::uint32_t cells = 0;
+    int w = 0, d = 0;
+    bool ok() const { return cells != 0; }
+    std::uint32_t cell(int x, int z) const { return cells + static_cast<std::uint32_t>(x + z * 32) * 4u; }
+    // The cell's height, or -1 off the map or off the field.
+    int height(int x, int z) const {
+        if (x < 0 || z < 0 || x >= w || z >= d) return -1;
+        const std::uint32_t e = cell(x, z);
+        if (bus_read_u8(e) == kOffField) return -1;
+        return bus_read_u8(e + 1);
+    }
+    bool may(int x, int z) const {
+        return x >= 0 && z >= 0 && x < w && z < d && (bus_read_u8(cell(x, z) + 2) & kCursorMay);
+    }
+};
+
+Map map_now() {
+    Map m;
+    const std::uint32_t hdr = bus_read_u32(kMapPtr);
+    const std::uint32_t cells = bus_read_u32(kCellsPtr);
+    // The header is in the cartridge, the cells in EWRAM.
+    if (!(hdr >= 0x08000000u && hdr < 0x08800000u) && !in_ewram(hdr)) return m;
+    if (!in_ewram(cells)) return m;
+    m.w = std::min(32, static_cast<int>(bus_read_u16(hdr + 6)));
+    m.d = std::min(32, static_cast<int>(bus_read_u16(hdr + 8)));
+    if (m.w <= 0 || m.d <= 0) return m;
+    m.cells = cells;
+    return m;
+}
+
+// The cell under view pixel (fx, fy): the nearest whose top or near side is
+// drawn there.
+bool pick(const Map& m, const Projection& p, float fx, float fy, int* hx, int* hz) {
+    for (int s = m.w + m.d - 2; s >= 0; --s)
+        for (int x = std::min(m.w - 1, s); x >= 0 && s - x < m.d; --x) {
+            const int z = s - x;
+            const int h = m.height(x, z);
+            if (h < 0) continue;
+            const float Y = static_cast<float>(h * 16);
+            const float X0 = static_cast<float>(x * 32), X1 = X0 + 32.0f;
+            const float Z0 = static_cast<float>(z * 32), Z1 = Z0 + 32.0f;
+            float q[4][2];
+            p.at(X0, Y, Z0, q[0]);
+            p.at(X1, Y, Z0, q[1]);
+            p.at(X1, Y, Z1, q[2]);
+            p.at(X0, Y, Z1, q[3]);
+            bool hit = inside(q, fx, fy);
+            // The side facing +X, down to the neighbour there (the ground
+            // at the map's edge).
+            const int hxn = m.height(x + 1, z);
+            const float yx = hxn < 0 ? 0.0f : static_cast<float>(hxn * 16);
+            if (!hit && yx < Y) {
+                p.at(X1, Y, Z0, q[0]);
+                p.at(X1, Y, Z1, q[1]);
+                p.at(X1, yx, Z1, q[2]);
+                p.at(X1, yx, Z0, q[3]);
+                hit = inside(q, fx, fy);
+            }
+            // The side facing +Z.
+            const int hzn = m.height(x, z + 1);
+            const float yz = hzn < 0 ? 0.0f : static_cast<float>(hzn * 16);
+            if (!hit && yz < Y) {
+                p.at(X0, Y, Z1, q[0]);
+                p.at(X1, Y, Z1, q[1]);
+                p.at(X1, yz, Z1, q[2]);
+                p.at(X0, yz, Z1, q[3]);
+                hit = inside(q, fx, fy);
+            }
+            if (hit) {
+                *hx = x;
+                *hz = z;
+                return true;
+            }
+        }
+    return false;
+}
+
+void forget_on_state_load() {
+    if (g_epoch == g_runtime_state_epoch) return;
+    g_epoch = g_runtime_state_epoch;
+    g_calls = 0;
+    g_pending = false;
+    g_test_pointer = false;
+    g_owns = false;
+    g_last_cx = g_last_cz = -1;
+    g_pan_set = false;
+    g_pan_rx = g_pan_ry = 0.0f;
+    g_drag_dx.store(0);
+    g_drag_dy.store(0);
+}
+
+bool g_test_keys = false;
+
+void test_tick() {
+    g_test_pan_x = g_test_pan_y = 0.0f;
+    if (g_test_keys) {
+        g_key_pan_x.store(0);
+        g_key_pan_y.store(0);
+    }
+    for (const TestStep& t : g_test) {
+        if (t.kind == TestKind::Click) {
+            if (g_calls == t.a) g_presses.fetch_add(1);
+            continue;
+        }
+        if (t.kind == TestKind::Down || t.kind == TestKind::Move || t.kind == TestKind::Up) {
+            // Real SDL events, through the event watch (window points).
+            if (g_calls != t.a) continue;
+            SDL_Event e{};
+            if (t.kind == TestKind::Move) {
+                e.type = SDL_MOUSEMOTION;
+                e.motion.x = static_cast<Sint32>(t.x);
+                e.motion.y = static_cast<Sint32>(t.y);
+            } else {
+                e.type = t.kind == TestKind::Down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+                e.button.button = SDL_BUTTON_LEFT;
+                e.button.x = static_cast<Sint32>(t.x);
+                e.button.y = static_cast<Sint32>(t.y);
+            }
+            SDL_PushEvent(&e);
+            continue;
+        }
+        if (g_calls < t.a || g_calls > t.b) continue;
+        if (t.kind == TestKind::Pan) {
+            g_test_pan_x += t.x;
+            g_test_pan_y += t.y;
+            continue;
+        }
+        if (t.kind == TestKind::Keys) {
+            g_test_keys = true;
+            g_key_pan_x.store(static_cast<int>(t.x));
+            g_key_pan_y.store(static_cast<int>(t.y));
+            continue;
+        }
+        g_test_pointer = true;
+        g_test_x = t.x;
+        g_test_y = t.y;
+        if (g_calls == t.a) g_moves.fetch_add(1);
+    }
+}
+
+std::uint16_t cam_u16(std::uint32_t a) { return bus_read_u16(a); }
+
+// View pixels -> the camera's pixels near the cursor's cell: the picture's
+// own scale there (the warp shrinks the far rows), else 1 to 1.
+void view_to_camera(float dvx, float dvy, float* dcx, float* dcy) {
+    *dcx = dvx;
+    *dcy = dvy;
+    Projection p;
+    if (!perspective_pick_camera(&p.pick)) return;
+    p.warp = true;
+    const Map m = map_now();
+    const int cx = bus_read_u16(kCursor + kCellX), cz = bus_read_u16(kCursor + kCellZ);
+    const int h = m.ok() ? std::max(0, m.height(cx, cz)) : 0;
+    const float X = static_cast<float>(cx * 32 + 16), Z = static_cast<float>(cz * 32 + 16);
+    const float Y = static_cast<float>(h * 16);
+    // A camera pixel right is X - Z up 2; a pixel down is X + Z up 4.
+    float o[2], r[2], d[2];
+    p.at(X, Y, Z, o);
+    p.at(X + 8.0f, Y, Z - 8.0f, r);    // 8 camera pixels right
+    p.at(X + 16.0f, Y, Z + 16.0f, d);  // 8 down
+    const float a = (r[0] - o[0]) / 8.0f, b = (d[0] - o[0]) / 8.0f;
+    const float c = (r[1] - o[1]) / 8.0f, e = (d[1] - o[1]) / 8.0f;
+    const float det = a * e - b * c;
+    if (std::fabs(det) < 1e-3f) return;
+    *dcx = (e * dvx - b * dvy) / det;
+    *dcy = (-c * dvx + a * dvy) / det;
+}
+
+// Pan the camera by (dx, dy) of its pixels: its target moved within the
+// game's bounds and stopped there, for the game's step to set it.
+void pan_camera(float dx, float dy) {
+    g_pan_rx += dx;
+    g_pan_ry += dy;
+    const int ix = static_cast<int>(g_pan_rx), iy = static_cast<int>(g_pan_ry);
+    if (ix == 0 && iy == 0) return;
+    g_pan_rx -= static_cast<float>(ix);
+    g_pan_ry -= static_cast<float>(iy);
+    int x = cam_u16(kCamPos) + ix, y = cam_u16(kCamPos + 2) + iy;
+    const int x0 = bus_read_u16(kCursor + kBoundMin), y0 = bus_read_u16(kCursor + kBoundMin + 2);
+    const int x1 = bus_read_u16(kCursor + kBoundMax), y1 = bus_read_u16(kCursor + kBoundMax + 2);
+    if (x0 <= x1) x = std::clamp(x, x0, x1);
+    if (y0 <= y1) y = std::clamp(y, y0, y1);
+    if (x == cam_u16(kCamPos) && y == cam_u16(kCamPos + 2)) {
+        g_pan_rx = g_pan_ry = 0.0f;   // against a bound: nothing kept for later
+        return;
+    }
+    bus_write_u16(kCamTarget, static_cast<std::uint16_t>(x));
+    bus_write_u16(kCamTarget + 2, static_cast<std::uint16_t>(y));
+    bus_write_u32(kCamVelocity, 0);
+    g_pan_set = true;
+    g_pan_tx = x;
+    g_pan_ty = y;
+    g_owns = true;
+    if (g_trace)
+        std::printf("mouse: call=%ld pan to (%d,%d) bounds (%d,%d)-(%d,%d)\n", g_calls, x, y, x0, y0, x1, y1);
+}
+
+// The camera's pans this frame: the keys and the drag.
+void pan_tick(bool ok) {
+    const int dxo = g_drag_dx.exchange(0), dyo = g_drag_dy.exchange(0);
+    if (!ok) return;
+    float dvx = g_test_pan_x, dvy = g_test_pan_y;   // view pixels the map is dragged
+    const int* r = gbarecomp::g_present_picture_rect;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if ((dxo || dyo) && r[2] > 0 && r[3] > 0) {
+        dvx += static_cast<float>(dxo) * static_cast<float>(fw) / static_cast<float>(r[2]);
+        dvy += static_cast<float>(dyo) * static_cast<float>(fh) / static_cast<float>(r[3]);
+    }
+    float cx = 0.0f, cy = 0.0f;
+    if (dvx != 0.0f || dvy != 0.0f) {
+        view_to_camera(dvx, dvy, &cx, &cy);
+        cx = -cx;   // the map goes with the pointer: the camera the other way
+        cy = -cy;
+    }
+    const float speed = g_key_pan_fast.load() ? kKeyPanFast : kKeyPan;
+    cx += static_cast<float>(g_key_pan_x.load()) * speed;
+    cy += static_cast<float>(g_key_pan_y.load()) * speed;
+    if (cx != 0.0f || cy != 0.0f) pan_camera(cx, cy);
+}
+
+// From the cursor's task, before the stick (kol_stick_cursor).
+void on_task() {
+    forget_on_state_load();
+    ++g_calls;
+    if (!g_test.empty()) test_tick();
+    g_pan_set = false;
+    const unsigned moves = g_moves.load();
+    if (!setting_on(Setting::MouseControl)) {
+        g_seen_moves = moves;
+        g_pending = false;
+        g_owns = false;
+        g_pan_ok.store(false);
+        g_drag_dx.store(0);
+        g_drag_dy.store(0);
+        return;
+    }
+    // The cursor moved without the mouse (the pad, the stick, the game): the
+    // camera follows it again.
+    {
+        const int cx = bus_read_u16(kCursor + kCellX), cz = bus_read_u16(kCursor + kCellZ);
+        if (cx != g_last_cx || cz != g_last_cz) {
+            if (g_owns && g_trace)
+                std::printf("mouse: call=%ld cursor moved to (%d,%d) without the mouse: camera follows\n",
+                            g_calls, cx, cz);
+            g_owns = false;
+            g_last_cx = cx;
+            g_last_cz = cz;
+        }
+    }
+    const bool free = bus_read_u8(kCursor + kMode) == kModeFree && bus_read_u8(kCursor + kLock) != 0xFFu;
+    const bool pan_ok = free && !menu_is_open();
+    g_pan_ok_at.store(gbarecomp::g_runtime_presented_frame);
+    g_pan_ok.store(pan_ok);
+    pan_tick(pan_ok);
+    if (moves != g_seen_moves) {
+        g_seen_moves = moves;
+        g_pending = true;
+    }
+    if (g_dragging.load()) g_pending = false;
+    if (!g_pending) return;
+    const std::uint16_t held = bus_read_u16(kCursor + kHeld);
+    if (!free ||
+        // No direction, and none of A, Select, Start, R, L: the pad's step
+        // path refuses on those (kol_stick_cursor).
+        (held & 0x03FDu)) {
+        if (g_trace)
+            std::printf("mouse: call=%ld not ours: mode=%u lock=%u held=%04X\n", g_calls,
+                        bus_read_u8(kCursor + kMode), bus_read_u8(kCursor + kLock), held);
+        g_pending = false;
+        return;
+    }
+    if (bus_read_u8(kCursor + kPanning) != 0) return;   // after the pan
+    g_pending = false;
+    float fx = 0.0f, fy = 0.0f;
+    Projection p;
+    const Map m = map_now();
+    const bool have_pointer = pointer_view(&fx, &fy);
+    const bool have_camera = projection(&p);
+    if (!have_pointer || !m.ok() || !have_camera) {
+        if (g_trace)
+            std::printf("mouse: call=%ld no %s%s%s(view %dx%d, pointer %.1f,%.1f)\n", g_calls,
+                        have_pointer ? "" : "pointer ", m.ok() ? "" : "map ",
+                        have_camera ? "" : "camera ", gbarecomp::g_present_frame_view[2],
+                        gbarecomp::g_present_frame_view[3], fx, fy);
+        return;
+    }
+    int x = -1, z = -1;
+    const bool hit = pick(m, p, fx, fy, &x, &z);
+    const int cx = bus_read_u16(kCursor + kCellX), cz = bus_read_u16(kCursor + kCellZ);
+    const bool go = hit && m.may(x, z) && (x != cx || z != cz);
+    if (g_trace)
+        std::printf("mouse: call=%ld pointer=(%.1f,%.1f) %s cell=(%d,%d) from (%d,%d)%s camera (%u,%u)\n", g_calls,
+                    fx, fy, p.warp ? "warp" : "flat", x, z, cx, cz, go ? " moved" : "", cam_u16(kCamPos),
+                    cam_u16(kCamPos + 2));
+    // The cursor is the mouse's: the camera stays.
+    if (hit && x == cx && z == cz) g_owns = true;
+    if (!go) return;
+    bus_write_u32(kCursor + kPrevX, bus_read_u32(kCursor + kCellX));
+    bus_write_u32(kCursor + kPrevZ, bus_read_u32(kCursor + kCellZ));
+    bus_write_u16(kCursor + kCellX, static_cast<std::uint16_t>(x));
+    bus_write_u16(kCursor + kCellZ, static_cast<std::uint16_t>(z));
+    g_last_cx = x;
+    g_last_cz = z;
+    g_owns = true;
+}
+
+// The camera's glide (0x08027830), from the follow routine only: while the
+// mouse placed the cursor, the camera stays (or goes where a pan put it this
+// frame), stopped, and the routine is skipped (no glide, no +0x95).
+int on_glide(std::uint32_t, int, ArmCpuState* cpu) {
+    if ((cpu->R[14] | 1u) != kFollowReturn || g_no_hold || !setting_on(Setting::MouseControl)) return 0;
+    const int cx = bus_read_u16(kCursor + kCellX), cz = bus_read_u16(kCursor + kCellZ);
+    if (cx != g_last_cx || cz != g_last_cz) {
+        // Moved since the task looked (the pad's step runs after it).
+        g_owns = false;
+        g_last_cx = cx;
+        g_last_cz = cz;
+    }
+    if (!g_owns) return 0;
+    if (g_pan_set) {
+        bus_write_u16(kCamTarget, static_cast<std::uint16_t>(g_pan_tx));
+        bus_write_u16(kCamTarget + 2, static_cast<std::uint16_t>(g_pan_ty));
+    } else {
+        bus_write_u32(kCamTarget, bus_read_u32(kCamPos));
+    }
+    bus_write_u32(kCamVelocity, 0);
+    if (g_trace)
+        std::printf("mouse: call=%ld follow held, camera (%u,%u)\n", g_calls, cam_u16(kCamTarget),
+                    cam_u16(kCamTarget + 2));
+    cpu->R[15] = cpu->R[14] & ~1u;   // back to the follow routine, as its bl expects
+    return 1;
+}
+
+// The keys that pan (keyboard), as -1..1 a direction; the arrows' D-pad bits
+// let go while they pan. The keyboard yields to a controller (gbarecomp's
+// g_host_keyboard_yields_to_pad): then no key pans.
+std::uint16_t key_pan(std::uint16_t keys) {
+    if (g_test_keys) return keys;
+    int kx = 0, ky = 0;
+    bool fast = false;
+    if (pan_ok_now() && !(gbarecomp::g_host_keyboard_yields_to_pad && SDL_NumJoysticks() > 0) &&
+        !gbarecomp::g_host_text_input) {
+        const Uint8* ks = SDL_GetKeyboardState(nullptr);
+        const auto down = [&](int sc) { return sc > SDL_SCANCODE_UNKNOWN && sc < SDL_NUM_SCANCODES && ks[sc]; };
+        // KEYINPUT bits 4..7: right, left, up, down.
+        const int* b = gbarecomp::g_host_key_binds;
+        const bool r = down(b[4]), l = down(b[5]), u = down(b[6]), d = down(b[7]);
+        kx = (r || down(SDL_SCANCODE_D) ? 1 : 0) - (l || down(SDL_SCANCODE_A) ? 1 : 0);
+        ky = (d || down(SDL_SCANCODE_S) ? 1 : 0) - (u || down(SDL_SCANCODE_W) ? 1 : 0);
+        fast = (SDL_GetModState() & KMOD_SHIFT) != 0;
+        std::uint16_t released = 0;
+        if (r) released |= 1u << 4;
+        if (l) released |= 1u << 5;
+        if (u) released |= 1u << 6;
+        if (d) released |= 1u << 7;
+        keys = static_cast<std::uint16_t>(keys | released);
+    }
+    g_key_pan_x.store(kx);
+    g_key_pan_y.store(ky);
+    g_key_pan_fast.store(fast);
+    return keys;
+}
+
+// A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
+std::uint16_t filter(std::uint16_t keys) {
+    if (g_prev_filter) keys = g_prev_filter(keys);
+    const unsigned presses = g_presses.load();
+    const bool fresh = presses != g_seen_presses;
+    g_seen_presses = presses;
+    const unsigned clicks = g_clicks.load();
+    const bool clicked = clicks != g_seen_clicks;
+    g_seen_clicks = clicks;
+    if (!setting_on(Setting::MouseControl) || menu_is_open()) {
+        g_a_polls = 0;
+        g_a_hold = false;
+        g_key_pan_x.store(0);
+        g_key_pan_y.store(0);
+        return keys;
+    }
+    keys = key_pan(keys);
+    if (clicked) g_a_polls = kClickPolls;   // let go without a drag: A now
+    if (fresh) {
+        float fx = 0.0f, fy = 0.0f;
+        if (pointer_view(&fx, &fy)) {
+            g_a_polls = kClickPolls;
+            g_a_hold = true;
+        }
+    }
+    if (!g_left.load()) g_a_hold = false;
+    if (g_a_hold || g_a_polls > 0) keys = static_cast<std::uint16_t>(keys & ~1u);
+    if (g_a_polls > 0) --g_a_polls;
+    return keys;
+}
+
+void parse_test() {
+    const char* e = std::getenv("KOL_MOUSE_TEST");
+    while (e && *e) {
+        TestStep t{};
+        long n = 0;
+        if (std::sscanf(e, "%ld-%ld:pan,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
+            t.kind = TestKind::Pan;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld-%ld:keys,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
+            t.kind = TestKind::Keys;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld-%ld:%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
+            t.kind = TestKind::Pointer;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:down,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::Down;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:move,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::Move;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:up,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::Up;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:click", &n) == 1) {
+            t.a = t.b = n;
+            t.kind = TestKind::Click;
+            g_test.push_back(t);
+        }
+        while (*e && *e != ';') ++e;
+        if (*e == ';') ++e;
+    }
+    const char* tr = std::getenv("KOL_MOUSE_TRACE");
+    g_trace = tr && tr[0] && tr[0] != '0';
+    const char* nh = std::getenv("KOL_MOUSE_NO_HOLD");
+    g_no_hold = nh && nh[0] && nh[0] != '0';
+}
+
+}  // namespace
+
+bool mouse_keys_pan() { return setting_on(Setting::MouseControl) && pan_ok_now(); }
+
+void mouse_install() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    parse_test();
+    SDL_AddEventWatch(&on_event, nullptr);
+    g_prev_filter = gbarecomp::g_host_keyinput_filter;
+    gbarecomp::g_host_keyinput_filter = &filter;
+    g_cursor_task_first = &on_task;
+    if (!gba_mod_register_function_entry_plugin(kGlideId, kGlideStart, 1, &on_glide) ||
+        !gba_mod_set_function_hook_enabled(kGlideId, 1))
+        std::fprintf(stderr, "mouse: camera hold hook NOT installed\n");
+}
+
+}  // namespace kol

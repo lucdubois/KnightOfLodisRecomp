@@ -24955,3 +24955,206 @@ On five states with a live talent (ID, IF, JW, BW, thor/0088) the sheet
 probe's target and lower card are the same, frame for frame, as before.
 Every other read through a guest pointer in kol_focus_queries.cpp is
 already range-checked.
+
+## Mouse control, step one: the cursor follows the mouse (2026-12-08)
+
+Asked: an option for mouse control in Gameplay ("for now, we'll reorganize
+later"), off by default; first, the map cursor follows the mouse on the
+battle map, and a left click is A.
+
+- Options > Gameplay > Mouse Control (`mouse_control`, off; the row on
+  computers only). `src/kol_mouse.cpp`, no game.toml change, nothing in
+  gbarecomp.
+- The mouse: an SDL event watch (as the licenses' wheel) keeps its place in
+  the window's output pixels, a count of its moves and of left presses.
+  Mouse events SDL makes from a finger are left out.
+- The cell under it, from the cursor's task 0x08056E90 (the stick's hook
+  calls `g_cursor_task_first` before it looks at the cell), once the mouse
+  has moved. The pointer is turned into a pixel of the view through
+  gbarecomp's `g_present_picture_rect` and `g_present_frame_view`. Each
+  cell's top and its two near sides (+X, +Z, down to the neighbour) are
+  placed as the picture drew them, and cells are tried from the front: the
+  first one hit is the cell.
+  - Perspective: through the last warped picture's camera, kept by
+    `warp_output` after the smoothed pan (`kol::perspective_pick_camera`,
+    `perspective_pick_project`: WarpCam's scale and rows, the zoom, the
+    view's place). A picture the warp declines clears it.
+  - Otherwise: the game's own projection, with the camera read off the
+    cursor's sprite slot (0x03004150, routine 0x08057AD5) and KoL's even
+    margins.
+- The cursor is written as the pad's step writes it (prev cell, cell), on a
+  cell the step would enter (flag 0x20), in the task's ordinary state with
+  the cursor out (mode 1, not locked, no key held, the stick's conditions).
+  While the camera pans to the cursor (+0x95) the move waits for the pan's
+  end. Only the mouse moving moves it: a pan under a still pointer does not
+  chase it.
+- A left click over the picture is A: a key filter installed after the
+  menu's and the tile editor's (it wraps them; VS's still wrap it) holds A
+  while the button is down, and for two input polls at least per press.
+  Not while the options menu is open. Everywhere in the game, not only on
+  the map.
+
+Checked headless (`KOL_MOUSE_TEST="a-b:x,y;n:click"` = the pointer at a
+view pixel over task calls a..b, a click at call n; `KOL_MOUSE_TRACE=1`),
+state CK (map with steps, the cursor on 12,9): at 240x160 a pointer on the
+middle of cell 10,9 at height 4 picked 10,10 (height 5, in front): the
+point is exactly the corner of 10,10's top, which covers 10,9 there; a
+pointer on 12,12's middle picked 12,12. At 384 wide with the perspective,
+and flat, the cursor's corner pieces in the dumped picture are around the
+pointer each time (one hit was the front side of 11,11 over 11,12, a step
+lower). A click with the pointer on 12,9's unit showed its red range, the
+game's answer to A; the same run with no click showed nothing. Both
+invariants unchanged (66e13ab2 / 9054c456). Not tried in a real window.
+
+Not yet (later steps): a unit's body under the pointer picks the cell
+behind it (the cells' tops and sides only); the drawn-height overrides are
+not used (the game's heights, where the cursor itself is drawn); no
+right click, wheel, menus or world map.
+
+## Mouse control, step two: the camera stays; pan with keys or a drag (2026-12-08)
+
+Asked after step one, tried in a window: "would it be possible to prevent
+the camera panning with mouse control? We could pan by using WASD or the
+arrow keys or by holding the left mouse button and moving the mouse."
+
+How the game pans to the cursor (traced with the write watch on the camera
+at 0x02026C70: x, y at +8, target +0x10, speed +0x14, velocity +0x18):
+
+- The follow routine 0x0805748C runs every frame (from 0x08048BEC, after
+  the cursor's task). With the cursor out (mode 1) it places the cursor in
+  the camera's pixels and, outside the box x cam+0x30..cam+0xA0, y
+  cam+0x38..cam+0x70, writes a target and a speed and calls 0x08027830
+  (bl at 0x08057612, LR 0x08057615) every frame until the cursor is back
+  in the box.
+- 0x08027830 starts the glide: speed 0 or target = position -> velocity 0;
+  otherwise velocities from the distance, and cursor +0x95 = 1 (the
+  cursor's task waits while it is set). The camera's step 0x08021E58 moves
+  the camera by the velocity, or sets it at the target when the velocity is
+  0; a jump over 15 pixels redraws the whole map.
+- The turn's centring (0x08057644, call at 0x08057712) and the game's other
+  moves of the camera do not go through the follow.
+
+What was built (`src/kol_mouse.cpp`, a `[[mod_function_hook]]` on
+0x08027830 in `game.toml`: regenerate `generated/`, then
+`tools/build_code_mods.sh`):
+
+- The hook acts only on the follow's call (LR 0x08057615), with Mouse
+  Control on, while the mouse placed the cursor: it sets the target to
+  where the camera is (or where a pan put it this frame), the velocity to
+  0, and returns to the follow without the glide (so no +0x95). Every other
+  call runs as before.
+- "The mouse placed the cursor": set when the mouse writes the cursor's
+  cell, finds the cursor already under it, or pans; cleared when the cell
+  changes otherwise (the pad's step, the stick, the game), seen by the
+  cursor's task or, the same frame, by the hook (the pad's step runs after
+  the task's hook). Then the follow runs and the camera comes back to the
+  cursor, as before.
+- Panning where the cursor is out under the pad (mode 1, not locked) and
+  the options menu is closed: the camera's target is moved, clamped to the
+  bounds the game computes for its own camera scroll (cursor +0x5C min,
+  +0x58 max, from 0x080278D0) and stopped there (velocity 0), so the game's
+  step sets the camera and streams the map in as usual.
+  - Keys: the arrows (as bound to the D-pad) or W A S D, 4 pixels a frame,
+    8 with Shift. Their D-pad bits are let go in KoL's key filter, so the
+    arrows no longer move the cursor there; A and S are not next /
+    previous unit there (`kol::mouse_keys_pan`, read by kol_desktop's key
+    hook at a key's press; its release goes where the press went). No key
+    pans when a controller is attached and the keyboard yields to it
+    (gbarecomp `g_host_keyboard_yields_to_pad`), nor while text is typed.
+  - A drag with the left button: a press there is a drag once the pointer
+    has gone 4 window points, and the map follows the pointer: the view
+    pixels dragged are turned into the camera's through the picture's own
+    scale at the cursor's cell (three points projected through the warp's
+    camera; 1 to 1 flat). No look for the cell while dragging.
+  - A click there is A at its release (two polls), when it did not drag.
+    Elsewhere a press is A at once, held while the button is, as in step
+    one.
+
+Checked headless (state AV_pre_range, 384x270; `KOL_MOUSE_TEST` gained
+`a-b:pan,dx,dy` (view pixels a call), `a-b:keys,kx,ky`, and `n:down,x,y` /
+`n:move,x,y` / `n:up,x,y`, which push SDL's own mouse events through the
+event watch; `KOL_MOUSE_NO_HOLD=1` lets the follow run):
+
+- The pointer at (300,140) put the cursor on 12,1 near the view's right:
+  with the hold the camera stayed at (424,784) (the follow called the
+  glide every frame and was held); with `KOL_MOUSE_NO_HOLD=1` it panned to
+  472. Then Down on the pad (an input replay) moved the cursor to 12,2:
+  the hold stopped and the camera came to (456,784); a mouse move later
+  held it again.
+- Keys right for 50 frames then up-left: the camera went 4 a frame to the
+  bound 536 and back; the picture dumps show the map streaming in with
+  nothing torn, flat and with the perspective (to y 888 with the cursor
+  far off the view).
+- A drag of SDL events from (203,151) to (250,175) moved the camera
+  (47,24) and the cell grabbed, 10,4, was still under the pointer after; a
+  synthetic drag of (40,20) view pixels did the same in perspective (the
+  scale from the warp's camera). A press and release without moving
+  opened the unit's menu (mode 0) at the release; a press not released
+  did nothing.
+- Both invariants unchanged (66e13ab2 / 9054c456), and the 240 dump is
+  the same with Mouse Control on.
+
+Not done: the keys (arrows, W A S D, A/S not next unit, Shift) only run on
+a real keyboard: not tried yet. The Japanese program compiles (the two
+routine addresses are in its table, exact) but its recompiled code
+(regionmap/atoj) has no hook site until its game.toml is translated again
+and recompiled: there the camera still follows. Bindings changed in
+keybinds.ini are not seen (the default arrows are read). The APK was not
+rebuilt (the feature is desktop only; `generated/` changed).
+
+## The cursor beyond the original frame (2026-12-08)
+
+Asked, with mouse control on: "Could we make it also work beyond the
+original game frame?" With the camera held, the mouse puts the cursor on
+cells in the wide view's margins, and there the hand and the four corner
+pieces vanished: the cursor's draw ran (the hand placed at 259,7 with the
+cursor on 15,4), but neither sprite reached OAM.
+
+Cause: both sprite builders drop a sprite that starts right of column 239
+or below row 159, or ends left of column 0 or above row 0 (the native
+screen). The hand goes through 0x0800195C (called by 0x08002394 from the
+cursor's draw 0x08057768); the corner pieces through the IWRAM builder
+0x03006328 (copied from 0x087D5E40, reached through the pointer
+[0x0860FC68] by the cursor's slot routines 0x08057AD4 and 0x08057B2C).
+The units' emitter 0x08076810 was already widened at its own compares
+(0x08076874-0x0807688C); these builders are shared by every other sprite,
+and the game parks sprites past the screen, so widening them for all
+would draw what it hides.
+
+Change (src/kol_obj_cull.cpp `cursor_window`, game.toml 12
+`[[thumb_alu_immediate_override]]`s, 6 per builder): the compares take the
+margins only while the cursor is the one building, read off the guest's
+stack. 0x0800195C and 0x08002394 push 5 + 3 registers and take 0x14, so
+the builder's return is at sp + 0x30 (0x080023D3) and 0x08002394's at
+sp + 0x64 (one of the cursor draw's three calls, 0x08057875, 0x0805799B,
+0x08057A4F); the IWRAM builder takes 0x70 and its return is at sp + 0x8C
+(0x08057B1B or 0x08057B75). Every other sprite keeps the native window.
+
+OAM's Y has 8 bits: a piece below the native screen (rows 160 and on)
+reads back as 256 less, above the view. `on_obj_y_now` now takes the
+reading on the cursor's place (its slot, `grid_cursor_sprite`) when only
+that one is: the units' slot rule found no slot for the cursor's sprites.
+`KOL_NO_CURSOR_MARGINS=1` = the old way.
+
+Checked headless (CK_chevrons_ice; `KOL_MOUSE_TEST` pointer in each
+margin, present dumps zoomed, with and without the switch): right margin
+(hand and pieces, flat and with the perspective), left (both), top (the
+pieces; the hand stands above the view there, as at any edge), bottom at
+384x216 and 384x270 (pieces at native rows 167-197, placed by the Y rule;
+the hand still within the native rows there). With the switch: nothing
+drawn in the margins, as before. Both invariants unchanged (66e13ab2 /
+9054c456).
+
+Japanese build: the 17 new addresses are in its table (11 exact, the six
+IWRAM compares derived at -0x470; the instruction bytes at every Japanese
+site equal the USA ones). Its game.toml was translated again (only the
+new hook and overrides changed) and recompiled (60 hooks of 60 matched,
+the 12 compare sites present). From regionmap's battle0 state at 384x216
+the mouse put the cursor on 13,7 in the right margin, the camera held, and
+the hand and pieces drew there (not with the switch). That is also the
+first run of mouse control in the Japanese game. The test traps: its
+player-mode program ignores `KOL_VIEW_SIZE` (a scratch data folder with
+`width=384 height=216 ratio=16:9` in enhancements.cfg instead), its log
+goes to `<data>/logs/last_run.log`, and without `--data-dir` it uses the
+real player folder (two runs rotated its last_run.log / previous_run.log).
+The trace's "no pointer, map or camera" line now names which one.

@@ -1,4 +1,4 @@
-Addresses in usa(): 394. In the table: 394. {'exact': 332, 'checked': 6, 'derived': 32, 'guess': 1, 'near': 8, 'heap': 2, 'aligned': 13}
+Addresses in usa(): 413. In the table: 413. {'exact': 345, 'checked': 6, 'derived': 38, 'guess': 1, 'near': 8, 'heap': 2, 'aligned': 13}
 
 NOT PLACED (0): every use is a compile error in the Japanese build.
 

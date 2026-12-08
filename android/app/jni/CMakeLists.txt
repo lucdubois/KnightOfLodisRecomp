@@ -89,6 +89,7 @@ set(KOL_SOURCES
     "${KOL_ROOT}/src/kol_vs_cpu.cpp"
     "${KOL_ROOT}/src/kol_vs_net.cpp"
     "${KOL_ROOT}/src/kol_stick_cursor.cpp"
+    "${KOL_ROOT}/src/kol_mouse.cpp"
     "${KOL_ROOT}/src/kol_auto_win.cpp"
     "${KOL_ROOT}/src/kol_map_source.cpp"
     "${KOL_ROOT}/src/kol_settings.cpp"

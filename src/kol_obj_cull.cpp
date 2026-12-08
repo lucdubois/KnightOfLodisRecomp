@@ -83,6 +83,10 @@ bool g_disabled = false;
 unsigned g_extra_slack = 0;
 // The margins actually rendered, kept for the 9-bit unwrap below.
 unsigned g_view_left = 0, g_view_right = 0;
+unsigned g_view_top = 0, g_view_bottom = 0;
+// KOL_NO_CURSOR_MARGINS=1: the grid cursor kept to the native screen
+// (cursor_window, below).
+bool g_cursor_margins_off = false;
 
 // ── Recovering the true OBJ Y from the guest's own slot list ────────────
 //
@@ -428,6 +432,29 @@ int on_obj_y_now(std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr2,
     int answer = 0, true_x = 0;
     const int found = find_recorded(raw_x, raw_y, unit_sized(attr0, attr1), &true_x, &answer);
     if (found < 0) return 0;   // ambiguous: decline
+    // The grid cursor's own sprites below the native screen (its builders
+    // widened for it, cursor_window): rows 160 and on read back as 256 less,
+    // above the view. Of the two readings, the one on the cursor's place
+    // (its slot, grid_cursor_sprite) is the sprite's; with both or neither,
+    // the hardware's. Never kept (2, as a moved interface sprite): the cursor
+    // moves.
+    if (!found && raw_y >= 160 && !g_cursor_margins_off) {
+        static constexpr int kW[3][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}};
+        static constexpr int kH[3][4] = {{8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 32, 64}};
+        const unsigned shape = (attr0 >> 14) & 3u, size = (attr1 >> 14) & 3u;
+        if (shape < 3u) {
+            const int w = kW[shape][size], h = kH[shape][size];
+            const int xs = raw_x >= 256 ? raw_x - 512 : raw_x;
+            const auto at = [&](int y) {
+                return kol::grid_cursor_sprite(xs, y, w, h) ||
+                       (raw_x >= 256 && kol::grid_cursor_sprite(raw_x, y, w, h));
+            };
+            if (at(raw_y) && !at(raw_y - 256)) {
+                *out_y = raw_y;
+                return 2;
+            }
+        }
+    }
     if (!found) {
         // A fall-through in this band means a sprite the guest put ABOVE the
         // screen is about to be drawn at a positive row. Parked sprites sit at
@@ -854,6 +881,74 @@ int on_obj_x(int raw_x, int* out_x) {
     return 1;
 }
 
+// ── The grid cursor, in the margins too ────────────────────────────────
+//
+// The cursor's pointing hand and its four corner pieces never reached OAM
+// once the cursor's cell was outside the native 240x160 (the mouse puts it
+// anywhere, the camera held: kol_mouse; asked 2026-12-08, "make it also work
+// beyond the original game frame"). Both sprite builders drop a sprite
+// starting right of column 239 or below row 159, or ending left of column 0
+// or above row 0:
+//   - 0x0800195C, which 0x08002394 calls (bl at 0x080023CE) for the hand,
+//     drawn by the cursor's draw 0x08057768 (bl at 0x08057870, 0x08057996,
+//     0x08057A4A);
+//   - the IWRAM copy at 0x03006328 (from 0x087D5E40), which the slot list's
+//     routines call through a pointer: the corner pieces' 0x08057AD4 and
+//     0x08057B2C (bl at 0x08057B16, 0x08057B70, through bx r4 at 0x08159AF0).
+// Their compares are widened by the margins, as the unit emitter's are, but
+// only for the cursor: the routine that called the builder is read off the
+// guest's stack (registers live in g_cpu in generated code). The builders'
+// frames: 0x0800195C and 0x08002394 push 5 + 3 registers and take 0x14,
+// so the builder's return is at sp + 0x30 and 0x08002394's at sp + 0x64; the
+// IWRAM builder takes 0x70, its return at sp + 0x8C. Every other sprite the
+// builders make keeps the native window (the game parks sprites past it).
+// KOL_NO_CURSOR_MARGINS=1: the old way (g_cursor_margins_off, above).
+
+std::uint32_t stack_word(gba::GbaBus* bus, std::uint32_t sp, std::uint32_t off) {
+    const std::uint32_t a = sp + off;
+    if (a < 0x03000000u || a >= 0x03008000u) return 0;
+    return bus->read32(a);
+}
+
+bool cursor_building(bool iwram_builder) {
+    gba::GbaBus* bus = gbarecomp::active_bus();
+    if (!bus) return false;
+    const std::uint32_t sp = g_cpu.R[13];
+    if (iwram_builder) {
+        const std::uint32_t ret = stack_word(bus, sp, 0x8Cu);
+        return ret == usa(0x08057B1Bu) || ret == usa(0x08057B75u);
+    }
+    if (stack_word(bus, sp, 0x30u) != usa(0x080023D3u)) return false;
+    const std::uint32_t ret = stack_word(bus, sp, 0x64u);
+    return ret == usa(0x08057875u) || ret == usa(0x0805799Bu) || ret == usa(0x08057A4Fu);
+}
+
+// The builders' compares, the cursor's widened (0: not a cursor site).
+// x: cull when the end is left of 0, or the start (and its end) right of
+// 239; y the same with 0 and 159.
+int cursor_window(std::uint32_t pc, std::uint32_t* out) {
+    enum Edge { kLeft, kRight, kTop, kBottom };
+    Edge edge;
+    bool iwram;
+    if (pc == usa(0x080019FCu)) { edge = kLeft; iwram = false; }
+    else if (pc == usa(0x08001A00u) || pc == usa(0x08001A10u)) { edge = kRight; iwram = false; }
+    else if (pc == usa(0x08001A4Eu)) { edge = kTop; iwram = false; }
+    else if (pc == usa(0x08001A52u) || pc == usa(0x08001A62u)) { edge = kBottom; iwram = false; }
+    else if (pc == usa(0x03006458u)) { edge = kLeft; iwram = true; }
+    else if (pc == usa(0x0300645Eu) || pc == usa(0x03006474u)) { edge = kRight; iwram = true; }
+    else if (pc == usa(0x030064D2u)) { edge = kTop; iwram = true; }
+    else if (pc == usa(0x030064D8u) || pc == usa(0x030064EEu)) { edge = kBottom; iwram = true; }
+    else return 0;
+    if (g_cursor_margins_off || !cursor_building(iwram)) return 0;
+    switch (edge) {
+        case kLeft: *out = 0u - g_view_left; break;
+        case kRight: *out = 0xEFu + g_view_right; break;
+        case kTop: *out = 0u - g_view_top; break;
+        case kBottom: *out = 0x9Fu + g_view_bottom; break;
+    }
+    return 1;
+}
+
 int on_immediate(std::uint32_t pc, std::uint32_t original,
                  std::uint32_t* out) {
     if (!g_widened) return 0;
@@ -865,7 +960,7 @@ int on_immediate(std::uint32_t pc, std::uint32_t original,
         default: break;
     }
     (void)original;
-    return 0;
+    return cursor_window(pc, out);
 }
 
 }  // namespace
@@ -879,6 +974,8 @@ void obj_cull_install() {
     if (g_disabled) return;
     if (const char* e = std::getenv("KOL_OBJ_CULL_SLACK"))
         g_extra_slack = static_cast<unsigned>(std::atoi(e));
+    const char* cm = std::getenv("KOL_NO_CURSOR_MARGINS");
+    g_cursor_margins_off = cm && cm[0] && cm[0] != '0';
     g_runtime_thumb_alu_imm_override = &on_immediate;
     g_ws_obj_x_provider = &on_obj_x;
     g_ws_obj_attr_y_provider = &on_obj_y;
@@ -901,6 +998,7 @@ void obj_cull_set_margins(unsigned extra_left, unsigned extra_right,
         g_table_dirty = true;
         g_weather_dirty = true;
         g_view_left = g_view_right = 0;
+        g_view_top = g_view_bottom = 0;
         return;
     }
 
@@ -915,6 +1013,8 @@ void obj_cull_set_margins(unsigned extra_left, unsigned extra_right,
     g_weather_dirty = true;
     g_view_left = extra_left;
     g_view_right = extra_right;
+    g_view_top = extra_top;
+    g_view_bottom = extra_bottom;
     const unsigned s = g_extra_slack;
     const unsigned span = 304u + extra_left + extra_right + 2u * s;
     g_left_slack = kStockLeftSlack + extra_left + s;

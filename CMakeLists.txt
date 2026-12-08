@@ -157,6 +157,7 @@ add_executable(KnightOfLodisRecomp
     src/kol_snow.cpp
     src/kol_rumble.cpp
     src/kol_stick_cursor.cpp
+    src/kol_mouse.cpp
     src/kol_auto_win.cpp
     src/kol_map_source.cpp
     src/kol_settings.cpp

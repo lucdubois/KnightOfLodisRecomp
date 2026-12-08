@@ -55,6 +55,7 @@
 #include <vector>
 #include <atomic>
 #include <functional>
+#include <mutex>
 #include "kol_region.h"
 
 namespace {
@@ -7718,6 +7719,16 @@ void warp_zip(WarpFrame& wf) {
     g_idx_valid = true;
 }
 
+// The camera of the last picture handed over (kol::perspective_pick_camera):
+// written by the worker that builds the pictures, read by the guest's thread.
+std::mutex g_pick_mu;
+kol::PerspectivePick g_pick;
+bool g_pick_valid = false;
+void pick_invalid() {
+    std::lock_guard<std::mutex> lock(g_pick_mu);
+    g_pick_valid = false;
+}
+
 // The mesh handed over: the traces and dumps, the smoothed pan, the
 // see-through squares' alpha, the pictures and our rain.
 void warp_output(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
@@ -7770,6 +7781,18 @@ void warp_output(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
     // puts the scene).
     float pan_x = 0.0f, pan_y = 0.0f;
     pan_smooth(sp, &pan_x, &pan_y);
+    {
+        kol::PerspectivePick p;
+        p.base = cam.base; p.dref = cam.dref; p.yref = cam.yref;
+        p.K = cam.K; p.pitch = cam.pitch; p.zoom = cam.zoom;
+        p.cx = cam.cx; p.cy = cam.cy; p.cxp = cam.cxp;
+        p.col0 = static_cast<float>(sp.ox + sp.kx);
+        p.shift_x = static_cast<float>(view_x) - pan_x;
+        p.shift_y = static_cast<float>(view_y) - pan_y;
+        std::lock_guard<std::mutex> lock(g_pick_mu);
+        g_pick = p;
+        g_pick_valid = true;
+    }
     if (view_x || view_y || pan_x != 0.0f || pan_y != 0.0f)
         for (std::size_t v = 0; v < mesh_verts; ++v) {
             g_xy[v * 2] -= static_cast<float>(view_x) - pan_x;
@@ -7825,7 +7848,10 @@ int warp_provider(const std::uint8_t* layers, std::uint8_t* scene, int w, int h,
     kol::PresentScope present;   // guest state from the capture
     kol::RainFrame rain_frame;
     kol::SnowFrame snow_frame;
-    if (w <= 240 || h < 160) return 0;
+    if (w <= 240 || h < 160) {
+        pick_invalid();
+        return 0;
+    }
     layers = kol::present_layers(layers, w, h);
     kol::worker_time_job_done();
     kol::WorkerTimer wt("warp.scene");
@@ -7833,6 +7859,7 @@ int warp_provider(const std::uint8_t* layers, std::uint8_t* scene, int w, int h,
     kol::hud_bake_into(scene, w, h);
     if (!kol::scene_pixels(layers, w, h, &sp, scene)) {
         g_have_ref.store(false, std::memory_order_relaxed);
+        pick_invalid();
         return 0;
     }
     wt.lap("warp.atlasfill");
@@ -7903,7 +7930,10 @@ int warp_provider(const std::uint8_t* layers, std::uint8_t* scene, int w, int h,
     }
     wt.lap("mesh.card_runs");
     warp_card_runs(wf);
-    if (g_quads.empty()) return 0;
+    if (g_quads.empty()) {
+        pick_invalid();
+        return 0;
+    }
     wt.lap("mesh.buckets");
     warp_buckets(wf);
     wt.lap("mesh.zip");
@@ -7916,6 +7946,30 @@ int warp_provider(const std::uint8_t* layers, std::uint8_t* scene, int w, int h,
 }  // namespace
 
 namespace kol {
+
+bool perspective_pick_camera(PerspectivePick* out) {
+    if (gbarecomp::g_present_warp_provider != &warp_provider) return false;
+    std::lock_guard<std::mutex> lock(g_pick_mu);
+    if (!g_pick_valid) return false;
+    *out = g_pick;
+    return true;
+}
+
+// As the warp places a pixel of a surface at (X, Y, Z) (WarpCam::corner: a
+// flat pixel's row and an upright one's are the same there).
+void perspective_pick_project(const PerspectivePick& p, float X, float Y, float Z, float* vx, float* vy) {
+    WarpCam cam;
+    cam.base = p.base; cam.dref = p.dref; cam.yref = p.yref;
+    cam.K = p.K; cam.pitch = p.pitch; cam.zoom = p.zoom;
+    cam.cx = p.cx; cam.cy = p.cy; cam.cxp = p.cxp;
+    const float d = X + Z;
+    const float s = cam.scale(d);
+    const float col = (X - Z) * 0.5f + p.col0;
+    float v[2] = {cam.cxp + (col - cam.cxp) * s, cam.row_drawn(d, Y, s)};
+    cam.zoomed(v);
+    *vx = v[0] - p.shift_x;
+    *vy = v[1] - p.shift_y;
+}
 
 void perspective_overscan(int view_w, int view_h, unsigned out[4]) {
     // On the ground at the view's top row, depth is 4 * (view_h / 2) units

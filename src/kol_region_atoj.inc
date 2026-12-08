@@ -98,10 +98,23 @@
     {0x030032B8u, 0x03002E48u},   // exact; memory: confirmed
     {0x03004150u, 0x03003CE0u},   // exact; memory: confirmed
     {0x03005DE0u, 0x03005970u},   // derived; memory: confirmed
+    {0x03006458u, 0x03005FE8u},   // derived
+    {0x0300645Eu, 0x03005FEEu},   // derived
+    {0x03006474u, 0x03006004u},   // derived
+    {0x030064D2u, 0x03006062u},   // derived
+    {0x030064D8u, 0x03006068u},   // derived
+    {0x030064EEu, 0x0300607Eu},   // derived
     {0x08000618u, 0x08000618u},   // exact
     {0x08000A04u, 0x08000A18u},   // exact
+    {0x080019FCu, 0x08001A34u},   // exact
+    {0x08001A00u, 0x08001A38u},   // exact
+    {0x08001A10u, 0x08001A48u},   // exact
+    {0x08001A4Eu, 0x08001A86u},   // exact
+    {0x08001A52u, 0x08001A8Au},   // exact
+    {0x08001A62u, 0x08001A9Au},   // exact
     {0x080020B8u, 0x080020F0u},   // exact
     {0x08002394u, 0x080023CCu},   // exact
+    {0x080023D3u, 0x0800240Bu},   // exact
     {0x08002D38u, 0x08002D8Cu},   // exact
     {0x08002E7Cu, 0x08002ED0u},   // exact
     {0x08002F92u, 0x08002FE6u},   // exact
@@ -122,6 +135,7 @@
     {0x0802411Cu, 0x08024154u},   // exact
     {0x08024CA0u, 0x08024CD8u},   // exact
     {0x0802714Cu, 0x08027184u},   // exact
+    {0x08027830u, 0x08027868u},   // exact
     {0x080286ECu, 0x08028724u},   // exact
     {0x0802A7A0u, 0x0802A7D8u},   // exact
     {0x0802BEACu, 0x0802BC8Cu},   // exact
@@ -155,9 +169,14 @@
     {0x0804D58Cu, 0x0804CF70u},   // exact
     {0x0804DD3Au, 0x0804D71Au},   // exact
     {0x08056E90u, 0x08056870u},   // exact
+    {0x08057615u, 0x08056FF5u},   // exact
     {0x08057875u, 0x08057255u},   // exact
     {0x08057901u, 0x080572E1u},   // exact
+    {0x0805799Bu, 0x0805737Bu},   // exact
+    {0x08057A4Fu, 0x0805742Fu},   // exact
     {0x08057AD5u, 0x080574B5u},   // exact
+    {0x08057B1Bu, 0x080574FBu},   // exact
+    {0x08057B75u, 0x08057555u},   // exact
     {0x08058620u, 0x08058000u},   // exact
     {0x08058C4Cu, 0x0805862Cu},   // exact
     {0x080598DCu, 0x080592BCu},   // exact
