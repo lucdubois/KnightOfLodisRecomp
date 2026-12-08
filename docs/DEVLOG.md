@@ -25208,6 +25208,7 @@ src/kol_mouse.cpp, in the key filter:
   row lost the target for ~30 frames.
 - The Attack / Cancel box (BV) keeps its row in a heap byte (0x0203995A
   there): not done; a left click there is A (the lit row), right B.
+  (Done since: "Mouse control: the confirmation box" below.)
 
 Checked headless: CL (5 icons) hover on the fourth: two Lefts round the
 end, "Persuade" under it; a click on the bag mid-way: two Rights then A,
@@ -25224,3 +25225,48 @@ list, hover row 2 and click: A. Both invariants unchanged (66e13ab2 /
 Tests: `KOL_MOUSE_TEST` gained `n:right` and `n:wheel,dy`; where the
 cursor's task does not run (a list is open) the input polls go on
 counting the test's calls.
+
+## Mouse control: the confirmation box (2026-12-08)
+
+Asked: "Now make it work for the "Execute, cancel" window as well". The box
+after a target: "Attack / Cancel" (BV_attack_confirm), "Cast / Cancel" for
+a spell (BW_spell_confirm), "攻撃する / キャンセル" in the Japanese game.
+
+What the game keeps (TCP rig, BV and BW): the work block's mode +0x2047 is
+5 and IWRAM 0x03000FF1 (`kol::target_confirming`) is 1; the lit row is a
+byte of the window control block ([0x0200283C] + 0x1BA6, 0 then 1 on Down
+in both), but the box itself is no window object. It is BG3's frame tiles
+(0x19-0x20, the dialog box's: tiles 11..18 x 11..16 in both states), two
+rows 16 pixels apart inside, the game's hand (tile 0x118, 16x8) left of
+the lit row, 6 down from its top. Up and Down wrap; the hand jumps to the
+next row the frame after (no slide). So the box is read from what is
+drawn, and the hand gives the lit row: no new address, the same in the
+Japanese game.
+
+src/kol_mouse.cpp: `confirm_box` (mode 5, the flag at 1, a 16x8 hand of
+tile 0x118, then from the tile its tip points into out to the frame's
+left, right, top and bottom tiles, all four corners checked) turns the box
+into a list of its rows and hands it to the lists' code: the row under the
+pointer is lit by Up / Down, a click on it is A once lit, a click outside
+the box does nothing (it was A), right is B. The flag is required because
+the mode byte is never cleared.
+
+The wheel stepped the box's two rows at first; the user, after trying it in
+a window: not in this menu (in the item list it is right). `list_keys`
+takes the wheel only for the lists; in the box it is dropped. Checked:
+BV with the wheel turned 3 down and 2 up, no step; CL's item list, 6 down,
+six steps as before.
+
+Items here are used straight from the target choice, with no box.
+
+The Japanese game: the battle2 state has the game's option 3 off (byte 3
+of 0x02001A0C is 0xFE; the USA save has 0xFF), and there the forecast
+comes first and A brings the box; with the unit moved beside its target
+the box is at the USA's place (hand 85,102).
+
+Checked headless: BV hover Cancel and click: the light goes down, A, back
+to the target choice; a right click: the same. BW hover Cancel, then
+Cast, click: the spell. Japanese battle2 (384x216, the whole turn by
+mouse: the unit, its move, Attack, the weapon, the target, the forecast)
+hover キャンセル, then 攻撃する, click: the attack. The CL item route and the
+lists as before. Both invariants unchanged (66e13ab2 / 9054c456).

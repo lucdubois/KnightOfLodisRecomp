@@ -57,8 +57,12 @@
 //   alone left the label as it was); a click on one is A once the light is
 //   on it; a click elsewhere does nothing; the wheel steps a list's light
 //   (it scrolls past the ends). Where they are drawn: the icons' and the
-//   hand's sprites (OAM), the lists' window objects. The Attack / Cancel box
-//   and the other boxes are left to the buttons: a left click is A there.
+//   hand's sprites (OAM), the lists' window objects. The other boxes are
+//   left to the buttons: a left click is A there.
+// - The confirmation after a target (2026-12-08, asked: "the Execute, cancel
+//   window as well"): Attack / Cancel, Cast / Cancel. The same as a list,
+//   its box read off BG3's frame tiles around the game's hand, but the wheel
+//   does nothing there (asked).
 // - The right button is B, anywhere (backs out of a menu, as the pad's B).
 //
 // KOL_MOUSE_TEST="a-b:x,y;n:click;n:right;n:wheel,dy;a-b:pan,dx,dy;
@@ -195,7 +199,7 @@ bool g_menu_a = false;         // A once the hand is over it (a click on it)
 int g_nav_polls = 0, g_nav_wait = 0;
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -220,6 +224,23 @@ struct ListView {
     int rows = 0, shown = 0, first = 0, lit = 0;   // +0x14, +0x1C, +0x16, +0x1A
     int x0 = 0, x1 = 0, y0 = 0;                    // the rows' box (native screen pixels)
 };
+// The confirmation after a target is chosen (Attack / Cancel, Cast / Cancel
+// for a spell; an item has none): mode 5 in the same byte. Its box is BG3's
+// frame tiles (0x19 top left, 0x1A top right, 0x1B bottom left, 0x1C bottom
+// right, 0x1D top, 0x1E bottom, 0x1F left, 0x20 right: the dialog box's), its
+// rows 16 pixels apart inside the frame, the game's hand (tile 0x118, 16x8)
+// left of the lit one, 6 rows down from its top. The hand jumps to the next
+// row the frame after Up or Down, which wrap (BV_attack_confirm,
+// BW_spell_confirm: box tiles 11..18 x 11..16, hand at y 102 then 118).
+// The mode byte is never cleared, so the game's own flag for a confirmation
+// waiting (IWRAM 0x03000FF1, 1 in BV and BW; kol::target_confirming) must be
+// set too. In the Japanese game the forecast comes first and A brings the
+// box (battle2 with the unit moved beside its target: hand at 85,102, rows
+// 16 apart, its own wording).
+constexpr std::uint8_t kListConfirm = 5u;
+constexpr std::uint32_t kConfirming = usa(0x03000FF1u);
+constexpr unsigned kFrameTopLeft = 0x19u, kFrameTopRight = 0x1Au, kFrameBottomLeft = 0x1Bu,
+                   kFrameBottomRight = 0x1Cu, kFrameLeft = 0x1Fu, kFrameRight = 0x20u;
 int g_list_target = -1;        // the row the mouse chose (of all the list's)
 bool g_list_a = false;         // A once the light is on it (a click on it)
 // The wheel: rows to step (+ up), from the event watch.
@@ -935,6 +956,54 @@ bool battle_list(ListView* l) {
     return false;
 }
 
+// The confirmation box up now, as a list of its rows (all shown); false when
+// it is not, or when the game's hand is not inside a frame on BG3.
+bool confirm_box(ListView* l) {
+    const std::uint32_t b = bus_read_u32(kWorkBlock);
+    if (!in_ewram(b) || !in_ewram(b + 0x2100u)) return false;
+    if (bus_read_u8(b + kListMode) != kListConfirm || bus_read_u8(kConfirming) != 1u) return false;
+    const unsigned cnt = bus_read_u16(0x0400000Eu);
+    if (cnt & 0xC000u) return false;   // a 256x256 map only (the box's)
+    const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
+    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    auto tile = [&](int c, int r) {
+        return bus_read_u16(map + static_cast<std::uint32_t>(((r & 31) * 32 + (c & 31)) * 2)) & 0x3FFu;
+    };
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kListHandTile) continue;
+        if ((a0 >> 14) != 1u || (a1 >> 14) != 0u) continue;   // 16x8
+        const int hx = static_cast<int>(a1 & 0x1FFu), hy = static_cast<int>(a0 & 0xFFu);
+        // From the tile the hand's tip points into, out to the frame.
+        const int c = (hx + 16 + hofs) >> 3, r = (hy + 4 + vofs) >> 3;
+        int left = c, right = c, top = r, bottom = r;
+        while (left > c - 31 && tile(left, r) != kFrameLeft) --left;
+        while (right < c + 31 && tile(right, r) != kFrameRight) ++right;
+        while (top > r - 31 && tile(left, top) != kFrameTopLeft) --top;
+        while (bottom < r + 31 && tile(left, bottom) != kFrameBottomLeft) ++bottom;
+        if (tile(left, r) != kFrameLeft || tile(right, r) != kFrameRight || tile(left, top) != kFrameTopLeft ||
+            tile(left, bottom) != kFrameBottomLeft || tile(right, top) != kFrameTopRight ||
+            tile(right, bottom) != kFrameBottomRight)
+            continue;
+        const int inner_top = (top + 1) * 8 - vofs;
+        const int rows = (bottom - top - 1) * 8 / 16;
+        const int lit = (hy - 6 - inner_top + 8) / 16;   // the nearest row
+        if (rows < 1 || rows > 8 || lit < 0 || lit >= rows) continue;
+        // The box anchored to an edge of the wide view takes its hand along.
+        int dx = 0, dy = 0;
+        kol::ui_sprite_shift(a0, a1, a2, &dx, &dy);
+        l->rows = l->shown = rows;
+        l->first = 0;
+        l->lit = lit;
+        l->x0 = left * 8 - hofs - 16 + dx;   // the hand's place too
+        l->x1 = (right + 1) * 8 - hofs + dx;
+        l->y0 = inner_top + dy;
+        return true;
+    }
+    return false;
+}
+
 // The row of the list under the pointer (of all its rows), or -1.
 int row_under_pointer(const ListView& l) {
     float fx = 0.0f, fy = 0.0f;
@@ -950,8 +1019,9 @@ int row_under_pointer(const ListView& l) {
 
 // While a list is up: the mouse over a row lights it (the game's Up / Down),
 // a click on a row is A once the light is on it, the wheel steps the light
-// (the list scrolls past its ends), a click elsewhere does nothing.
-std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed) {
+// (the list scrolls past its ends) where `wheel` allows it, a click elsewhere
+// does nothing.
+std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool wheel_steps) {
     const int over = row_under_pointer(l);
     const unsigned moves = g_moves.load();
     if (moves != g_menu_seen_moves) {
@@ -975,7 +1045,7 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed) {
         g_nav_wait = 0;
         return keys;
     }
-    const int wheel = g_wheel.exchange(0);
+    const int wheel = wheel_steps ? g_wheel.exchange(0) : (g_wheel.store(0), 0);
     int step = 0;
     if (wheel != 0) {   // the wheel takes over from the pointer
         g_list_target = -1;
@@ -1047,7 +1117,13 @@ std::uint16_t filter(std::uint16_t keys) {
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
         nav_kind(2);
-        keys = list_keys(keys, list, fresh || clicked);
+        keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (confirm_box(&list)) {
+        g_nav_gone = 0;
+        nav_kind(3);
+        // No wheel here (the user: perfect in the item list, not in this box).
+        keys = list_keys(keys, list, fresh || clicked, false);
         g_a_hold = false;
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
