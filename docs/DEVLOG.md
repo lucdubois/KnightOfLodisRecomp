@@ -25540,3 +25540,141 @@ last row; Debug > Perspective Mesh clicked: ON; Quit Game > hover Cancel,
 click: the dialog closed; Achievements > Log In: the form, hover Password,
 click Cancel: closed. Both programs build; invariants unchanged (66e13ab2 /
 9054c456).
+
+## Mouse control: the title's menu and the save slots (2026-12-08)
+
+Asked: "The main menu should work with mouse control. Same for the save
+selection".
+
+- The title's menu (NEW GAME, CONTINUE, QUEST MODE, SOUND; EV): its
+  cursor is a byte (USA 0x02031E90, Japanese 0x02032838, found by
+  stepping it); the sword beside the lit row is two sprites, a 16x16 (tile
+  0x70) at x 64 and an 8x8 (tile 0x74) at x 80, 8 pixels lower a row from
+  y 102 (Japanese 110: the menu sits lower there). Both sprites in place
+  and the byte under 4 make the menu; it is a list of four rows 8 apart
+  (`ListView::row_h`). A click anywhere is A on the row lit once the light
+  is on the row the pointer chose (a click there was A before too).
+- Rows the game skips (CONTINUE and QUEST MODE are greyed with no save:
+  Down from NEW GAME goes to SOUND): a step that takes the light past the
+  row chosen marks that row; the light goes back where it was, the
+  pointer no longer chooses it and a click on it does nothing. Without
+  that the light went to and fro under a pointer resting on CONTINUE.
+- The save slots (CONTINUE > Continue from save, and saving): three boxes
+  on one row of BG3 in the dialog frame (tiles 0x19-0x20, 10 x 11 tiles
+  from columns 0, 10, 20 at row 8), the lit one in its own palette (4, the
+  others 0xD), no sprite at all. The slot byte is at [0x0200283C] + 0x1C52
+  on both the load and the save screen, but that block is many boxes'
+  work area, so the screen is read from the picture: three equal framed
+  boxes in a row, one of them in a palette the other two do not have. The
+  pointer lights the slot under it (Right / Left; an empty slot can be
+  lit), a click on a slot is A once it is lit, a click elsewhere is A on
+  the slot lit (after "Data has been loaded." the game waits for A with
+  the slots still up), the wheel steps.
+- New states: `states/T_continue_box` (the Resume / Continue box),
+  `states/T_load_slots` (the slots, the third lit); Japanese
+  `regionmap/atoj/states/title_menu` (no save: CONTINUE greyed) and
+  `save_slots` (from wm_menu: A, A).
+
+Checked headless: the title, hover CONTINUE and a click: the load box; the
+wheel three down then a hover on NEW GAME: back up. The slots, hover the
+first: Left x2, a click: "Data has been loaded.", a click off the slots: the
+world map at Scabellum. The save screen (AH), hover the third: Right x2.
+Japanese: hover the greyed CONTINUE: Down went to SOUND, back to NEW GAME,
+a click on CONTINUE did nothing; hover SOUND and a click: the setting
+changed; the save slots, hover the third: Right x2. The Resume / Continue
+box still lights its greyed row (the game lets it). Invariants unchanged
+(66e13ab2 / 9054c456).
+
+## Mouse control: quest mode (2026-12-08)
+
+Asked, from a state on quest mode's first menu (`states/0318_quest_mode`):
+"Same in quest mode (look at new state)". Its screens run on an event
+script (its place at EWRAM 0x020071B8 changes with each screen: 0x0876127A
+the menu, 0x087617AA choosing a book, 0x0876191E "Explore this stage?"),
+so they are read from what is drawn, as the boxes before.
+
+- Quest / VS / Exchange: a list in a third frame on BG3 (0x09 top left,
+  0x0A top right, 0x0B bottom left, 0x0C bottom right, 0x0D top, 0x0E
+  bottom, 0x0F left, 0x10 right), the hand left of the lit row as in the
+  others. `framed_box` now takes that frame too (`kMenuFrame`); the frame
+  walk is `frame_round`, shared.
+- "Explore this stage?" and "Start exploring?": Yes and No side by side on
+  the CHECK box's second line. A box object (here EWRAM 0x020071C8; the VS
+  preparation's at 0x020376A0 is the same kind) has its place in tiles at
+  +0x0A / +0x0B (the frame's top left) and the hand at +0x1E; poking its
+  bytes showed the hand drawn at x = 8 column + 13 + 40 hand (21 there in
+  the Japanese game), y = 8 row + 30, bobbing 0..3 to the right. Any
+  direction flips it. `yes_no_box` finds a hand at one of those two places
+  in a framed box and makes a two-row list side by side (`ListView::col_w`:
+  Right / Left step): the pointer over a choice lights it, a click on one
+  is A on it, a click elsewhere is A on the one lit, the wheel steps.
+- Choosing a book: Left / Right page through them (IWRAM 0x03000EC2,
+  wrapping), A takes it. The game's two arrows (tile 0x11A, 8x8, the left
+  one flipped; 32 and 200, y 112) blink 17 frames on, 15 off, so they
+  count as up for 30 polls after they were last seen. The wheel and a
+  click on an arrow (12 pixels round it) page, a click elsewhere is A. A
+  page turned hides the arrows; the game drops a press 12 frames after
+  the last and takes one at 16, and the arrows come back at 17: the next
+  step waits for them (40 polls at most). Without that, two wheel steps
+  turned one page.
+- The winning condition: two fields side by side in dialog frames (the
+  turn count, the condition); the focused one has the game's yellow
+  arrows inside its right edge (tile 0x11B, 8x8, the down one flipped
+  vertically; only the ways it can go). Left / Right move between the
+  fields, Up / Down change the focused one. `fields`: the box round the
+  arrows and its neighbours of the same frame on the same rows. The
+  pointer over a field focuses it, a click on the focused one's right 16
+  pixels is Up (upper half) or Down (lower half), the wheel is Up / Down,
+  a click anywhere else is A.
+- After "Start exploring?" comes the battle preparation (the unit list
+  two a row, `states/T_quest_deploy`), shared with every battle: not
+  taken yet.
+- New states: `states/T_quest_book` (Epic of Tinea), `T_quest_yes_no`
+  (Explore this stage?), `T_quest_condition`, `T_quest_deploy`; Japanese
+  `regionmap/atoj/states/quest_yes_no`.
+
+Checked headless: the menu, hover VS and a click: VS's text and A; Yes /
+No, hover No then Yes and a click: Yes; the books, the wheel two down: two
+pages (Batraal Chronology), a click on the left arrow: back one (Cave
+Exploration), a click on the book: "Explore this stage?" for it; the
+fields, hover the condition, the wheel down (it stays), two clicks on the
+count's up arrow: 22, hover the condition, the wheel three up: Defeat
+All. Japanese (vs_qmenu): hover 探索モード and a click, the wheel a page
+(ヌーミダ風土記 to ティネア伝承覚書), はい / いいえ both ways, the fields. The
+attack confirmation (BV) unchanged. Invariants unchanged (66e13ab2 /
+9054c456).
+
+### A trackpad's scrolling, calmer
+
+Asked, in the window on 0318: "On my trackpad, scrolling goes a bit crazy
+with any kind of movement". The log: on the winning condition, one small
+scroll of two fingers (events of 0.1 to 0.5) was 9 Up presses. Every
+precise unit (10 points) was a step, the rest added up with no end (a
+stray hundredth here and there made steps later), and up to 8 steps
+waited after the fingers stopped. A trackpad's scroll (fingers on it where
+its touches come, or fractions, or 250 ms after them) now steps every 3
+units (30 points) up or down, counted again after a pause of 250 ms or a
+turn, none from a scroll mostly sideways (x over twice y), and at most one
+step waits. Our options menu the same. A mouse's wheel is a step a notch
+as before.
+
+Checked headless: on the winning condition, 6 units up over 6 polls: two
+steps (20 to 22); 31 sideways scrolls: none; two notches of a real wheel
+event on the books: two pages. (A test's pushed scroll loses its fractions
+through SDL2 over SDL3: whole units with fingers down stand in.)
+Invariants unchanged (66e13ab2 / 9054c456).
+
+### A sideways swipe turns a book's page
+
+Asked: "For the book selection, could a sideway two-finger swipe work as
+well?" A trackpad's scroll mostly sideways (x over twice y) is a swipe:
+once the fingers went 3 units (30 points) one way it turns one page, the
+fingers to the left the next book (as pages are turned on a Mac), and no
+more until the scroll pauses 250 ms (the momentum after the fingers lift
+is the same swipe). The fingers' way is read as the two-finger look reads
+it (natural scrolling undone). Only the book picker takes it; elsewhere a
+swipe is dropped.
+
+Checked headless: a swipe left of 21 events on Epic of Tinea: one page
+(Cave Exploration); a swipe right later: back to Epic of Tinea.
+Invariants unchanged (66e13ab2 / 9054c456).

@@ -72,6 +72,15 @@
 //   row is A, in a box a click anywhere is A on the row lit
 //   (2026-12-08, asked: "I have a window open to switch or sort by
 //   quantity. This also needs to work with the mouse").
+// - The title's menu and the save slots (2026-12-08, asked: "The main menu
+//   should work with mouse control. Same for the save selection"): the
+//   pointer lights the row (the slot) under it, a click on one is A on it,
+//   a click elsewhere A on the one lit (as before), the wheel steps.
+// - Quest mode (2026-12-08, asked: "Same in quest mode"): its menu (a
+//   third frame), the Yes / No boxes (side by side: the pointer lights a
+//   choice), the book picker (the wheel or a click on the game's arrows
+//   pages, a click elsewhere is A) and the winning condition (the pointer
+//   focuses a field, a click on its arrows or the wheel changes it).
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -239,6 +248,26 @@ std::atomic<int> g_scroll_dx16{0}, g_scroll_dy16{0};   // output pixels x16 scro
 std::atomic<std::uint32_t> g_precise_at{0};    // SDL ticks of the last scroll with fractions (+1)
 constexpr std::uint32_t kPreciseHold = 250;    // ms a precise scroll holds the look (no touches seen)
 constexpr float kScrollPoints = 10.0f;         // points scrolled per precise wheel unit
+// A trackpad's scrolling steps the lists and boxes far less finely than a
+// mouse's wheel (2026-12-08, asked: "On my trackpad, scrolling goes a bit
+// crazy with any kind of movement": a small scroll of two fingers was 9 steps
+// on the winning condition, 8 more waited, and a stray hundredth here and
+// there added up): a step every kPadStepUnits of the fingers' travel up or
+// down (30 points), counted again after a pause of kPadRestMs or a turn,
+// none from a scroll mostly sideways, and at most one step waiting.
+constexpr float kPadStepUnits = 3.0f;
+constexpr std::uint32_t kPadRestMs = 250;
+float g_pad_rest = 0.0f, g_menu_pad_rest = 0.0f;   // (event thread)
+std::uint32_t g_pad_rest_at = 0, g_menu_pad_rest_at = 0;
+// A sideways swipe of two fingers pages the books (asked: "For the book
+// selection, could a sideway two-finger swipe work as well?"): one page a
+// swipe, the fingers to the left the next (as pages are turned on a Mac),
+// once they went kPadStepUnits; the next swipe after a pause of kPadRestMs
+// (the momentum after the fingers lift is the same swipe).
+std::atomic<int> g_swipe{0};       // pages: +1 the next (Right), -1 the one before (Left)
+float g_swipe_rest = 0.0f;          // (event thread)
+std::uint32_t g_swipe_at = 0;
+bool g_swipe_done = false;          // this swipe turned its page
 std::uint64_t g_pad_ids[8] = {};                // the trackpad's fingers down (event watch)
 int g_pad_n = 0;
 bool g_list_shown = false;                     // a list took the wheel at the last poll (guest thread)
@@ -281,7 +310,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -311,6 +340,8 @@ constexpr std::uint16_t kKeyUp = 1u << 6, kKeyDown = 1u << 7;
 struct ListView {
     int rows = 0, shown = 0, first = 0, lit = 0;   // +0x14, +0x1C, +0x16, +0x1A
     int x0 = 0, x1 = 0, y0 = 0;                    // the rows' box (native screen pixels)
+    int row_h = 16;                                // pixels a row (the title's menu: 8)
+    int col_w = 0;   // rows side by side this many pixels apart, one line high (a Yes / No box); Left / Right step
 };
 // The confirmation after a target is chosen (Attack / Cancel, Cast / Cancel
 // for a spell; an item has none): mode 5 in the same byte. Its box is BG3's
@@ -332,6 +363,10 @@ constexpr unsigned kFrameTopLeft = 0x19u, kFrameTopRight = 0x1Au, kFrameBottomLe
 int g_list_target = -1;        // the row the mouse chose (of all the list's)
 bool g_list_a = false;         // A once the light is on it (a click on it)
 bool g_list_a_lit = false;     // A on whatever is lit once the light rests (the confirmation: a click anywhere)
+// Rows the light went past (the game skips them: the title's greyed CONTINUE
+// and QUEST MODE with no save): no longer chosen by the pointer, a click on
+// one does nothing. Until the list is gone.
+std::uint32_t g_list_skipped = 0;
 // The facing at the end of a turn (ended with no action: after an attack the
 // turn ends with none; 0314_direction): four 8x8 chevrons over the acting
 // unit, two over two, 24 pixels apart (OAM tiles 0x132 top, 0x136 bottom,
@@ -375,6 +410,79 @@ struct UnitGrid {
 };
 int g_grid_target = -1;        // the position the mouse chose
 bool g_grid_a = false;         // A once the cursor is on it (a click)
+// The title's menu (NEW GAME, CONTINUE, QUEST MODE, SOUND;
+// EV_slot1_title_new_game): its cursor at 0x02031E90 (0-3); the sword beside
+// the lit row is two sprites, a 16x16 (tile 0x70) at x 64 and an 8x8 (tile
+// 0x74) at x 80, at y 102 + 8 a row; the rows' text 8 pixels apart from y 103
+// (one tile row each), from x 90 to about 165.
+// The Japanese game's: the cursor at 0x02032838, the menu 8 pixels lower (the
+// sword from y 110; regionmap atoj/states/title_menu).
+constexpr std::uint32_t kTitleCursor = usa_only(0x02031E90u) | japan_only(0x02032838u);
+constexpr unsigned kTitleSwordA = 0x70u, kTitleSwordB = 0x74u;
+constexpr int kTitleRows = 4, kTitleSwordX = 64, kTitleSwordY = japan_only(1u) != 0u ? 110 : 102;
+// The save slots (CONTINUE > Continue from save, T_load_slots; saving,
+// AH_save_screen): three boxes side by side on BG3 in the dialog frame
+// (tiles 0x19-0x20; 10 tiles wide, 11 high, from columns 0, 10 and 20 at row
+// 8), the lit one in its own palette (4; the others 0xD). Right / Left move
+// the light (an empty slot too). No sprite at all on that screen.
+struct SaveSlots {
+    int lit = 0;
+    int x0[3] = {}, x1[3] = {}, y0 = 0, y1 = 0;   // the boxes (native screen pixels)
+};
+int g_slot_target = -1;        // the slot the mouse chose
+bool g_slot_a = false;         // A once it is lit (a click on it)
+bool g_slot_a_lit = false;     // A on the slot lit once the light rests (a click elsewhere)
+// Quest mode (0318_quest_mode, 2026-12-08, asked: "Same in quest mode"). Its
+// screens run on an event script (the script's place, EWRAM 0x020071B8,
+// 0x0876127A at the menu, 0x087617AA choosing a book, 0x0876191E at "Explore
+// this stage?"):
+// - Quest / VS / Exchange: a list in a third frame (BG3 tiles 0x09 top left,
+//   0x0A top right, 0x0B bottom left, 0x0C bottom right, 0x0D top, 0x0E
+//   bottom, 0x0F left, 0x10 right), the hand (0x118) left of the lit row as
+//   in the others: a framed box.
+// - "Explore this stage?" Yes / No: the two side by side in the CHECK box
+//   (the window frame), a box object (here EWRAM 0x020071C8) with its place
+//   in tiles at +0x0A (row) / +0x0B (column) = the frame's top left, the
+//   hand at +0x1E (0 Yes, 1 No), +0x1F 3 while it takes input (the VS
+//   preparation's box at 0x020376A0 is the same object). The hand is drawn
+//   at x = 8 column + 13 + 40 hand, y = 8 row + 30 (it bobs 0..3 to the
+//   right); any direction flips it. Read off the frame and the hand's place,
+//   so any such box (not only this one) takes the mouse.
+// - Choosing a book: Left / Right page through the books (IWRAM 0x03000EC2,
+//   wrapping), A takes it; the game's two arrows (tile 0x11A, 8x8, the left
+//   one flipped, at 32 and 200, y 112) blink 17 frames on, 15 off.
+//   In the Japanese game the hand is 8 further right (x = 8 column + 21 + 40
+//   hand: at 29 and 69 there, regionmap/atoj/states/quest_yes_no).
+constexpr int kYesNoX = japan_only(1u) != 0u ? 21 : 13, kYesNoY = 30, kYesNoStep = 40, kYesNoBob = 4;
+constexpr unsigned kPageArrowTile = 0x11Au;
+constexpr int kArrowHold = 30;   // polls the arrows count as up after they were last seen (15 off)
+constexpr int kArrowReach = 12;  // pixels round an arrow's middle a click takes it
+// A page turned hides the arrows; they come back 17 frames after the press,
+// when the game takes the next (it drops one 12 frames after, takes one at
+// 16): the next step waits for them (kArrowGone polls at least, kArrowWait
+// at most).
+constexpr int kArrowWait = 40, kArrowGone = 6;
+struct PageArrows {
+    int lx = 0, rx = 0, y = 0;   // the left and the right arrow (native screen pixels, top left)
+    int hold = 0;                // polls left (counted down while they blink off)
+};
+PageArrows g_arrows;
+bool g_arrows_now = false;     // both seen at this poll
+// - The winning condition (T_quest_condition): fields side by side in
+//   dialog frames on BG3 (the turn count, 64..96; the condition, 96..208;
+//   y 72..104); the focused one has the game's yellow arrows inside its
+//   right edge (tile 0x11B, 8x8: up at 78, down flipped vertically at 90;
+//   only the ways it can go: the condition shows one). Left / Right move
+//   between the fields, Up / Down change the focused one, A takes them.
+constexpr unsigned kSpinArrowTile = 0x11Bu;
+constexpr int kSpinEdge = 16;    // pixels inside a field's right edge that are its arrows
+struct Fields {
+    int n = 0, focus = 0;
+    int x0[4] = {}, x1[4] = {}, y0 = 0, y1 = 0;   // the fields (native screen pixels)
+};
+int g_field_target = -1;       // the field the mouse chose
+int g_spin_step = 0;           // a click on the arrows: -1 Up, +1 Down
+int g_arrow_step = 0;          // a click on an arrow: the page to step (-1 left, +1 right)
 // The wheel: rows to step (+ up), from the event watch.
 std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
@@ -429,6 +537,54 @@ bool pan_ok_now() {
     if (!g_pan_ok.load()) return false;
     const std::uint64_t at = g_pan_ok_at.load();
     return gbarecomp::g_runtime_presented_frame <= at + 2;
+}
+
+// A scroll from a trackpad (a precise device): fingers on it (where its
+// touches come), one with fractions, or any within kPreciseHold of one (its
+// whole steps come too). Marks the time.
+bool precise_scroll(float wx, float wy) {
+    const bool fractions = wx != std::floor(wx) || wy != std::floor(wy);
+    if (fractions) g_precise_at.store(SDL_GetTicks() + 1u);
+    if (g_pad_seen.load() && g_pad_fingers.load() >= 1) return true;
+    const std::uint32_t at = g_precise_at.load();
+    return at != 0u && SDL_GetTicks() + 1u - at < kPreciseHold;
+}
+
+// A mouse's wheel: a step a notch (+ up).
+int wheel_steps(float* rest, float wy) {
+    *rest += wy;
+    const int steps = static_cast<int>(*rest);
+    *rest -= static_cast<float>(steps);
+    return steps;
+}
+
+// A trackpad's sideways swipe: +1 the next page, -1 the one before, once a
+// swipe; 0 otherwise. dx: the fingers' way (+ right).
+int pad_swipe(float dx) {
+    const std::uint32_t now = SDL_GetTicks();
+    if (now - g_swipe_at > kPadRestMs) {   // a new swipe
+        g_swipe_rest = 0.0f;
+        g_swipe_done = false;
+    }
+    g_swipe_at = now;
+    if (g_swipe_done) return 0;
+    g_swipe_rest += dx;
+    if (std::abs(g_swipe_rest) < kPadStepUnits) return 0;
+    g_swipe_done = true;
+    return g_swipe_rest < 0.0f ? 1 : -1;
+}
+
+// A trackpad: a step every kPadStepUnits up or down, counted again after a
+// pause or a turn; nothing from a scroll mostly sideways.
+int pad_steps(float* rest, std::uint32_t* at, float wx, float wy) {
+    const std::uint32_t now = SDL_GetTicks();
+    if (now - *at > kPadRestMs || (wy > 0.0f && *rest < 0.0f) || (wy < 0.0f && *rest > 0.0f)) *rest = 0.0f;
+    *at = now;
+    if (std::abs(wx) > 2.0f * std::abs(wy)) return 0;
+    *rest += wy;
+    const int steps = static_cast<int>(*rest / kPadStepUnits);
+    *rest -= static_cast<float>(steps) * kPadStepUnits;
+    return steps;
 }
 
 int on_event(void*, SDL_Event* e) {
@@ -551,10 +707,11 @@ int on_event(void*, SDL_Event* e) {
         }
         case SDL_MOUSEWHEEL: {
             if (e->wheel.which == SDL_TOUCH_MOUSEID || !setting_on(Setting::MouseControl)) break;
+            const bool precise = precise_scroll(e->wheel.preciseX, e->wheel.preciseY);
             if (menu_is_open()) {   // the menu's hand a row a step (+ up, as the system gives it)
-                g_menu_wheel_rest += e->wheel.preciseY;
-                const int steps = static_cast<int>(g_menu_wheel_rest);
-                g_menu_wheel_rest -= static_cast<float>(steps);
+                const int steps = precise ? pad_steps(&g_menu_pad_rest, &g_menu_pad_rest_at, e->wheel.preciseX,
+                                                      e->wheel.preciseY)
+                                          : wheel_steps(&g_menu_wheel_rest, e->wheel.preciseY);
                 if (steps != 0) menu_mouse_wheel(steps);
                 if (steps != 0 && g_trace) std::printf("mouse: call=%ld menu wheel %d\n", g_calls, steps);
                 break;
@@ -563,11 +720,7 @@ int on_event(void*, SDL_Event* e) {
             // touch is ever reported), the way the fingers went.
             {
                 const float wx = e->wheel.preciseX, wy = e->wheel.preciseY;
-                const bool fractions = wx != std::floor(wx) || wy != std::floor(wy);
-                if (fractions) g_precise_at.store(SDL_GetTicks() + 1u);
-                const std::uint32_t at = g_precise_at.load();
-                const bool pad = g_pad_seen.load() ? g_pad_fingers.load() >= 2
-                                                   : at != 0u && SDL_GetTicks() + 1u - at < kPreciseHold;
+                const bool pad = g_pad_seen.load() ? g_pad_fingers.load() >= 2 : precise;
                 if (g_trace) {
                     static std::uint32_t last = 0;
                     const std::uint32_t now = SDL_GetTicks();
@@ -595,10 +748,26 @@ int on_event(void*, SDL_Event* e) {
                 }
             }
             // The lists' steps, as the system gives it (natural scrolling and all): + is up.
-            g_wheel_rest += e->wheel.preciseY;
-            const int steps = static_cast<int>(g_wheel_rest);
-            g_wheel_rest -= static_cast<float>(steps);
-            if (steps != 0) g_wheel.fetch_add(steps);
+            if (precise) {
+                const float wx = e->wheel.preciseX, wy = e->wheel.preciseY;
+                if (std::abs(wx) > 2.0f * std::abs(wy)) {   // sideways: a swipe (the fingers' way)
+                    const bool flipped = e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED;
+                    if (const int page = pad_swipe(flipped ? -wx : wx); page != 0) {
+                        g_swipe.store(page);
+                        if (g_trace) std::printf("mouse: call=%ld trackpad swipe, page %d\n", g_calls, page);
+                    }
+                }
+                const int steps = pad_steps(&g_pad_rest, &g_pad_rest_at, wx, wy);
+                if (steps != 0) {   // one waiting at most
+                    int cur = g_wheel.load();
+                    while (!g_wheel.compare_exchange_weak(cur, std::clamp(cur + steps, -1, 1))) {
+                    }
+                    if (g_trace) std::printf("mouse: call=%ld trackpad step %d\n", g_calls, steps);
+                }
+            } else {
+                const int steps = wheel_steps(&g_wheel_rest, e->wheel.preciseY);
+                if (steps != 0) g_wheel.fetch_add(steps);
+            }
             break;
         }
         case SDL_WINDOWEVENT:
@@ -1164,10 +1333,17 @@ void nav_forget() {
     g_list_target = -1;
     g_list_a = false;
     g_list_a_lit = false;
+    g_list_skipped = 0;
     g_face_target = -1;
     g_face_a = false;
     g_grid_target = -1;
     g_grid_a = false;
+    g_slot_target = -1;
+    g_slot_a = false;
+    g_slot_a_lit = false;
+    g_arrow_step = 0;
+    g_field_target = -1;
+    g_spin_step = 0;
     g_nav_polls = g_nav_wait = g_nav_fails = 0;
     g_nav_kind = 0;
 }
@@ -1326,13 +1502,15 @@ constexpr FrameTiles kDialogFrame{kFrameTopLeft, kFrameTopRight, kFrameBottomLef
 // it: 0x11 top left, 0x12 top right, 0x13 bottom left, 0x14 bottom right,
 // 0x15 top, 0x16 bottom, 0x17 left, 0x18 right).
 constexpr FrameTiles kWindowFrame{0x11u, 0x12u, 0x13u, 0x14u, 0x17u, 0x18u};
+// Quest mode's menus (Quest / VS / Exchange): 0x09 top left, 0x0A top right,
+// 0x0B bottom left, 0x0C bottom right, 0x0D top, 0x0E bottom, 0x0F left,
+// 0x10 right.
+constexpr FrameTiles kMenuFrame{0x09u, 0x0Au, 0x0Bu, 0x0Cu, 0x0Fu, 0x10u};
 
-// The box on BG3 (a 256x256 map) whose inside the hand's tip (OAM entry
-// a0..a2, the 16x8 hand) points into, as a list of its rows 16 apart; its
-// inside's tile box in *in (left, top, right, bottom, map tiles). False when
-// no such box is round it.
-bool box_round_hand(const FrameTiles& f, std::uint16_t a0, std::uint16_t a1, std::uint16_t a2, ListView* l,
-                    int in[4]) {
+// The box on BG3 (a 256x256 map) in frame f round the screen pixel (px, py):
+// its frame's tiles in box[] (left, top, right, bottom columns and rows of
+// the map). False when no such box is round it.
+bool frame_round(const FrameTiles& f, int px, int py, int box[4]) {
     const unsigned cnt = bus_read_u16(0x0400000Eu);
     if (cnt & 0xC000u) return false;   // a 256x256 map only (the boxes')
     const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
@@ -1340,9 +1518,7 @@ bool box_round_hand(const FrameTiles& f, std::uint16_t a0, std::uint16_t a1, std
     auto tile = [&](int c, int r) {
         return bus_read_u16(map + static_cast<std::uint32_t>(((r & 31) * 32 + (c & 31)) * 2)) & 0x3FFu;
     };
-    const int hx = static_cast<int>(a1 & 0x1FFu), hy = static_cast<int>(a0 & 0xFFu);
-    // From the tile the hand's tip points into, out to the frame.
-    const int c = (hx + 16 + hofs) >> 3, r = (hy + 4 + vofs) >> 3;
+    const int c = (px + hofs) >> 3, r = (py + vofs) >> 3;
     int left = c, right = c, top = r, bottom = r;
     while (left > c - 31 && tile(left, r) != f.left) --left;
     while (right < c + 31 && tile(right, r) != f.right) ++right;
@@ -1352,6 +1528,25 @@ bool box_round_hand(const FrameTiles& f, std::uint16_t a0, std::uint16_t a1, std
         tile(left, bottom) != f.bottom_left || tile(right, top) != f.top_right ||
         tile(right, bottom) != f.bottom_right)
         return false;
+    box[0] = left;
+    box[1] = top;
+    box[2] = right;
+    box[3] = bottom;
+    return true;
+}
+
+// The box on BG3 (a 256x256 map) whose inside the hand's tip (OAM entry
+// a0..a2, the 16x8 hand) points into, as a list of its rows 16 apart; its
+// inside's tile box in *in (left, top, right, bottom, map tiles). False when
+// no such box is round it.
+bool box_round_hand(const FrameTiles& f, std::uint16_t a0, std::uint16_t a1, std::uint16_t a2, ListView* l,
+                    int in[4]) {
+    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    const int hx = static_cast<int>(a1 & 0x1FFu), hy = static_cast<int>(a0 & 0xFFu);
+    // From the tile the hand's tip points into, out to the frame.
+    int box[4];
+    if (!frame_round(f, hx + 16, hy + 4, box)) return false;
+    const int left = box[0], top = box[1], right = box[2], bottom = box[3];
     const int inner_top = (top + 1) * 8 - vofs;
     const int rows = (bottom - top - 1) * 8 / 16;
     const int lit = (hy - 6 - inner_top + 8) / 16;   // the nearest row
@@ -1386,6 +1581,41 @@ bool confirm_box(ListView* l) {
     return false;
 }
 
+// A Yes / No box (quest mode's "Explore this stage?"): two choices side by
+// side on the line the hand is on, in any of the frames, the hand at the
+// game's own place for the first or the second (see kYesNoX); false when
+// none is up. Its rows are the two choices, kYesNoStep apart.
+bool yes_no_box(ListView* l) {
+    std::uint16_t h[8][3];
+    const int n = list_hands(h, 8);
+    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    for (int i = 0; i < n; ++i) {
+        const int hx = h[i][1] & 0x1FF, hy = h[i][0] & 0xFF;
+        for (const FrameTiles* f : {&kWindowFrame, &kDialogFrame, &kMenuFrame}) {
+            int box[4];
+            if (!frame_round(*f, hx + 16, hy + 4, box)) continue;
+            const int left = box[0] * 8 - hofs, top = box[1] * 8 - vofs;
+            if (hy - top != kYesNoY) continue;
+            const int d = hx - left - kYesNoX;
+            const int lit = d >= -1 && d <= kYesNoBob ? 0
+                            : d >= kYesNoStep - 1 && d <= kYesNoStep + kYesNoBob ? 1 : -1;
+            if (lit < 0 || left + kYesNoX + 2 * kYesNoStep > (box[2] + 1) * 8 - hofs) continue;
+            int dx = 0, dy = 0;
+            kol::ui_sprite_shift(h[i][0], h[i][1], h[i][2], &dx, &dy);
+            l->rows = l->shown = 2;
+            l->first = 0;
+            l->lit = lit;
+            l->x0 = left + kYesNoX + dx;
+            l->x1 = l->x0 + 2 * kYesNoStep;
+            l->y0 = hy - 6 + dy;   // the line's top
+            l->row_h = 16;
+            l->col_w = kYesNoStep;
+            return true;
+        }
+    }
+    return false;
+}
+
 // A small box of choices over the rest (Switch / Quantity over the SUPPLY
 // list, 2026-12-08, asked: "I have a window open to switch or sort by
 // quantity. This also needs to work with the mouse"): the innermost framed
@@ -1398,7 +1628,7 @@ bool framed_box(ListView* l) {
     int best_area = 1 << 30, best_in[4] = {};
     bool found = false;
     for (int i = 0; i < n; ++i)
-        for (const FrameTiles* f : {&kDialogFrame, &kWindowFrame}) {
+        for (const FrameTiles* f : {&kDialogFrame, &kWindowFrame, &kMenuFrame}) {
             ListView v;
             int in[4];
             if (!box_round_hand(*f, h[i][0], h[i][1], h[i][2], &v, in)) continue;
@@ -1428,7 +1658,12 @@ int row_under_pointer(const ListView& l) {
     const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
     const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
     if (nx < l.x0 || nx >= l.x1 || ny < l.y0) return -1;
-    const int k = (ny - l.y0) / 16;
+    if (l.col_w > 0) {   // side by side, one line
+        if (ny >= l.y0 + l.row_h) return -1;
+        const int k = (nx - l.x0) / l.col_w;
+        return k < l.shown ? l.first + k : -1;
+    }
+    const int k = (ny - l.y0) / l.row_h;
     return k < l.shown ? l.first + k : -1;
 }
 
@@ -1438,13 +1673,17 @@ int row_under_pointer(const ListView& l) {
 // `click_anywhere` (the confirmation), a click anywhere is A on the row lit
 // once the light rests, the one the wheel or the pointer chose.
 std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool click_anywhere) {
-    const int over = row_under_pointer(l);
+    int over = row_under_pointer(l);
+    const bool over_skipped = over >= 0 && over < 32 && ((g_list_skipped >> over) & 1u);
+    if (over_skipped) over = -1;
     const unsigned moves = g_moves.load();
     if (moves != g_menu_seen_moves) {
         g_menu_seen_moves = moves;
         if (over >= 0) g_list_target = over;
     }
-    if (pressed && click_anywhere) {
+    if (pressed && over_skipped) {
+        // A row the game will not light: nothing.
+    } else if (pressed && click_anywhere) {
         g_list_a_lit = true;
     } else if (pressed && over >= 0) {
         g_list_target = over;
@@ -1470,6 +1709,14 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
             }
             return keys;
         }
+        // The light went past the row chosen: the game will not light it.
+        // Back to where it was, and that row is left alone from now on.
+        if (g_list_target >= 0 && (g_list_target - g_nav_from) * (g_list_target - lit) < 0) {
+            if (g_list_target < 32) g_list_skipped |= 1u << g_list_target;
+            if (g_trace) std::printf("mouse: list row %d skipped by the game\n", g_list_target);
+            g_list_target = g_nav_from;
+            g_list_a = false;
+        }
         g_nav_fails = 0;
         g_nav_wait = 0;
         return keys;
@@ -1494,12 +1741,12 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
         g_list_a_lit = false;
         return keys;
     }
-    g_nav_key = step > 0 ? kKeyDown : kKeyUp;
+    g_nav_key = l.col_w > 0 ? (step > 0 ? kKeyRight : kKeyLeft) : step > 0 ? kKeyDown : kKeyUp;
     g_nav_from = lit;
     g_nav_polls = kNavHold - 1;
     if (g_trace)
         std::printf("mouse: list %d rows (%d shown from %d), light on %d, %s\n", l.rows, l.shown, l.first, lit,
-                    step > 0 ? "down" : "up");
+                    l.col_w > 0 ? (step > 0 ? "right" : "left") : step > 0 ? "down" : "up");
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
 }
 
@@ -1756,7 +2003,367 @@ std::uint16_t grid_keys(std::uint16_t keys, const UnitGrid& g, bool pressed) {
     return static_cast<std::uint16_t>(keys & ~key);
 }
 
+// The title's menu up now, as a list of its four rows (8 pixels apart).
+bool title_menu(ListView* l) {
+    if (bus_read_u8(kTitleCursor) >= static_cast<unsigned>(kTitleRows)) return false;
+    int ya = -1, yb = -1;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u) continue;   // shown, square
+        const unsigned t = a2 & 0x3FFu, size = a1 >> 14;
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if (t == kTitleSwordA && size == 1u && x == kTitleSwordX) ya = y;
+        if (t == kTitleSwordB && size == 0u && x == kTitleSwordX + 16) yb = y;
+    }
+    const int d = ya - kTitleSwordY;
+    if (ya < 0 || ya != yb || d < 0 || d > (kTitleRows - 1) * 8) return false;
+    l->rows = l->shown = kTitleRows;
+    l->first = 0;
+    l->lit = (d + 4) / 8;   // the sword's row (it may be on its way)
+    l->row_h = 8;
+    l->x0 = kTitleSwordX;
+    l->x1 = 176;
+    l->y0 = kTitleSwordY + 1;
+    return true;
+}
+
+// The save slots up now (three framed boxes on one row of BG3, one lit).
+bool save_slots(SaveSlots* sl) {
+    const unsigned cnt = bus_read_u16(0x0400000Eu);
+    if (cnt & 0xC000u) return false;   // a 256x256 map only
+    const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
+    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    auto entry = [&](int c, int r) {
+        return bus_read_u16(map + static_cast<std::uint32_t>(((r & 31) * 32 + (c & 31)) * 2));
+    };
+    for (int r = 0; r < 31; ++r) {
+        int cols[4], n = 0;
+        for (int c = 0; c < 32 && n < 4; ++c)
+            if ((entry(c, r) & 0x3FFu) == kFrameTopLeft) cols[n++] = c;
+        if (n != 3) continue;
+        int right[3], bottom[3], pal[3];
+        bool ok = true;
+        for (int i = 0; i < 3 && ok; ++i) {
+            int c1 = cols[i] + 1, r1 = r + 1;
+            while (c1 < 32 && (entry(c1, r) & 0x3FFu) != kFrameTopRight) ++c1;
+            while (r1 < 32 && (entry(cols[i], r1) & 0x3FFu) != kFrameBottomLeft) ++r1;
+            ok = c1 < 32 && r1 < 32 && (entry(c1, r1) & 0x3FFu) == kFrameBottomRight;
+            right[i] = c1;
+            bottom[i] = r1;
+            pal[i] = entry(cols[i], r) >> 12;
+        }
+        if (!ok) continue;
+        const int w = right[0] - cols[0];
+        if (right[1] - cols[1] != w || right[2] - cols[2] != w || bottom[1] != bottom[0] || bottom[2] != bottom[0] ||
+            w < 3 || bottom[0] - r < 3)
+            continue;
+        // One lit: its palette the odd one out.
+        const int lit = pal[0] == pal[1] && pal[2] != pal[0]   ? 2
+                        : pal[0] == pal[2] && pal[1] != pal[0] ? 1
+                        : pal[1] == pal[2] && pal[0] != pal[1] ? 0
+                                                               : -1;
+        if (lit < 0) continue;
+        sl->lit = lit;
+        for (int i = 0; i < 3; ++i) {
+            sl->x0[i] = cols[i] * 8 - hofs;
+            sl->x1[i] = (right[i] + 1) * 8 - hofs;
+        }
+        sl->y0 = r * 8 - vofs;
+        sl->y1 = (bottom[0] + 1) * 8 - vofs;
+        return true;
+    }
+    return false;
+}
+
+int slot_under_pointer(const SaveSlots& sl) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return -1;
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    if (ny < sl.y0 || ny >= sl.y1) return -1;
+    for (int i = 0; i < 3; ++i)
+        if (nx >= sl.x0[i] && nx < sl.x1[i]) return i;
+    return -1;
+}
+
+// While the save slots are up: the pointer over a slot lights it (the
+// game's Right / Left), a click on one is A once it is lit, a click elsewhere
+// is A on the slot lit (as it was before; after a load or a save the game
+// waits for A with the slots still up), the wheel steps the light.
+std::uint16_t slots_keys(std::uint16_t keys, const SaveSlots& sl, bool pressed) {
+    const int over = slot_under_pointer(sl);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_slot_target = over;
+    }
+    if (pressed && over >= 0) {
+        g_slot_target = over;
+        g_slot_a = true;
+    } else if (pressed) {
+        g_slot_a_lit = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld slot click on %d\n", g_calls, over);
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (sl.lit == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_slot_target = -1;
+                g_slot_a = false;
+                g_slot_a_lit = false;
+                if (g_trace) std::printf("mouse: slot light stuck on %d, choice dropped\n", sl.lit);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        return keys;
+    }
+    const int wheel = g_wheel.exchange(0);
+    std::uint16_t key = 0;
+    if (wheel != 0) {   // the wheel takes over from the pointer: up is left
+        g_slot_target = -1;
+        g_slot_a = g_slot_a_lit = false;
+        key = wheel > 0 ? kKeyLeft : kKeyRight;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_slot_target >= 0 && g_slot_target != sl.lit) {
+        key = g_slot_target > sl.lit ? kKeyRight : kKeyLeft;
+    } else {
+        if ((g_slot_target == sl.lit && g_slot_a) || g_slot_a_lit) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: slot A on %d\n", sl.lit);
+        }
+        g_slot_target = -1;
+        g_slot_a = g_slot_a_lit = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = sl.lit;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace) std::printf("mouse: slots, light on %d, key %04x\n", sl.lit, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
 // A left click over the picture is A (KEYINPUT is active low: bit 0 clear).
+// The game's paging arrows, as last seen: both up now (the left one flipped,
+// left of the other, on the same line), or seen less than kArrowHold polls
+// ago (they blink).
+void page_arrows_tick() {
+    int lx = -1, rx = -1, ly = -1, ry = -2;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kPageArrowTile) continue;
+        if ((a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // 8x8
+        if (a1 & 0x1000u) {
+            lx = a1 & 0x1FF;
+            ly = a0 & 0xFF;
+        } else {
+            rx = a1 & 0x1FF;
+            ry = a0 & 0xFF;
+        }
+    }
+    g_arrows_now = lx >= 0 && rx > lx && ly == ry;
+    if (g_arrows_now) {
+        g_arrows.lx = lx;
+        g_arrows.rx = rx;
+        g_arrows.y = ly;
+        g_arrows.hold = kArrowHold;
+    } else if (g_arrows.hold > 0) {
+        --g_arrows.hold;
+    }
+}
+
+// The arrow under the pointer: -1 the left one, 1 the right one, 0 neither.
+int arrow_under_pointer() {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return 0;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return 0;
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    if (std::abs(ny - (g_arrows.y + 4)) > kArrowReach) return 0;
+    if (std::abs(nx - (g_arrows.lx + 4)) <= kArrowReach) return -1;
+    if (std::abs(nx - (g_arrows.rx + 4)) <= kArrowReach) return 1;
+    return 0;
+}
+
+// While the arrows are up (choosing a book): the wheel and a click on an
+// arrow page (the game's Left / Right), one step at a time.
+std::uint16_t arrows_keys(std::uint16_t keys) {
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kArrowWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (!g_arrows_now || g_nav_wait > kArrowWait - kArrowGone) return keys;
+        g_nav_wait = 0;   // the page is turned
+    }
+    int step = 0;
+    const int wheel = g_wheel.exchange(0);
+    if (wheel != 0) {   // + up: back a page
+        step = wheel > 0 ? -1 : 1;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (const int page = g_swipe.exchange(0); page != 0) {
+        step = page;
+    } else if (g_arrow_step != 0) {
+        step = g_arrow_step;
+    }
+    g_arrow_step = 0;
+    if (step == 0) return keys;
+    g_nav_key = step > 0 ? kKeyRight : kKeyLeft;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace) std::printf("mouse: call=%ld arrows, page %s\n", g_calls, step > 0 ? "right" : "left");
+    return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
+// The fields up now (the winning condition), the focused one where the
+// game's yellow arrows are; false when none are.
+bool fields(Fields* fl) {
+    int ax = -1, ay = -1;
+    std::uint16_t a[3] = {};
+    for (int k = 0; k < 128 && ax < 0; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kSpinArrowTile) continue;
+        if ((a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // 8x8
+        ax = (a1 & 0x1FF) + 4;
+        ay = (a0 & 0xFF) + 4;
+        a[0] = a0;
+        a[1] = a1;
+        a[2] = a2;
+    }
+    if (ax < 0) return false;
+    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    for (const FrameTiles* f : {&kDialogFrame, &kWindowFrame, &kMenuFrame}) {
+        int box[4];
+        if (!frame_round(*f, ax, ay, box)) continue;
+        // Its neighbours: the boxes of the same frame on the same rows.
+        const int mid = (box[1] + box[3]) / 2;
+        const unsigned cnt = bus_read_u16(0x0400000Eu);
+        const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
+        int dx = 0, dy = 0;
+        kol::ui_sprite_shift(a[0], a[1], a[2], &dx, &dy);
+        fl->n = 0;
+        fl->focus = -1;
+        for (int c = 0; c < 32 && fl->n < 4; ++c) {
+            const unsigned t = bus_read_u16(map + static_cast<std::uint32_t>(((mid & 31) * 32 + c) * 2)) & 0x3FFu;
+            if (t != f->left) continue;
+            int b[4];
+            if (!frame_round(*f, (c + 1) * 8 - hofs, mid * 8 - vofs, b) || b[0] != c || b[1] != box[1] ||
+                b[3] != box[3])
+                continue;
+            if (b[0] == box[0]) fl->focus = fl->n;
+            fl->x0[fl->n] = b[0] * 8 - hofs + dx;
+            fl->x1[fl->n] = (b[2] + 1) * 8 - hofs + dx;
+            ++fl->n;
+        }
+        if (fl->focus < 0) return false;
+        fl->y0 = box[1] * 8 - vofs + dy;
+        fl->y1 = (box[3] + 1) * 8 - vofs + dy;
+        return true;
+    }
+    return false;
+}
+
+// The field under the pointer, or -1; *arrow -1 over the focused one's arrows
+// up, 1 down, 0 elsewhere.
+int field_under_pointer(const Fields& fl, int* arrow) {
+    *arrow = 0;
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return -1;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return -1;
+    const int nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    if (ny < fl.y0 || ny >= fl.y1) return -1;
+    for (int i = 0; i < fl.n; ++i) {
+        if (nx < fl.x0[i] || nx >= fl.x1[i]) continue;
+        if (i == fl.focus && nx >= fl.x1[i] - kSpinEdge) *arrow = ny < (fl.y0 + fl.y1) / 2 ? -1 : 1;
+        return i;
+    }
+    return -1;
+}
+
+// While the fields are up: the pointer over a field focuses it (the game's
+// Left / Right), a click on the focused one's arrows is Up / Down, the wheel
+// is Up / Down, a click anywhere else is A.
+std::uint16_t fields_keys(std::uint16_t keys, const Fields& fl, bool pressed) {
+    int arrow = 0;
+    const int over = field_under_pointer(fl, &arrow);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_field_target = over;
+    }
+    if (pressed) {
+        if (over >= 0 && arrow != 0) {
+            g_spin_step = arrow;
+        } else if (over >= 0 && over != fl.focus) {
+            g_field_target = over;
+        } else {
+            g_a_polls = kClickPolls;
+            g_field_target = -1;
+        }
+        if (g_trace) std::printf("mouse: call=%ld fields click on %d (arrow %d)\n", g_calls, over, arrow);
+    }
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (g_nav_from < 0) return keys;   // a value changed: no way to see it
+        if (fl.focus == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_field_target = -1;
+                if (g_trace) std::printf("mouse: fields focus stuck on %d, choice dropped\n", fl.focus);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        return keys;
+    }
+    const int wheel = g_wheel.exchange(0);
+    int spin = 0;
+    if (wheel != 0) {   // + up
+        spin = wheel > 0 ? -1 : 1;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_spin_step != 0) {
+        spin = g_spin_step;
+    }
+    g_spin_step = 0;
+    if (spin != 0) {
+        g_nav_key = spin > 0 ? kKeyDown : kKeyUp;
+        g_nav_from = -1;
+    } else if (g_field_target >= 0 && g_field_target < fl.n && g_field_target != fl.focus) {
+        g_nav_key = g_field_target > fl.focus ? kKeyRight : kKeyLeft;
+        g_nav_from = fl.focus;
+    } else {
+        g_field_target = -1;
+        return keys;
+    }
+    g_nav_polls = kNavHold - 1;
+    if (g_trace)
+        std::printf("mouse: fields %d, focus on %d, %s\n", fl.n, fl.focus,
+                    g_nav_key == kKeyUp ? "up" : g_nav_key == kKeyDown ? "down" : g_nav_key == kKeyRight ? "right" : "left");
+    return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
     if (!g_test.empty()) {
@@ -1789,10 +2396,12 @@ std::uint16_t filter(std::uint16_t keys) {
         return keys;
     }
     keys = key_pan(keys);
+    page_arrows_tick();
     g_list_shown = false;
     MenuRow row;
     ListView list;
     bool plain = false;   // none of the boxes the mouse knows is up
+    bool paging = false;  // the paging arrows took the input (a swipe is theirs)
     if (command_menu(&row)) {
         g_nav_gone = 0;
         nav_kind(1);
@@ -1810,6 +2419,14 @@ std::uint16_t filter(std::uint16_t keys) {
         g_list_shown = true;
         nav_kind(3);
         // The wheel steps the light; a click anywhere is A on the row lit.
+        keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (yes_no_box(&list)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(9);
+        // As a framed box: a click on a choice takes it, elsewhere is A on
+        // the one lit.
         keys = list_keys(keys, list, fresh || clicked, true);
         g_a_hold = false;
     } else if (framed_box(&list)) {
@@ -1832,6 +2449,43 @@ std::uint16_t filter(std::uint16_t keys) {
         nav_kind(6);
         keys = grid_keys(keys, grid, fresh || clicked);
         g_a_hold = false;
+    } else if (title_menu(&list)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(7);
+        // A click anywhere is A on the row lit (as it was before), once the
+        // light is on the row the pointer chose.
+        keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (SaveSlots slots; save_slots(&slots)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(8);
+        keys = slots_keys(keys, slots, fresh || clicked);
+        g_a_hold = false;
+    } else if (Fields fl; fields(&fl)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(11);
+        keys = fields_keys(keys, fl, fresh || clicked);
+        g_a_hold = false;
+    } else if (g_arrows.hold > 0) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(10);
+        // A click on an arrow pages; elsewhere it is A, as on any screen.
+        if (fresh || clicked) {
+            const int a = arrow_under_pointer();
+            float fx = 0.0f, fy = 0.0f;
+            if (a != 0) {
+                g_arrow_step = a;
+            } else if (pointer_view(&fx, &fy)) {
+                g_a_polls = kClickPolls;
+                g_a_hold = fresh;
+            }
+        }
+        keys = arrows_keys(keys);
+        paging = true;
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
         // frame of the window being redrawn, must not lose the choice).
@@ -1847,6 +2501,7 @@ std::uint16_t filter(std::uint16_t keys) {
             }
         }
     }
+    if (!paging) g_swipe.store(0);
     if (!g_left.load()) g_a_hold = false;
     if (g_a_hold || g_a_polls > 0) keys = static_cast<std::uint16_t>(keys & ~1u);
     if (g_a_polls > 0) --g_a_polls;
