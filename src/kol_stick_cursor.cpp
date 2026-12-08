@@ -187,9 +187,13 @@ int on_world(std::uint32_t, int, ArmCpuState* cpu) {
     forget_on_state_load();
     ++g_calls;
     const std::uint32_t wm = bus_read_u32(kWorldMap);
-    if (!setting_on(Setting::AnalogCursor) || bus_read_u8(cpu->R[1]) != kRoamPad ||
-        !((wm >= 0x03000000u && wm < 0x03008000u) || in_ewram(wm)) ||
-        (bus_read_u16(kWorldKeys) & 0x00F0u)) {
+    const bool roaming =
+        bus_read_u8(cpu->R[1]) == kRoamPad && ((wm >= 0x03000000u && wm < 0x03008000u) || in_ewram(wm));
+    if (roaming && g_world_task_first && g_world_task_first(wm)) {   // the mouse placed it
+        g_world_on = false;
+        return 0;
+    }
+    if (!setting_on(Setting::AnalogCursor) || !roaming || (bus_read_u16(kWorldKeys) & 0x00F0u)) {
         g_world_on = false;
         return 0;
     }
@@ -363,6 +367,7 @@ void parse_test() {
 }  // namespace
 
 void (*g_cursor_task_first)() = nullptr;
+bool (*g_world_task_first)(std::uint32_t) = nullptr;
 
 void stick_cursor_install() {
     static bool done = false;

@@ -81,6 +81,11 @@
 //   choice), the book picker (the wheel or a click on the game's arrows
 //   pages, a click elsewhere is A) and the winning condition (the pointer
 //   focuses a field, a click on its arrows or the wheel changes it).
+// - The world map (2026-12-08, asked: "Now let's work on the world map"):
+//   the pointer moving over the map puts the sword's tip under it (the game's
+//   pull onto a town near it does the rest), a click puts it there and is
+//   A once it rests (on a town: the march), a right click is R (the world's
+//   menu); the world's rows of icons as the battle's.
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -148,6 +153,7 @@
 #include "kol_perspective.h"
 #include "kol_settings.h"
 #include "kol_stick_cursor.h"
+#include "kol_unit_list.h"
 #include "kol_widescreen.h"
 
 #include <SDL.h>
@@ -292,6 +298,13 @@ constexpr std::uint8_t kCommandMenu = 0x02u;
 // (B_rictor_highlighted_map, R: five icons at y 104, the hand at y 87).
 constexpr std::uint8_t kBattleMenu = 0x01u;
 constexpr unsigned kIconFirst = 0x1D7u, kIconEnd = 0x1F3u;   // the icons' tiles; the label's follow
+// The world map's menus (R while roaming, A in a town; System's own row) are
+// the same kind of row: the same hand (0x114) over 16x16 icons, tiles
+// 0x269-0x28C (one icon as two 8x16 halves), the label's after them; the
+// hand wraps and skips nothing (DW_worldmap_menu, DZ, EA, EB). Asked only
+// on the world map's layers (kol::world_map_scene): the control block's
+// state (+0x14 of [0x02029C5C]) stays 4 under the menu R opens.
+constexpr unsigned kWorldIconFirst = 0x269u, kWorldIconEnd = 0x28Du;
 constexpr int kMaxIcons = 8;
 constexpr std::uint16_t kKeyRight = 1u << 4, kKeyLeft = 1u << 5;
 constexpr int kNavHold = 2;    // polls a direction is held: one poll is not seen
@@ -310,7 +323,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -462,6 +475,45 @@ constexpr int kArrowReach = 12;  // pixels round an arrow's middle a click takes
 // 16): the next step waits for them (kArrowGone polls at least, kArrowWait
 // at most).
 constexpr int kArrowWait = 40, kArrowGone = 6;
+// The world map (DO_overworld; 2026-12-08, asked: "Now let's work on the
+// world map"): the game's 240x160 picture. Its roaming task (0x08128D9C,
+// state 4 while it reads the pad; kol_stick_cursor's fourth hook) moves the
+// sword (control [0x02029C5C] +0x1E x, +0x1F y, screen pixels, 8..232 and
+// 8..152) 3 px a frame a direction, then pulls it a pixel a frame on each
+// axis toward the middle of a town within 24 px. A on a town starts the
+// march there (the route turns red), A elsewhere, B, L, Start do nothing,
+// R opens the world's command menu at the sword. So: the pointer moving
+// over the map puts the sword under it (stopped near a town, the game's
+// pull takes it on); a click puts it at the click, waits for it to rest
+// (the pull done) and is A; a right click is R.
+constexpr std::uint32_t kSwordX = 0x1Eu, kSwordY = 0x1Fu;
+// The pointer holds the sword by its top-left, the blade's tip (asked: "The
+// pointer should follow the top-left of the sword"): its 16x16 sprite sits
+// 8 up and left of the point, and its art (four frames, tiles 0x1C7-0x1D6)
+// starts at the sprite's (1, 1), so the tip is 7 up and left of the point.
+constexpr int kSwordTip = 7;
+// The pull (0x0812A268, each frame): of the 24 places (ROM records
+// 0x08621228, 0x2C apart, +0x11 / +0x12 the tile x / y), those whose box
+// [tile * 8, tile * 8 + 22] on both axes holds the sword's point, the one
+// nearest its middle (tile * 8 + 11) by dx + dy (the first of equals) pulls
+// it a pixel an axis toward the middle, if the place is known (0x08144214:
+// its byte at 0x0200119E + place nonzero). While a place holds the sword,
+// the pointer moving inside that place's box leaves it there (asked: "When
+// the cursor magnets to a spot, don't make the sword try to force out when
+// the cursor moves within the magnet zone. Only when the cursor leaves the
+// zone should the sword go back to the cursor").
+constexpr std::uint32_t kPlaces = usa(0x08621228u), kPlaceStride = 0x2Cu;
+constexpr std::uint32_t kPlaceKnownBytes = usa(0x0200119Eu);
+constexpr int kPlaceCount = 24, kPlaceBox = 22, kPlaceMiddle = 11;
+constexpr std::uint32_t kWorldKeysHeld = usa(0x03000820u);   // u16 keys held, as the roaming task reads them
+constexpr int kWorldLive = 4;    // polls the map counts as roaming after its task's last call
+int g_world_live = 0;            // (both on the guest thread)
+unsigned g_world_moves = 0;      // the pointer's moves as the sword last took them
+bool g_world_click = false;      // a click: the sword to it, then A once it rests
+bool g_world_placed = false;     // the sword was put at the click
+int g_world_cx = 0, g_world_cy = 0;   // the click's place (native screen pixels)
+int g_world_lx = -1, g_world_ly = -1, g_world_still = 0;   // the sword at the last call, calls it stayed
+bool g_world_a = false;          // the sword rests at the click: A at the next poll
 struct PageArrows {
     int lx = 0, rx = 0, y = 0;   // the left and the right arrow (native screen pixels, top left)
     int hold = 0;                // polls left (counted down while they blink off)
@@ -1286,10 +1338,10 @@ std::uint16_t key_pan(std::uint16_t keys) {
 // icons are the 16x16 sprites of tiles 0x1D7-0x1F2 on one row (the label's
 // pieces, 0x1F3 on, are under it; the same tiles in the Japanese game); the
 // hand is the 16x16 sprite over one of them (8-24 rows up: it bobs).
-bool command_menu(MenuRow* m) {
-    const std::uint8_t task = bus_read_u8(kMoveTaskState);
-    if (task != kCommandMenu && task != kBattleMenu) return false;
-    struct Obj { int x, y; unsigned tile; };
+// One row of icons with tiles in [first, end) and the hand above one of them.
+// narrow: an icon may be two 8x16 halves side by side (the world's).
+bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow) {
+    struct Obj { int x, y; unsigned tile; bool half; };
     Obj small[128];
     int n_small = 0;
     m->n = 0;
@@ -1297,15 +1349,25 @@ bool command_menu(MenuRow* m) {
         const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
         const unsigned a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
         if ((a0 & 0x0300u) == 0x0200u) continue;                     // not drawn
-        if ((a0 >> 14) != 0u || (a1 >> 14) != 1u) continue;          // 16x16 only
+        const bool square = (a0 >> 14) == 0u && (a1 >> 14) == 1u;     // 16x16
+        const bool half = narrow && (a0 >> 14) == 2u && (a1 >> 14) == 0u;   // 8x16
+        if (!square && !half) continue;
         int x = static_cast<int>(a1 & 0x1FFu), y = static_cast<int>(a0 & 0xFFu);
         if (x >= 256) x -= 512;
         if (y >= 160) y -= 256;
-        small[n_small++] = Obj{x, y, a2 & 0x3FFu};
+        small[n_small++] = Obj{x, y, a2 & 0x3FFu, half};
     }
+    auto icon = [&](const Obj& s) { return s.tile >= first && s.tile < end; };
     for (int i = 0; i < n_small; ++i) {
         const Obj& s = small[i];
-        if (s.tile < kIconFirst || s.tile >= kIconEnd) continue;
+        if (!icon(s)) continue;
+        if (s.half) {   // the right half of an icon: its left half stands for it
+            bool right_half = false;
+            for (int j = 0; j < n_small; ++j)
+                if (j != i && small[j].half && icon(small[j]) && small[j].y == s.y && small[j].x == s.x - 8)
+                    right_half = true;
+            if (right_half) continue;
+        }
         if (m->n > 0 && s.y != m->y) return false;   // not one row: not the menu
         if (m->n == kMaxIcons) return false;
         m->y = s.y;
@@ -1316,12 +1378,19 @@ bool command_menu(MenuRow* m) {
     m->hand = -1;
     for (int i = 0; i < n_small && m->hand < 0; ++i) {
         const Obj& s = small[i];
-        if (s.tile >= kIconFirst && s.tile < kIconEnd) continue;
+        if (icon(s) || s.half) continue;
         if (s.y < m->y - 24 || s.y > m->y - 8) continue;
         for (int j = 0; j < m->n; ++j)
             if (s.x == m->x[j]) m->hand = j;
     }
     return true;
+}
+
+bool command_menu(MenuRow* m) {
+    const std::uint8_t task = bus_read_u8(kMoveTaskState);
+    if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, false)) return true;
+    // The battle's task byte keeps its last value on the world map.
+    return world_map_scene() && icon_row(m, kWorldIconFirst, kWorldIconEnd, true);
 }
 
 // Nothing chosen, no step under way (and the mouse's moves so far seen):
@@ -1344,6 +1413,7 @@ void nav_forget() {
     g_arrow_step = 0;
     g_field_target = -1;
     g_spin_step = 0;
+    g_world_click = g_world_a = false;
     g_nav_polls = g_nav_wait = g_nav_fails = 0;
     g_nav_kind = 0;
 }
@@ -2364,6 +2434,106 @@ std::uint16_t fields_keys(std::uint16_t keys, const Fields& fl, bool pressed) {
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
 }
 
+// The pointer on the game's 240x160 screen (native pixels), false off the
+// picture.
+bool pointer_native(int* nx, int* ny) {
+    float fx = 0.0f, fy = 0.0f;
+    if (!pointer_view(&fx, &fy)) return false;
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160) return false;
+    *nx = static_cast<int>(std::floor(fx)) - (fw - 240) / 2;
+    *ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2;
+    return true;
+}
+
+// The roaming task's first word (kol_stick_cursor): the sword under the
+// pointer while it moves, or at a click until it rests. True when the sword
+// was written.
+// Whether place i's box holds the point (x, y).
+bool place_box_holds(int i, int x, int y) {
+    const std::uint32_t r = kPlaces + static_cast<std::uint32_t>(i) * kPlaceStride;
+    const int px = bus_read_u8(r + 0x11u) * 8, py = bus_read_u8(r + 0x12u) * 8;
+    return x >= px && x <= px + kPlaceBox && y >= py && y <= py + kPlaceBox;
+}
+
+// The place that pulls a sword at (x, y), as the game chooses it, or -1.
+int pulling_place(int x, int y) {
+    int best = -1, best_d = 0;
+    for (int i = 0; i < kPlaceCount; ++i) {
+        if (!place_box_holds(i, x, y)) continue;
+        const std::uint32_t r = kPlaces + static_cast<std::uint32_t>(i) * kPlaceStride;
+        const int d = std::abs(bus_read_u8(r + 0x11u) * 8 + kPlaceMiddle - x) +
+                      std::abs(bus_read_u8(r + 0x12u) * 8 + kPlaceMiddle - y);
+        if (best < 0 || d < best_d) {
+            best = i;
+            best_d = d;
+        }
+    }
+    if (best >= 0 && bus_read_u8(kPlaceKnownBytes + static_cast<std::uint32_t>(best)) == 0u) return -1;
+    return best;
+}
+
+bool on_world_task(std::uint32_t wm) {
+    if (!setting_on(Setting::MouseControl) || menu_is_open()) return false;
+    // Back from a menu (or a load): the pointer's moves meanwhile were not
+    // the sword's.
+    const bool back = g_world_live == 0;
+    g_world_live = kWorldLive;
+    const unsigned moves = g_moves.load();
+    const bool moved = !back && moves != g_world_moves;
+    g_world_moves = moves;
+    if (bus_read_u16(kWorldKeysHeld) & 0x00F0u) return false;   // the pad moves it
+    // Put the sword's tip at (x, y), unless the place pulling the sword
+    // has the new point in its box too: then it stays with the place. True
+    // when it was moved.
+    auto put = [&](int x, int y) {
+        x = std::clamp(x + kSwordTip, 8, 232);
+        y = std::clamp(y + kSwordTip, 8, 152);
+        const int sx = bus_read_u8(wm + kSwordX), sy = bus_read_u8(wm + kSwordY);
+        const int held = pulling_place(sx, sy);
+        g_world_still = 0;
+        if (held >= 0 && place_box_holds(held, x, y)) {
+            g_world_lx = sx;
+            g_world_ly = sy;
+            if (g_trace) std::printf("mouse: call=%ld world (%d,%d) in place %d's box: kept\n", g_calls, x, y, held);
+            return false;
+        }
+        if (g_trace) std::printf("mouse: call=%ld world sword to (%d,%d)\n", g_calls, x, y);
+        bus_write_u8(wm + kSwordX, static_cast<std::uint8_t>(x));
+        bus_write_u8(wm + kSwordY, static_cast<std::uint8_t>(y));
+        g_world_lx = x;
+        g_world_ly = y;
+        return true;
+    };
+    if (g_world_click) {
+        if (!g_world_placed) {
+            g_world_placed = true;
+            const bool moved_it = put(g_world_cx, g_world_cy);
+            if (g_trace)
+                std::printf("mouse: call=%ld world click at (%d,%d)%s\n", g_calls, g_world_cx, g_world_cy,
+                            moved_it ? "" : ", the sword kept by its place");
+            return moved_it;
+        }
+        // The game's pull onto a town: A once the sword stays put.
+        const int sx = bus_read_u8(wm + kSwordX), sy = bus_read_u8(wm + kSwordY);
+        if (sx == g_world_lx && sy == g_world_ly) {
+            if (++g_world_still >= 2) {
+                g_world_click = false;
+                g_world_a = true;
+                if (g_trace) std::printf("mouse: call=%ld world A at (%d,%d)\n", g_calls, sx, sy);
+            }
+        } else {
+            g_world_still = 0;
+        }
+        g_world_lx = sx;
+        g_world_ly = sy;
+        return false;
+    }
+    int nx = 0, ny = 0;
+    if (!moved || !pointer_native(&nx, &ny) || nx < 0 || nx >= 240 || ny < 0 || ny >= 160) return false;
+    return put(nx, ny);
+}
+
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
     if (!g_test.empty()) {
@@ -2397,11 +2567,14 @@ std::uint16_t filter(std::uint16_t keys) {
     }
     keys = key_pan(keys);
     page_arrows_tick();
+    const bool world = g_world_live > 0;   // the roaming task ran lately
+    if (g_world_live > 0) --g_world_live;
     g_list_shown = false;
     MenuRow row;
     ListView list;
     bool plain = false;   // none of the boxes the mouse knows is up
     bool paging = false;  // the paging arrows took the input (a swipe is theirs)
+    bool roaming = false; // the world map's sword took it (a right click is R)
     if (command_menu(&row)) {
         g_nav_gone = 0;
         nav_kind(1);
@@ -2486,6 +2659,24 @@ std::uint16_t filter(std::uint16_t keys) {
         }
         keys = arrows_keys(keys);
         paging = true;
+    } else if (world) {
+        roaming = true;
+        g_nav_gone = 0;
+        nav_kind(12);
+        if (fresh || clicked) {
+            int nx = 0, ny = 0;
+            if (pointer_native(&nx, &ny) && nx >= 0 && nx < 240 && ny >= 0 && ny < 160) {
+                g_world_click = true;
+                g_world_placed = false;
+                g_world_cx = nx;
+                g_world_cy = ny;
+            }
+        }
+        if (g_world_a) {
+            g_world_a = false;
+            g_a_polls = kClickPolls;
+        }
+        g_wheel.store(0);
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
         // frame of the window being redrawn, must not lose the choice).
@@ -2508,7 +2699,7 @@ std::uint16_t filter(std::uint16_t keys) {
     // The right button: B, anywhere (backs out of a menu, as the pad's B);
     // R on an empty cell while browsing the map.
     if (right) {
-        if (plain && right_click_is_r())
+        if (roaming || (plain && right_click_is_r()))
             g_r_polls = kClickPolls;
         else
             g_b_polls = kClickPolls;
@@ -2655,6 +2846,7 @@ void mouse_install() {
     g_prev_filter = gbarecomp::g_host_keyinput_filter;
     gbarecomp::g_host_keyinput_filter = &filter;
     g_cursor_task_first = &on_task;
+    g_world_task_first = &on_world_task;
     if (!gba_mod_register_function_entry_plugin(kGlideId, kGlideStart, 1, &on_glide) ||
         !gba_mod_set_function_hook_enabled(kGlideId, 1))
         std::fprintf(stderr, "mouse: camera hold hook NOT installed\n");

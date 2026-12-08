@@ -25678,3 +25678,94 @@ swipe is dropped.
 Checked headless: a swipe left of 21 events on Epic of Tinea: one page
 (Cave Exploration); a swipe right later: back to Epic of Tinea.
 Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the world map (2026-12-08)
+
+Asked: "Now let's work on the world map". What the game does there
+(DO_overworld): the roaming task (0x08128D9C, in state 4 while it reads the
+pad; kol_stick_cursor's fourth hook already sits on it) moves the sword,
+its control block [0x02029C5C] +0x1E x and +0x1F y in screen pixels (kept
+8..232 and 8..152), 3 px a frame a direction, then pulls it a pixel a frame
+on each axis toward the middle of a town within 24 px. A on a town starts
+the march there at once (the route turns red); A elsewhere, B, L and Start
+do nothing; R opens the world's menu (Organize, ..., System) above the
+sword.
+
+With the mouse:
+- **The pointer moving over the map puts the sword under it.** kol_stick_
+  cursor's world hook now asks a callback first (`g_world_task_first`,
+  set by kol_mouse) and leaves the sword alone when it placed it. Stopped
+  near a town, the game's own pull takes the sword onto it. Off the
+  original 240x160 picture nothing moves; held arrows (the pad) win.
+- **A click** puts the sword at the click, waits until it stops moving (the
+  pull done: the same place two calls running) and is A: a click on a
+  town marches there.
+- **A right click** while roaming is R: the world's menu.
+- **The world's menus** (that one, System's row of five, the town's main
+  menu) are the battle's kind of row: the same hand, tile 0x114, over one
+  row of 16x16 icons, here tiles 0x269-0x28C, one of them drawn as two 8x16
+  halves (the left one stands for it). The hand wraps and skips nothing,
+  as in battle, so the battle's icon code drives them (hover lights an
+  icon, a click on it is A once the hand is over it, a right click is B).
+  It is asked only on the world map's layers (`kol::world_map_scene`): the
+  battle's task byte keeps its last value there, and the control block's
+  +0x14 (4 roaming) stays 4 under the menu R opens.
+- Back from a menu (or a state load) the sword stays where it was: the
+  pointer's moves made meanwhile are not the sword's.
+
+Not done: Organize's own R menu (EC: other tiles, 0x30D on, hand 0x2F4).
+
+Checked headless (384x270, DO_overworld): the pointer at native (28, 45)
+then over Scabellum (147, 115): the sword under it each time; a click there:
+the red route; a right click: the menu, Organize lit; the pointer over the
+last icon: System lit; a click: System's row, Load lit under the pointer;
+a right click: back to System; another: the menu gone, the sword still at
+Scabellum. Japanese (worldmap, test points native): the same hover, click
+and march, and System lit in the menu. Invariants unchanged (66e13ab2 /
+9054c456).
+
+### The pointer holds the sword by its tip
+
+Asked, in the window: "The pointer should follow the top-left of the
+sword". The sword's point (+0x1E/+0x1F) is the middle of its 16x16 sprite
+(the sprite at the point less 8, every frame), and its art, in all four
+frames of its animation (tiles 0x1C7-0x1D6), starts at the sprite's
+(1, 1): the blade's tip. The point is now put 7 right of and 7 below the
+pointer (a click the same), so the tip is under the pointer. Near a town
+the game's pull still moves the sword off it, as before.
+
+Checked headless: the pointer at view (296, 180), over the dragon art far
+from any town: the tip's first pixels at (296, 180) and (297, 180).
+
+### A town keeps the sword while the pointer stays in its zone
+
+Asked: "When the cursor magnets to a spot, don't make the sword try to
+force out when the cursor moves within the magnet zone. Only when the
+cursor leaves the zone should the sword go back to the cursor". Each move
+of the pointer put the sword at the pointer again and the game pulled it
+back: a tug of war inside every town.
+
+The game's pull (0x0812A268, every frame while roaming): of the 24 places
+(ROM records 0x08621228, 0x2C bytes apart, +0x11 / +0x12 the tile x / y),
+those whose box, tile * 8 to tile * 8 + 22 on both axes, holds the
+sword's point are candidates; the one nearest its middle (tile * 8 + 11)
+by dx + dy, the first of equals, pulls the sword a pixel an axis a frame
+toward the middle, if that place is known (0x08144214: its byte at
+0x0200119E + place nonzero; both calls in the routine go there). At the
+middle the control block's +0x12 takes the place's number (0xFF
+otherwise).
+
+Now a move of the pointer first asks which place pulls the sword where it
+is now (the same choice, kol_mouse `pulling_place`); when that place's box
+holds the pointer's new point too, the sword is left with it. Out of the
+box, the sword goes to the pointer again (and into another town's box,
+that town takes it). A click inside the box leaves the sword with the
+place too, and is A once it rests: on the town.
+
+Checked headless (DO_overworld, Scabellum = place 2, middle 147, 115):
+the tip put on the middle, then the pointer 8 right and 9 down and 6 left
+and 7 up of it: kept; 18 right: the sword to the pointer (165, 124); back
+to 10 right: the sword to the pointer, pulled home; a click 3 right of
+the middle: kept, A at (147, 115). The picture at the third move: the
+sword on the town, the pointer up and left of it. Japanese (worldmap):
+the same lines. Invariants unchanged (66e13ab2 / 9054c456).
