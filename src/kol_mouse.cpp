@@ -61,17 +61,46 @@
 //   left to the buttons: a left click is A there.
 // - The confirmation after a target (2026-12-08, asked: "the Execute, cancel
 //   window as well"): Attack / Cancel, Cast / Cancel. The same as a list,
-//   its box read off BG3's frame tiles around the game's hand, but the wheel
-//   does nothing there (asked).
-// - The right button is B, anywhere (backs out of a menu, as the pad's B).
+//   its box read off BG3's frame tiles around the game's hand. The wheel
+//   was off there for a while (asked), then back, with a click anywhere = A
+//   on the row lit (asked: "if you click anywhere, it acts as if you
+//   pressed A on the currently selected option").
+// - The right button is B, anywhere (backs out of a menu, as the pad's B):
+//   a click, at its release, when it was not dragged.
+// - The right button dragged moves the camera as the right stick does
+//   (2026-12-08, asked for the middle button, then moved to the right one):
+//   past 4 window points from the press it is a drag, not B; a drag of 0.4
+//   of the picture's height is the stick at full tilt, right and down as
+//   the stick's; while it drags the cursor does not follow the pointer. Let
+//   go, the camera
+//   goes back as from a stick let go, except while the acting unit's move or
+//   target is chosen on the map (asked: to select hidden tiles): the map's
+//   cursor out (IWRAM 0x03000FD5 = 1) with the move task's state 0x0B (move),
+//   0x07 (attack), 0x17 (spell), 0x18 (item), 0x2E (persuasion); there it
+//   stays until that state ends (browsing is 0x05). kol::mouse_look, read
+//   by kol_perspective's look where the pad's stick is at rest.
+// - Two fingers on a trackpad are that drag too (asked the same day): while
+//   two or more rest on it the look is held, and their scrolling moves it as
+//   the pointer would have moved (SDL's precise wheel values are a tenth of
+//   the scroll in points; the system's natural scrolling undone, so the
+//   camera goes the way the fingers go). Lifted, it lets go as the drag.
+//   A trackpad's touches come from SDL as fingers with no window, touch id
+//   SDL_MOUSE_TOUCHID (macOS); where none ever came, a scroll with fractions
+//   (a precise device, not a mouse's wheel) holds the look 250 ms. In the
+//   ARMS / TALENT / ITEM lists the scroll steps the list and not the camera.
 //
 // KOL_MOUSE_TEST="a-b:x,y;n:click;n:right;n:wheel,dy;a-b:pan,dx,dy;
-// a-b:keys,kx,ky;n:down,x,y;n:move,x,y;n:up,x,y;..." (headless runs) puts
+// a-b:look,dx,dy;a-b:pad,sx,sy;a-b:keys,kx,ky;n:down,x,y;n:move,x,y;
+// n:up,x,y;n:rdown,x,y;n:rup,x,y;..." (headless runs) puts
 // the pointer at view pixel (x, y) from the a-th call of the cursor's task
 // after a state load to its b-th (a move at a), clicks (left, right) at the
 // n-th, turns the wheel by dy steps (+ up), drags by (dx, dy) view pixels a
-// call, or holds pan keys (kx, ky in -1..1) over calls a..b; down / move / up
-// push SDL's own left-button events at window point (x, y) at the n-th call.
+// call, or with the right button dragging (look: let go after b), or two
+// trackpad fingers down over calls a..b scrolling SDL's (sx, sy) a call with
+// natural scrolling (pad: SDL events, lifted after b), or holds pan
+// keys (kx, ky in -1..1) over calls a..b; down / move / up push SDL's own
+// left-button events at window point (x, y) at the n-th call, rdown / rup
+// the right button's.
 // Where the task does not run (a list is open) the input polls count on.
 // KOL_MOUSE_TRACE=1 logs each look for the cell, each move of the camera and
 // each step in a menu; KOL_MOUSE_NO_HOLD=1 lets the game's follow run (the
@@ -170,6 +199,25 @@ unsigned g_seen_presses = 0, g_seen_clicks = 0;
 int g_a_polls = 0;
 bool g_a_hold = false;
 
+// The right button held: B at its release, or the camera's look once it
+// drags (from the event watch).
+std::atomic<bool> g_right_held{false}, g_right_drag{false};
+int g_rpress_wx = 0, g_rpress_wy = 0;          // the press, in window points (event thread)
+std::atomic<int> g_look_dx{0}, g_look_dy{0};   // output pixels dragged, not yet taken
+constexpr float kLookDrag = 0.4f;              // of the picture's height: the stick at full tilt
+// A trackpad: its fingers down (SDL_MOUSE_TOUCHID's), and its scrolling for the look.
+std::atomic<int> g_pad_fingers{0};
+std::atomic<bool> g_pad_seen{false};           // a trackpad's touch came at all
+std::atomic<int> g_scroll_dx16{0}, g_scroll_dy16{0};   // output pixels x16 scrolled, not yet taken
+std::atomic<std::uint32_t> g_precise_at{0};    // SDL ticks of the last scroll with fractions (+1)
+constexpr std::uint32_t kPreciseHold = 250;    // ms a precise scroll holds the look (no touches seen)
+constexpr float kScrollPoints = 10.0f;         // points scrolled per precise wheel unit
+std::uint64_t g_pad_ids[8] = {};                // the trackpad's fingers down (event watch)
+int g_pad_n = 0;
+bool g_list_shown = false;                     // a list took the wheel at the last poll (guest thread)
+constexpr std::uint32_t kCursorOut = usa(0x03000FD5u);   // 1: the map's cursor out (kol::cursor_on_map)
+constexpr std::uint8_t kTileChoices[] = {0x0Bu, 0x07u, 0x17u, 0x18u, 0x2Eu};
+
 // The right button: B (a press, two polls), from the event watch.
 std::atomic<unsigned> g_right_presses{0};
 unsigned g_seen_right = 0;
@@ -243,18 +291,21 @@ constexpr unsigned kFrameTopLeft = 0x19u, kFrameTopRight = 0x1Au, kFrameBottomLe
                    kFrameBottomRight = 0x1Cu, kFrameLeft = 0x1Fu, kFrameRight = 0x20u;
 int g_list_target = -1;        // the row the mouse chose (of all the list's)
 bool g_list_a = false;         // A once the light is on it (a click on it)
+bool g_list_a_lit = false;     // A on whatever is lit once the light rests (the confirmation: a click anywhere)
 // The wheel: rows to step (+ up), from the event watch.
 std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
 
 // Tests: the pointer at a view pixel, clicks, drags and pan keys.
-enum class TestKind { Pointer, Click, Right, Wheel, Pan, Keys, Down, Move, Up };
+enum class TestKind { Pointer, Click, Right, Wheel, Pan, Look, PadScroll, Keys, Down, Move, Up, RDown, RUp };
 struct TestStep { long a, b; float x, y; TestKind kind; };
 std::vector<TestStep> g_test;
 bool g_test_pointer = false;
 float g_test_x = 0.0f, g_test_y = 0.0f;
 bool g_trace = false;
 float g_test_pan_x = 0.0f, g_test_pan_y = 0.0f;   // view pixels dragged this call (tests)
+bool g_test_drag = false;                          // the right button dragging (tests)
+float g_test_look_x = 0.0f, g_test_look_y = 0.0f;  // view pixels dragged with it, not yet taken
 
 bool in_ewram(std::uint32_t a) { return a >= 0x02000000u && a < 0x02040000u; }
 
@@ -289,6 +340,16 @@ int on_event(void*, SDL_Event* e) {
             if (e->motion.which == SDL_TOUCH_MOUSEID) break;
             const int ox = g_mx.load(), oy = g_my.load();
             put(e->motion.windowID, e->motion.x, e->motion.y);
+            if (g_right_held.load()) {
+                if (!g_right_drag.load() && (std::abs(e->motion.x - g_rpress_wx) > kDragStart ||
+                                             std::abs(e->motion.y - g_rpress_wy) > kDragStart))
+                    g_right_drag.store(true);   // a drag: the look, and no B
+                if (g_right_drag.load()) {      // the cell under the pointer is not taken
+                    g_look_dx.fetch_add(g_mx.load() - ox);
+                    g_look_dy.fetch_add(g_my.load() - oy);
+                    break;
+                }
+            }
             if (g_held_press.load()) {
                 if (!g_dragging.load() && (std::abs(e->motion.x - g_press_wx) > kDragStart ||
                                            std::abs(e->motion.y - g_press_wy) > kDragStart)) {
@@ -311,8 +372,18 @@ int on_event(void*, SDL_Event* e) {
         case SDL_MOUSEBUTTONUP:
             if (e->button.which == SDL_TOUCH_MOUSEID) break;
             if (e->button.button == SDL_BUTTON_RIGHT) {
-                if (e->type == SDL_MOUSEBUTTONDOWN && setting_on(Setting::MouseControl))
-                    g_right_presses.fetch_add(1);
+                // B at the release of a click; a drag is the camera's look.
+                put(e->button.windowID, e->button.x, e->button.y);
+                if (e->type == SDL_MOUSEBUTTONDOWN) {
+                    if (setting_on(Setting::MouseControl)) {
+                        g_rpress_wx = e->button.x;
+                        g_rpress_wy = e->button.y;
+                        g_right_drag.store(false);
+                        g_right_held.store(true);
+                    }
+                } else if (g_right_held.exchange(false)) {
+                    if (!g_right_drag.exchange(false)) g_right_presses.fetch_add(1);
+                }
                 break;
             }
             if (e->button.button != SDL_BUTTON_LEFT) break;
@@ -332,9 +403,61 @@ int on_event(void*, SDL_Event* e) {
                 if (!g_dragging.exchange(false)) g_clicks.fetch_add(1);
             }
             break;
+        case SDL_FINGERDOWN:
+        case SDL_FINGERUP: {
+            // A trackpad's (macOS: no window, the mouse's touch id); not a screen's.
+            if (e->tfinger.touchId != SDL_MOUSE_TOUCHID) break;
+            g_pad_seen.store(true);
+            const std::uint64_t id = static_cast<std::uint64_t>(e->tfinger.fingerId);
+            int k = 0;
+            while (k < g_pad_n && g_pad_ids[k] != id) ++k;
+            if (e->type == SDL_FINGERDOWN) {
+                if (k == g_pad_n && g_pad_n < 8) g_pad_ids[g_pad_n++] = id;
+            } else if (k < g_pad_n) {
+                g_pad_ids[k] = g_pad_ids[--g_pad_n];
+            }
+            g_pad_fingers.store(g_pad_n);
+            if (g_trace) std::printf("mouse: trackpad fingers %d\n", g_pad_n);
+            break;
+        }
         case SDL_MOUSEWHEEL: {
-            // As the system gives it (natural scrolling and all): + is up.
             if (e->wheel.which == SDL_TOUCH_MOUSEID || !setting_on(Setting::MouseControl)) break;
+            // The look: two fingers on a trackpad (or a precise scroll where no
+            // touch is ever reported), the way the fingers went.
+            {
+                const float wx = e->wheel.preciseX, wy = e->wheel.preciseY;
+                const bool fractions = wx != std::floor(wx) || wy != std::floor(wy);
+                if (fractions) g_precise_at.store(SDL_GetTicks() + 1u);
+                const std::uint32_t at = g_precise_at.load();
+                const bool pad = g_pad_seen.load() ? g_pad_fingers.load() >= 2
+                                                   : at != 0u && SDL_GetTicks() + 1u - at < kPreciseHold;
+                if (g_trace) {
+                    static std::uint32_t last = 0;
+                    const std::uint32_t now = SDL_GetTicks();
+                    if (now - last > 200u) {   // (a few a second)
+                        last = now;
+                        std::printf("mouse: scroll %.2f,%.2f%s fingers %d%s\n", wx, wy,
+                                    e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? " flipped" : "",
+                                    g_pad_fingers.load(), pad ? ": the look" : "");
+                    }
+                }
+                if (pad) {
+                    const bool flipped = e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED;
+                    float scale = kScrollPoints * 16.0f;   // to output pixels x16
+                    if (SDL_Window* w = SDL_GetWindowFromID(e->wheel.windowID)) {
+                        int ww = 0, wh = 0, ow = 0, oh = 0;
+                        SDL_GetWindowSize(w, &ww, &wh);
+                        SDL_Renderer* r = SDL_GetRenderer(w);
+                        if (r && wh > 0 && SDL_GetRendererOutputSize(r, &ow, &oh) == 0 && oh > 0)
+                            scale *= static_cast<float>(oh) / static_cast<float>(wh);
+                    }
+                    // SDL's x is the scroll's right, y its up; natural scrolling
+                    // (flipped) has the fingers go the content's way.
+                    g_scroll_dx16.fetch_add(static_cast<int>(std::lround((flipped ? -wx : wx) * scale)));
+                    g_scroll_dy16.fetch_add(static_cast<int>(std::lround((flipped ? wy : -wy) * scale)));
+                }
+            }
+            // The lists' steps, as the system gives it (natural scrolling and all): + is up.
             g_wheel_rest += e->wheel.preciseY;
             const int steps = static_cast<int>(g_wheel_rest);
             g_wheel_rest -= static_cast<float>(steps);
@@ -343,6 +466,12 @@ int on_event(void*, SDL_Event* e) {
         }
         case SDL_WINDOWEVENT:
             if (e->window.event == SDL_WINDOWEVENT_LEAVE) g_inside.store(false);
+            if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {   // no lift may come
+                g_pad_n = 0;
+                g_pad_fingers.store(0);
+                g_right_held.store(false);
+                g_right_drag.store(false);
+            }
             break;
         default:
             break;
@@ -516,6 +645,7 @@ bool g_test_keys = false;
 
 void test_tick() {
     g_test_pan_x = g_test_pan_y = 0.0f;
+    g_test_drag = false;
     if (g_test_keys) {
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
@@ -529,7 +659,33 @@ void test_tick() {
             if (g_calls == t.a) (t.kind == TestKind::Click ? g_presses : g_right_presses).fetch_add(1);
             continue;
         }
-        if (t.kind == TestKind::Down || t.kind == TestKind::Move || t.kind == TestKind::Up) {
+        if (t.kind == TestKind::PadScroll) {
+            // Real SDL events: two fingers down at a, a scroll each call, lifted after b.
+            if (g_calls < t.a || g_calls > t.b + 1) continue;
+            SDL_Event e{};
+            if (g_calls == t.a || g_calls == t.b + 1) {
+                for (int f = 1; f <= 2; ++f) {
+                    e = SDL_Event{};
+                    e.type = g_calls == t.a ? SDL_FINGERDOWN : SDL_FINGERUP;
+                    e.tfinger.touchId = SDL_MOUSE_TOUCHID;
+                    e.tfinger.fingerId = f;
+                    SDL_PushEvent(&e);
+                }
+            }
+            if (g_calls <= t.b) {
+                e = SDL_Event{};
+                e.type = SDL_MOUSEWHEEL;
+                e.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+                e.wheel.x = static_cast<Sint32>(t.x);   // (SDL2 over SDL3 takes these)
+                e.wheel.y = static_cast<Sint32>(t.y);
+                e.wheel.preciseX = t.x;
+                e.wheel.preciseY = t.y;
+                SDL_PushEvent(&e);
+            }
+            continue;
+        }
+        if (t.kind == TestKind::Down || t.kind == TestKind::Move || t.kind == TestKind::Up ||
+            t.kind == TestKind::RDown || t.kind == TestKind::RUp) {
             // Real SDL events, through the event watch (window points).
             if (g_calls != t.a) continue;
             SDL_Event e{};
@@ -538,8 +694,10 @@ void test_tick() {
                 e.motion.x = static_cast<Sint32>(t.x);
                 e.motion.y = static_cast<Sint32>(t.y);
             } else {
-                e.type = t.kind == TestKind::Down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-                e.button.button = SDL_BUTTON_LEFT;
+                e.type = t.kind == TestKind::Down || t.kind == TestKind::RDown ? SDL_MOUSEBUTTONDOWN
+                                                                               : SDL_MOUSEBUTTONUP;
+                e.button.button = t.kind == TestKind::RDown || t.kind == TestKind::RUp ? SDL_BUTTON_RIGHT
+                                                                                       : SDL_BUTTON_LEFT;
                 e.button.x = static_cast<Sint32>(t.x);
                 e.button.y = static_cast<Sint32>(t.y);
             }
@@ -550,6 +708,12 @@ void test_tick() {
         if (t.kind == TestKind::Pan) {
             g_test_pan_x += t.x;
             g_test_pan_y += t.y;
+            continue;
+        }
+        if (t.kind == TestKind::Look) {
+            g_test_drag = true;
+            g_test_look_x += t.x;
+            g_test_look_y += t.y;
             continue;
         }
         if (t.kind == TestKind::Keys) {
@@ -838,6 +1002,7 @@ void nav_forget() {
     g_menu_a = false;
     g_list_target = -1;
     g_list_a = false;
+    g_list_a_lit = false;
     g_nav_polls = g_nav_wait = 0;
     g_nav_kind = 0;
 }
@@ -1018,17 +1183,20 @@ int row_under_pointer(const ListView& l) {
 }
 
 // While a list is up: the mouse over a row lights it (the game's Up / Down),
-// a click on a row is A once the light is on it, the wheel steps the light
-// (the list scrolls past its ends) where `wheel` allows it, a click elsewhere
-// does nothing.
-std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool wheel_steps) {
+// the wheel steps the light (the list scrolls past its ends). A click on a
+// row is A once the light is on it, a click elsewhere does nothing; or, with
+// `click_anywhere` (the confirmation), a click anywhere is A on the row lit
+// once the light rests, the one the wheel or the pointer chose.
+std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool click_anywhere) {
     const int over = row_under_pointer(l);
     const unsigned moves = g_moves.load();
     if (moves != g_menu_seen_moves) {
         g_menu_seen_moves = moves;
         if (over >= 0) g_list_target = over;
     }
-    if (pressed && over >= 0) {
+    if (pressed && click_anywhere) {
+        g_list_a_lit = true;
+    } else if (pressed && over >= 0) {
         g_list_target = over;
         g_list_a = true;
     }
@@ -1045,7 +1213,7 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
         g_nav_wait = 0;
         return keys;
     }
-    const int wheel = wheel_steps ? g_wheel.exchange(0) : (g_wheel.store(0), 0);
+    const int wheel = g_wheel.exchange(0);
     int step = 0;
     if (wheel != 0) {   // the wheel takes over from the pointer
         g_list_target = -1;
@@ -1056,12 +1224,13 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
     } else if (g_list_target >= 0 && g_list_target < l.rows && g_list_target != lit) {
         step = g_list_target > lit ? 1 : -1;
     } else {
-        if (g_list_target == lit && g_list_a) {
+        if ((g_list_target == lit && g_list_a) || g_list_a_lit) {
             g_a_polls = kClickPolls;
             if (g_trace) std::printf("mouse: list A on row %d\n", lit);
         }
         g_list_target = -1;
         g_list_a = false;
+        g_list_a_lit = false;
         return keys;
     }
     g_nav_key = step > 0 ? kKeyDown : kKeyUp;
@@ -1106,6 +1275,7 @@ std::uint16_t filter(std::uint16_t keys) {
         return keys;
     }
     keys = key_pan(keys);
+    g_list_shown = false;
     MenuRow row;
     ListView list;
     if (command_menu(&row)) {
@@ -1116,14 +1286,16 @@ std::uint16_t filter(std::uint16_t keys) {
         g_wheel.store(0);
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
+        g_list_shown = true;
         nav_kind(2);
-        keys = list_keys(keys, list, fresh || clicked, true);
+        keys = list_keys(keys, list, fresh || clicked, false);
         g_a_hold = false;
     } else if (confirm_box(&list)) {
         g_nav_gone = 0;
+        g_list_shown = true;
         nav_kind(3);
-        // No wheel here (the user: perfect in the item list, not in this box).
-        keys = list_keys(keys, list, fresh || clicked, false);
+        // The wheel steps the light; a click anywhere is A on the row lit.
+        keys = list_keys(keys, list, fresh || clicked, true);
         g_a_hold = false;
     } else {
         // Gone: forgotten after a few polls (a hand between two places, a
@@ -1159,6 +1331,12 @@ void parse_test() {
         if (std::sscanf(e, "%ld-%ld:pan,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
             t.kind = TestKind::Pan;
             g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld-%ld:look,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
+            t.kind = TestKind::Look;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld-%ld:pad,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
+            t.kind = TestKind::PadScroll;
+            g_test.push_back(t);
         } else if (std::sscanf(e, "%ld-%ld:keys,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
             t.kind = TestKind::Keys;
             g_test.push_back(t);
@@ -1181,6 +1359,14 @@ void parse_test() {
             t.b = t.a;
             t.kind = TestKind::Up;
             g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:rdown,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::RDown;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:rup,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::RUp;
+            g_test.push_back(t);
         } else if (int at = 0; std::sscanf(e, "%ld:%n", &n, &at) == 1 && at > 0 &&
                                (std::strncmp(e + at, "click", 5) == 0 || std::strncmp(e + at, "right", 5) == 0)) {
             t.a = t.b = n;
@@ -1199,6 +1385,61 @@ void parse_test() {
 }  // namespace
 
 bool mouse_keys_pan() { return setting_on(Setting::MouseControl) && pan_ok_now(); }
+
+bool mouse_look(float* x, float* y) {
+    static float lx = 0.0f, ly = 0.0f;
+    int dx = g_look_dx.exchange(0) * 16, dy = g_look_dy.exchange(0) * 16;   // x16
+    {   // a trackpad's scrolling, not where a list takes it
+        const int sx = g_scroll_dx16.exchange(0), sy = g_scroll_dy16.exchange(0);
+        if (!g_list_shown) {
+            dx += sx;
+            dy += sy;
+        }
+    }
+    const float tx = g_test_look_x, ty = g_test_look_y;
+    g_test_look_x = g_test_look_y = 0.0f;
+    if (!setting_on(Setting::MouseControl) || menu_is_open()) {
+        lx = ly = 0.0f;
+        *x = *y = 0.0f;
+        return false;
+    }
+    const int ph = gbarecomp::g_present_picture_rect[3], fh = gbarecomp::g_present_frame_view[3];
+    if (ph > 0) {
+        lx += static_cast<float>(dx) / (16.0f * static_cast<float>(ph) * kLookDrag);
+        ly += static_cast<float>(dy) / (16.0f * static_cast<float>(ph) * kLookDrag);
+    }
+    if (fh > 0) {   // tests drag in view pixels
+        lx += tx / (static_cast<float>(fh) * kLookDrag);
+        ly += ty / (static_cast<float>(fh) * kLookDrag);
+    }
+    lx = std::clamp(lx, -1.0f, 1.0f);
+    ly = std::clamp(ly, -1.0f, 1.0f);
+    const std::uint32_t at = g_precise_at.load();
+    const bool pad = g_pad_seen.load() ? g_pad_fingers.load() >= 2
+                                       : at != 0u && SDL_GetTicks() + 1u - at < kPreciseHold;
+    const bool held = g_right_drag.load() || g_test_drag || pad;
+    bool choosing = false;
+    if (!held && (lx != 0.0f || ly != 0.0f) && bus_read_u8(kCursorOut) == 1u) {
+        const std::uint8_t st = bus_read_u8(kMoveTaskState);
+        for (const std::uint8_t c : kTileChoices) choosing = choosing || st == c;
+    }
+    if (!held && !choosing) lx = ly = 0.0f;
+    if (g_trace) {
+        static int seen = -1;
+        const int now = held ? 1 : choosing ? 2 : lx != 0.0f || ly != 0.0f ? 3 : 0;
+        static float px = 0.0f, py = 0.0f;
+        if (now != seen || (held && (std::abs(lx - px) > 0.1f || std::abs(ly - py) > 0.1f))) {
+            std::printf("mouse: call=%ld look %.2f,%.2f %s\n", g_calls, lx, ly,
+                        now == 1 ? "held" : now == 2 ? "kept (a tile is chosen)" : "at rest");
+            seen = now;
+            px = lx;
+            py = ly;
+        }
+    }
+    *x = lx;
+    *y = ly;
+    return lx != 0.0f || ly != 0.0f;
+}
 
 void mouse_install() {
     static bool done = false;

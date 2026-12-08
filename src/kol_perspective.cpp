@@ -37,6 +37,7 @@
 #include "kol_rain.h"
 #include "kol_snow.h"
 #include "kol_map_settings.h"
+#include "kol_mouse.h"
 #include "kol_tile_edit.h"
 #include "kol_settings.h"
 #include "runtime.h"
@@ -8166,10 +8167,17 @@ void perspective_strike_tick(bool perspective) {
     static const float sweep = kol::env_num("KOL_PERSP_STICK_SWEEP", 0.0f);
     static int sweep_t = 0;
     const float sweep_a = sweep > 0.0f ? 6.2831853f * static_cast<float>(sweep_t++) / sweep : 0.0f;
-    const float stick_x = sweep > 0.0f ? std::sin(sweep_a)
-                        : hold_stick ? held[0] : dead(gbarecomp::g_host_pad_right_stick[0]);
-    const float stick_y = sweep > 0.0f ? std::cos(sweep_a)
-                        : hold_stick ? held[1] : dead(gbarecomp::g_host_pad_right_stick[1]);
+    // The mouse's look (Mouse Control: a right-button drag or two trackpad fingers, kol_mouse),
+    // where the pad's stick is at rest. Read every frame: it lets go there.
+    float pad_x = dead(gbarecomp::g_host_pad_right_stick[0]);
+    float pad_y = dead(gbarecomp::g_host_pad_right_stick[1]);
+    float mouse_x = 0.0f, mouse_y = 0.0f;
+    if (kol::mouse_look(&mouse_x, &mouse_y) && pad_x == 0.0f && pad_y == 0.0f) {
+        pad_x = mouse_x;
+        pad_y = mouse_y;
+    }
+    const float stick_x = sweep > 0.0f ? std::sin(sweep_a) : hold_stick ? held[0] : pad_x;
+    const float stick_y = sweep > 0.0f ? std::cos(sweep_a) : hold_stick ? held[1] : pad_y;
     g_look_tx = !perspective || no_look || sun_held || map_still ? 0.0f
         : reach * kLookRangeX * (force_look ? forced[0] : stick_x);
     // Up (the camera higher) goes kLookUpMore further in a battle (asked 2026-11-16

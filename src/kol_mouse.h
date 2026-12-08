@@ -13,4 +13,12 @@ void mouse_install();
 // previous unit (kol_desktop's key hook).
 bool mouse_keys_pan();
 
+// The camera's look from the mouse: a drag with the right button (or two
+// fingers on a trackpad) moves it as the right stick does, x and y each -1..1 as the
+// stick's, right and down positive. Let go, it goes back to rest, except
+// while the acting unit's move or target is being chosen on the map, where
+// it stays (to reach cells hidden behind something) until that choice ends.
+// False at rest. Called once a frame, on the guest's thread (kol_perspective).
+bool mouse_look(float* x, float* y);
+
 }  // namespace kol

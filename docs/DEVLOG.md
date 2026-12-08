@@ -25270,3 +25270,93 @@ Cast, click: the spell. Japanese battle2 (384x216, the whole turn by
 mouse: the unit, its move, Attack, the weapon, the target, the forecast)
 hover キャンセル, then 攻撃する, click: the attack. The CL item route and the
 lists as before. Both invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the middle button moves the camera (2026-12-08)
+
+Asked: holding the wheel's button and dragging moves the camera like the
+right stick; "to make it easier for players to select hidden tiles, make
+it stay in its position when in the movement or attack tile selection
+state".
+
+src/kol_mouse.cpp: the event watch keeps the middle button and the
+pointer's motion while it is held (in the window's output pixels; the
+map's cursor does not follow the pointer then). `kol::mouse_look` turns
+the drag into a stick's value: 0.4 of the picture's height is full tilt,
+right and down as the stick's, held at -1..1. kol_perspective's look
+takes it where the pad's right stick is at rest (dead zone), so the
+reach, the upward extra in a battle, the small look of story events and
+`no_look` maps all apply as to the stick, and the look eases to it.
+
+Let go, it goes back to rest as a stick let go, except while a tile is
+being chosen for the acting unit: the map's cursor out (IWRAM 0x03000FD5
+= 1) and the move task's state one of 0x0B (move, S_move_highlight),
+0x07 (attack target, CN, CO), 0x17 (spell target, BW after B), 0x18 (item
+target, CL by the bag and Antidote), 0x2E (persuasion, CL by its icon).
+Browsing is 0x05 (B_rictor, AV, BU) and springs back. The kept look stays
+until that state ends (the unit walks, the confirmation box comes up, B),
+then eases back. The pointer picks cells through the warped picture, so a
+cell uncovered by the look is picked where it is drawn.
+
+Checked headless with the perspective at 384x216 (`KOL_MOUSE_TEST`
+gained `a-b:look,dx,dy`, the middle button held over calls a..b): B_rictor
+dragged up and left, let go: back at rest; S_move_highlight the same:
+kept (the picture settles once the ease is done, ~15 frames), a right
+click: back to browsing and at rest; CN kept; BW (the confirmation box)
+back at rest; Mouse Control off: nothing. Japanese b_move: kept, then
+back after B. Both invariants unchanged (66e13ab2 / 9054c456).
+
+Then, asked after trying it: two fingers moving on the touchpad should do
+the same. A Mac trackpad's two-finger movement is a scroll, not a drag.
+SDL (2.32's Cocoa code; the Mac build runs sdl2-compat over SDL3) reports
+the trackpad's touches as fingers with no window and touch id
+SDL_MOUSE_TOUCHID, and a precise scroll in fractions, a tenth of the
+scroll in points; momentum is off. So: the event watch counts that
+device's fingers (down / up; focus lost clears them); while two or more
+rest on it the look is held, as with the button, and each scroll moves it
+as the pointer would have moved that far (points to output pixels), the
+natural scrolling undone (SDL's x is the scroll's right with the sign of
+the fingers flipped when natural, its y the scroll's up): the camera goes
+the way the fingers go. Lifted: let go, kept while a tile is chosen.
+Where no trackpad touch ever came (other systems), a scroll with
+fractions holds the look 250 ms; a mouse's whole-step wheel never moves
+the camera. While an ARMS / TALENT / ITEM list is up the scroll steps the
+list only (the filter notes a list at each poll; the look drops the
+scroll then).
+
+Checked headless with SDL events pushed (`a-b:pad,sx,sy`: two fingers
+down at a, a scroll each call, lifted after b; the test sets SDL's whole
+fields too, which sdl2-compat reads from a pushed event): S_move_highlight
+held then kept, back at rest after a right click; B_rictor back at rest
+when lifted; CL's item list: three steps down, the camera still. The real
+trackpad's units are unmeasured: KOL_MOUSE_TRACE logs each scroll (a few a
+second) and the finger count, to set the scale from the user's try.
+Invariants unchanged.
+
+Then (the user): the drag moved from the middle button to the right one.
+The right button was B at its press; now a press is held until it is
+known: past 4 window points from the press it is a drag (the look; the
+cursor does not follow the pointer then) and no B; let go without that, B
+at the release. The middle button does nothing again. Checked with SDL's
+own button events (`n:rdown,x,y`, `n:rup,x,y`): BV a right click, B (the
+box closes); S_move_highlight a right drag, the look held then kept, the
+move range still up; B_rictor a right drag, back at rest and no B (a B
+there opens the unit's status). Invariants unchanged.
+
+## Mouse control: the confirmation box takes the wheel again (2026-12-08)
+
+Asked: "bring back the scroll wheel selection of attack/cast, cancel, but
+make it so if you click anywhere, it acts as if you pressed A on the
+currently selected option". In the box the wheel steps the light again
+(Up / Down, one step per notch), and a left click anywhere is A on the
+row lit, once any step under way has landed (`g_list_a_lit`): a click no
+longer picks the row under the pointer there. The pointer moved over a row
+still lights it, so a click there is A on that row as before. The lists
+(ARMS, TALENT, ITEM) are unchanged: a click outside their rows does
+nothing. With the box up, a trackpad's two fingers step the light and do
+not move the camera (`g_list_shown`, as in the lists).
+
+Checked headless on BV: the pointer on the map, the wheel one down (the
+hand on Cancel), a click on the map: A on Cancel, back to the target
+choice. The pointer resting on Cancel (lit), the wheel one up (Attack
+lit), a click without moving: A on Attack, the attack plays. Invariants
+unchanged (66e13ab2 / 9054c456).
