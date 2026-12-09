@@ -26534,3 +26534,56 @@ Checked:
   The clean rule does not read the remap or flag tables, so only the check
   mode depends on those two.
 
+## A 90 Hz screen: no tearing, but Smooth Pacing changed the speed (2026-12-09)
+
+Asked: "imagine if we had a 90hz android screen. Would we have tearing all
+over?" No: an Android app hands whole buffers to SurfaceFlinger, which shows
+one at a refresh; tearing is a desktop thing (V-Sync, 2026-12-03). 60 frames
+on 90 refreshes is judder (shown 2, 1, 2, 1 refreshes). The app asks for 60
+(`Surface.setFrameRate`, "Pixel 6 performance"), and a phone with a 60 Hz
+mode switches to it while the game is in front.
+
+Found while answering: Smooth Pacing (on in Enhanced) set the pacer's period
+to round(16.67 ms / the panel's period) refreshes. At 120 Hz that is 2, as
+built for the Thor. On a panel that stays at 90 Hz it is round(1.5): 2 (45
+fps, the game and its music at 75%) or 1 (90 fps, 150%), by which side of
+1.5 the averaged period fell. The Pixel 6's "renderFrameRate 45" on 11-17
+was probably this (45 frames presented, the phone matching them), not the
+phone's guess alone; not verified (no 90 Hz device here).
+
+Fixed in gbarecomp (`display_locked_period_ns`, ENHANCEMENTS "The display's
+refreshes"): the lock only where 60 is a whole number of refreshes within
+0.5% (60, 120, 180, 240 Hz); elsewhere the clock at 60 with the present
+times as before, judder at the right speed, and a `pacer:` log line when the
+decision changes. Checked: `display_lock_tests` (120, the Thor's 120.06,
+119.94, 60, 59.94, 180, 240 held; 90, 89.95, 90.05, 144, 165, 75, 30, 121,
+61 refused); both invariants (desktop pacing has no display clock and is
+unchanged).
+
+On a Pixel 6 (adb, the user's; modes 60 and 90 Hz; SurfaceFlinger
+`--timestats` over 5 s, the game layer's histograms). Panel held at 90 Hz
+(`settings put system min_refresh_rate 90.0`, deleted after): the old build
+ran 60 fps only after a visit to the options menu (the user saw it "fix
+itself"), the new one 60.35 fps from the start, 148-149 frames shown 11 ms
+and 151-153 shown 22 ms, 302 frames, 0 dropped. Left free, the phone
+switched the panel 60 <-> 90 about five times a minute on its own.
+
+The pacer's lines then showed a second fault, older than today: the
+measured period wandered (120.00, 94.05, 120.25, 90.00, 60.17, 90.54, then
+144.59 and 179.11 Hz "3 a frame" with the panel at 60). The average divided
+each callback gap by the average itself, so a fraction of the real period
+stayed self-consistent, and one gap >10% off replaced it outright. Present
+times aimed at refreshes that did not exist (one run: 16 frames held 33
+ms in 5 s). Fixed in gbarecomp: the period comes from Android's
+refresh-rate callback (API 30+) and anchors the average (ENHANCEMENTS "The
+period from the panel's word"). After: `display refreshes at 90.00 Hz`,
+then 60.00 at each switch, the pacer exactly `60.00 Hz held ... (60.00 Hz,
+1 a frame)` or `paced on the clock (90.00 Hz)`, no wandering.
+
+Open, not explained: at 60 Hz the Pixel 6 still shows 7-9 frames of 300
+held 33 ms (the game hands over ~294 frames in 5 s, SurfaceFlinger drops
+none, `badDesiredPresentFrames` 0); at 90 Hz it hands over all of them.
+The old build did the same (1, 9 and 16 in three runs). The phone had 89
+MB free and its swap full; the game thread at 70% of a core. Not seen on
+the Thor; a Perfetto trace would say where those frames go.
+
