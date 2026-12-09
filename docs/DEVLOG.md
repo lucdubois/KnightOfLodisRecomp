@@ -598,6 +598,7 @@ opening the range changed 138 cells and all 138 classified as highlight.
 - **Fallback, still, by design:** a state loaded INTO an open range stays
   opaque until the range is cancelled once. Only the tile generator
   (route 1) could fix that.
+  (Done 2026-12-09: "The range see-through after a state load".)
 
 Verified: `KOL_HIGHLIGHT_WORLD_CHECK=1` compares ring and world shadows over
 the authentic 240x160 wherever both exist — 356,866 cells agree, 0 differ,
@@ -26478,3 +26479,58 @@ Checked:
   (0314, BL, BV, GD, HX, ID, IF: attacks, spells, the enemy's turn, 690
   frames each with A pressed) enters any newly compiled code (PC histogram),
   so they rest on the recompiler's record, not on a comparison.
+
+## The range see-through after a state load (2026-12-09)
+
+Asked: "Is there a way to have translucent movement tiles even if we have not
+seen the terrain before? Like if we load a state that already has
+translucent tiles". The world shadow (2026-09-24, "Route 2, keyed on the
+world") records every cell clean on the battle's first frame, so terrain
+never scrolled to was already covered; the one gap was a state loaded with
+the range up, whose cells had never been seen clean. That was route 1, the
+tile generator, left unfunded in September. The Fast Actions profile had
+since named the routine: 0x08024CA0, "tile redraw".
+
+**What it does.** A memory-write watch (`KOL_MAP_WRITE_WATCH=2004440,2010440`)
+on T with B closing the range: every write to the composed maps comes from
+0x08024CA0. It walks 96 rows x 64 pairs of each layer, and for a pair whose
+u16 descriptor (BG0 [0x02029CD0] = 0x02010440, BG1 [0x02029CD8] = 0x02013440)
+has 0xC000 set it writes two entries v, v+1 into the composed map ([0x02029CD4]
+/ [0x02029D30], the arrays kol_map_source reads) and clears 0x4000.
+Descriptor: x bits 0-4, y bits 8-12 (the 32x32 cell grid), the part bits
+5-7, a side bit 0x2000; 0x8000 marks the pairs it owns. v comes from a tile
+record at 0x02018440 + 2 x index: for parts 0x00/0x20 the index is ROM table
+[0x0200442C][set], for the walls (0x60-0xE0) ROM table [0x020042E0][set x 32 +
+neighbour's set], the neighbour (x, y-1) with the side bit, else (x-1, y);
+the record offset is fixed per part and side. "set" is byte 0 of the cell's
+4-byte record (0x02016440, the height grid), read by 0x080277B4, and **that
+is where the range is**: a cell whose flag byte (0x02001D50 + index) has 0x08
+and not 0x20 takes its set through a ROM table [0x02004434] (+0x20 when 0x10
+is clear). The records are never rewritten. So the clean entries are the
+same rule without the remap.
+
+**Built** (kol_highlight.cpp, `redraw_clean_entry`): an inked cell with no
+recorded shadow takes the rule's clean entry, if the pair is owned, the
+routine's output pointer is the array the world shadow reads, and the result
+carries no highlight colour itself. The first time the game shows such a
+cell clean, the two are compared (`[hl-redraw] WRONG` if they differ).
+`KOL_HIGHLIGHT_NO_REDRAW=1`: as before. `KOL_HIGHLIGHT_REDRAW_CHECK=1`: every
+60 frames, the rule with the remap against every owned pair not waiting for
+a redraw, and without it against every cell seen clean.
+
+Checked:
+- Loaded into an open range, then B: T 168 cells computed, CO 32, IT 290,
+  S 146; all 636 equal to what the game drew when the range closed, none
+  wrong. T at 480x270 after the load: the range see-through (old: blue
+  slabs), 5558 pixels changed, all inside the range.
+- The rule against the array: T 638 + 117 owned pairs equal, 1 + 5 not: the
+  same few in every state, never under a range (animated or edge tiles
+  another routine rewrites, e.g. 3104 against 3184 / 31E4).
+- AV (no range at load), range opened in game: identical to the old build
+  (98e20ac9), nothing computed. Both invariants: 66e13ab2, 9054c456.
+- The Japanese build: the nine new addresses all map exactly (region table);
+  on its state 0010 (map 6) the rule equals the array on the same 638 + 117
+  pairs. Not run there: a state loaded into an open range (none at hand).
+  The clean rule does not read the remap or flag tables, so only the check
+  mode depends on those two.
+
