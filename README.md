@@ -48,13 +48,18 @@ of Knight of Lodis Recomp's own code (its hooks stay unregistered).
     cd atoj
     python3 ../translate_toml.py ../atoe/atoe.gba atoj.gba --funcs ../atoe_functions.txt \
         --in ../../KnightOfLodisRecomp/game.toml --out game.toml --id totkol_j \
-        --name "Tactics Ogre Gaiden: The Knight of Lodis (Japan)" > translate.log
+        --name "Tactics Ogre Gaiden: The Knight of Lodis (Japan)" \
+        --extra game_extra.toml > translate.log
     ../../gbarecomp/build/gba_recompile --rom atoj.gba --config game.toml --out generated > recompile.log 2>&1
     cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release   # once
     ninja -C build-macos AtojPlain                                  # about 2 minutes
 
 `atoe/` compiles `KnightOfLodisRecomp/generated` as it is. `atoj/game.toml`
-is GENERATED: fix the map or the USA file and translate again. gbarecomp's
+is GENERATED: fix the map or the USA file and translate again. What only the
+Japanese ROM needs (function entries its finder does not reach where the USA
+one reaches their twins) is hand-written in `atoj/game_extra.toml`, in the
+Japanese ROM's addresses, and appended as it is by `--extra` (2026-12-09: 15
+entries, four of them the Thor's Japanese misses). gbarecomp's
 rule is that a person reviews what goes into a game's config, so for a real
 port this file should become a generated overlay under a small hand-written
 base, with its non-exact entries reviewed.
@@ -130,9 +135,12 @@ Japan right.
   offsets the source uses there are 0x54 lower like the rest
   (`battle_list_evidence.py`; the report's votes mix in other structures'
   constants), and are placed by `ctl` lines of `out/atoj_overrides.map`.
-- Coverage: the save-chip routines on the stack are interpreted as in the
-  USA build, plus two game functions the Japanese finder did not reach
-  (0x08012EDC, 0x08012F4A). `carry_functions.py` lists 122 such gaps from
+- Coverage: the save-chip routines on the stack were interpreted as in the
+  USA build, plus game functions the Japanese finder did not reach
+  (0x08012EDC, 0x08012F4A). Since 2026-12-09 both are compiled: the stack
+  copies through Knight of Lodis Recomp's `src/kol_ram_code.cpp` (the
+  Japanese library is FLASH_V124; its VerifyFlashSector_Core is 0x44 bytes,
+  not the USA's 0x30), the functions through `atoj/game_extra.toml`. `carry_functions.py` lists 122 such gaps from
   the USA list; 37 are safe proposals (`atoj/carried_proposals.toml`, not
   merged).
 - All 8 IWRAM code copies are byte for byte where the map put them.

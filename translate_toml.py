@@ -3,7 +3,7 @@
 through region_map's map.
 
     translate_toml.py A.gba B.gba --funcs A_functions.txt --in game.toml
-                      --out game_b.toml [--id NAME] [--name "Title"]
+                      --out game_b.toml [--id NAME] [--name "Title"] [--extra B_extra.toml]
 
 Every address value (addr, source_addr, runtime_start, source_start, start,
 end) is looked up. Comments are kept as they are: the addresses in them are
@@ -15,6 +15,10 @@ worst thing a config can hold), is commented out whole. The checks at the end ar
   - bytes: the first bytes at a ROM address, normalised, are not the same in
     both builds (a function that changed where it starts);
   - twice: two entries of A landed on one address of B.
+
+--extra appends a hand-written file of entries for B alone (B's addresses,
+reviewed like any config entry: what A's file cannot carry over, such as
+functions B's finder does not reach), unchanged, at the end.
 """
 import os, sys, re, hashlib, argparse, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,6 +40,9 @@ def main():
     ap.add_argument('--name')
     ap.add_argument('--drop', default='table',
                     help='kinds whose entries are left out, comma separated (default: table)')
+    ap.add_argument('--extra', action='append', default=[],
+                    help="a hand-written file of B's own reviewed entries, appended as it is "
+                         "(B's addresses; may be given more than once)")
     args = ap.parse_args()
     drop = set(k for k in args.drop.split(',') if k)
 
@@ -126,7 +133,12 @@ def main():
         "# Do not edit by hand: fix the map or A's file and translate again.",
         "",
     ]
-    open(args.out, 'w').write('\n'.join(head + out))
+    tail = []
+    for path in args.extra:
+        tail += ['', '# ---- appended as it is from %s (B\'s own reviewed entries, B\'s addresses):'
+                 % os.path.basename(path), '']
+        tail += open(path).read().rstrip('\n').split('\n')
+    open(args.out, 'w').write('\n'.join(head + out + tail) + ('\n' if tail else ''))
 
     print("addresses:", dict(kinds))
     for (section, kind), n in sorted(by_section.items()):
