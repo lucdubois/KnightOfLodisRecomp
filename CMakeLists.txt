@@ -151,6 +151,7 @@ add_executable(KnightOfLodisRecomp
     src/kol_actions.cpp
     src/kol_fast_load.cpp
     src/kol_fast_actions.cpp
+    src/kol_ram_code.cpp
     src/kol_ghost.cpp
     src/kol_gulls.cpp
     src/kol_rain.cpp

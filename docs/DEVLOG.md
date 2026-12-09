@@ -26390,3 +26390,91 @@ New test step: `KOL_MOUSE_TEST="a-b:gba,MASK"` holds the GBA pad bits MASK
 (hex: A 1, B 2, Right 10, Left 20, Up 40, Down 80) from poll a to b through
 the mouse's own key filter (an input replay overrides the filter's keys).
 With KOL_MOUSE_TRACE=1 a change of box kind prints `box kind A -> B`.
+
+## Every interpreted PC compiled: the save chip's stack copies, and a ROM sweep (2026-12-09)
+
+Asked: "Do you think you can work on these interpreter passes?", then, with the
+Thor's records pulled (74 `files/misses/coverage_*.json`, 11-17 to 12-07): "if
+you can fix all of those, do it". Three kinds of miss were left.
+
+**1. The save chip's routines, run from the stack (every session, both
+games).** The cartridge's flash library (FLASH_V126; FLASH_V124 in the Japanese
+game) copies four small routines into a buffer on the stack and calls them
+there: ReadFlash1 (copied by SetReadFlash1, 4 bytes), ReadFlash_Core (by
+ReadFlash, 0x24), VerifyFlashSector_Core (by VerifyFlashSector and its
+N-bytes twin, 0x30; 0x44 in the Japanese library) and a blank check (0x24).
+Where they land depends on the stack's depth: the Thor's records name 22
+places between 0x03007C48 and 0x03007E5C. A fixed `[[code_copy]]` cannot name
+them, and the dispatch table has no byte check, so two routines landing on one
+address would run the wrong code. They were left interpreted on purpose
+(11-16).
+
+gbarecomp already has the seam for this: `g_runtime_ram_dispatch_hook`, "a
+game-owned canonicalizer for position-independent code copied to transient RAM
+addresses ... returns non-zero after dispatching a byte-verified target". Never
+used until now. `src/kol_ram_code.cpp` installs it (main.cpp and
+main_android.cpp, before `run_game`): a thumb PC between 0x03007000 and
+0x03008000 that the static table does not know is matched against the four,
+byte for byte over the whole routine, on every call (the last match is tried
+first), and run as the same offset into the routine's compiled ROM original.
+All four are position-independent leaves (relative branches, literals only
+inside the copied bytes, no calls out), each was already compiled at its ROM
+address with an entry at every halfword, and the bytes the compiled original
+reads are the ones just checked in the copy. A PC that matches nothing goes to
+the miss path and is reported as before. The Japanese addresses come from the
+region table (four exact places, added by `make_region_table.py`).
+`KOL_NO_RAM_CODE=1` leaves the hook out. At exit: `ram_code: N stack-copied
+save-chip calls ran compiled ...`, per routine, and how many stack PCs matched
+none.
+
+**2. Function starts named only by a pointer (the Mac, from state 0314).** A
+battle session interpreted 74 PCs: 0x080C8ED0 and 70 places inside it,
+0x080AA490 and 7 inside, 0x080AB776. 0x080C8ED0 is record 14 of a table of
+{routine, size, 0} records at 0x086111E0; 14 of its 30 routines had never been
+compiled (the finder follows code, not data), and 0x080AA490 and the routine
+holding 0x080AB776 are below them (a task routine handed to the task creator
+0x0800682C in a literal pool). Then a sweep of the whole ROM for the same
+shape: every word t|1 that names an uncompiled `push {..., lr}` right after a
+function end, padding or a literal pool. 193 more, then a second sweep for
+leaf routines (no push) right after a function end that disassemble cleanly to
+a return: 32 more. Each was disassembled before it went in. Two the rules took
+were not code and are left out: 0x081B07A2 (graphics, named by 0x085D5514) and
+0x080B1918 (a literal pool word). `game.toml` now has 14 + 192 + 31 entries
+in three commented groups; nothing compiled before was lost (531,288 table
+addresses before, 624,452 after, none removed). No miss of this kind is left
+in the ROM by either rule.
+
+**3. The Japanese game's own (the Thor, 11-25 and 11-26).** 0x08012EDC,
+0x0802175C, 0x080219B8, 0x0811B438 and a leaf, 0x0802179C, with places inside
+them: functions the Japanese finder did not reach where the USA one reached
+their twins. `regionmap/atoj/game.toml` is generated from this file
+(`translate_toml.py`), which carried 203 of the new entries over exactly. What
+only the Japanese ROM needs is now hand-written in
+`regionmap/atoj/game_extra.toml` and appended by the translator's new
+`--extra`: 15 entries, the same rules, three data look-alikes left out
+(0x081B0916, 0x08501218, 0x08579966). Every PC of the Thor's Japanese records
+now has an entry in the regenerated table.
+
+Checked:
+- Cold boot, 1200 frames: USA FULLY_STATIC (it interpreted 100,544
+  instructions at 4 PCs before), 82 helper calls compiled; with
+  `KOL_NO_RAM_CODE=1` EWRAM, IWRAM, I/O, OAM, palette, VRAM and the picture
+  are identical. The Japanese program's cold boot: FULLY_STATIC, 82 calls.
+- A save (`AH_save_screen_patched`, A): all four routines run (8293 calls,
+  ReadFlash1 8212 of them), FULLY_STATIC (the interpreter took 386,532
+  instructions at 7 PCs before). The save file, EWRAM, VRAM, OAM, palette,
+  I/O and the picture are identical to the interpreted run; IWRAM differs in
+  13 bytes, all in the IRQ handler's saved frame and dead stack below SP (the
+  last interrupt landed one instruction apart: the interpreter and compiled
+  code do not count cycles alike).
+- Both invariants: 66e13ab2, 9054c456.
+- Eight reference states (EX, BL, FF, EM, AF, EV, CI, EU) at 600 and 1800
+  frames, the old binary (HEAD's table, `KOL_NO_RAM_CODE=1`) against the
+  new: all 16 pictures identical, all FULLY_STATIC. None of them reaches the
+  save chip in that time, so this shows only that the new table and the hook
+  change nothing elsewhere.
+- Not run: a save in the Japanese game (no state near its save screen), and
+  the battle routines of group 2 themselves: none of seven battle states
+  (0314, BL, BV, GD, HX, ID, IF: attacks, spells, the enemy's turn, 690
+  frames each with A pressed) enters any newly compiled code (PC histogram),
+  so they rest on the recompiler's record, not on a comparison.

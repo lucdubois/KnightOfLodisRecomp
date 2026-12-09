@@ -79,6 +79,7 @@ set(KOL_SOURCES
     "${KOL_ROOT}/src/kol_desktop.cpp"
     "${KOL_ROOT}/src/kol_fast_load.cpp"
     "${KOL_ROOT}/src/kol_fast_actions.cpp"
+    "${KOL_ROOT}/src/kol_ram_code.cpp"
     "${KOL_ROOT}/src/kol_ghost.cpp"
     "${KOL_ROOT}/src/kol_gulls.cpp"
     "${KOL_ROOT}/src/kol_rain.cpp"
