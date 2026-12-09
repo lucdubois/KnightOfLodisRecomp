@@ -26030,3 +26030,63 @@ press dragged off the rows (nothing), a click on a row (A: the game's
 (org_status): a slot's HELP (the tower shield's two pages) by a long
 press. Invariants unchanged (66e13ab2 / 9054c456).
 
+### The class change
+
+Asked: "New state is on class change. Make it work there too" (state
+0322: Organize, Alphonse, R's Class). The window block's screen byte is
+33: the classes the unit may take as pictures in columns of two (index =
+column * 2 + row; count u8 +0x573F, 14 here), four columns shown (pictures
+x 16 + 56 c, 40 wide; rows y 88 and 128), the first column shown u8
++0x5754 and the hand's place among the shown u8 +0x574C (column * 2 +
+row): the stock's bytes, with its tab byte +0x5746 set to 0 as the grid
+opens (so the tab-0 bytes, whatever tab the item list was left on). Right
+past the fourth column scrolls; Up and Down stay in the column; L and R do
+nothing. The hand is the frame's four corners (tile 0x2FF); two small
+arrows (tile 0x2FA, y 152, x 0 and 232) blink while there is more that
+way. Select is the class's HELP box (+0x61A6 3); A is a CHECK box, "Change
+character's class?", Yes / No in a small box beside the picture (screen
+byte 18): a class the unit cannot take gets the game's WARNING
+("Requirements have not yet been met to change to this class."). After
+Yes the class changes and the screen waits, no hand, for B (back to the
+status window).
+
+The grid's own timing:
+- It runs every second frame. A key held 2 frames is seen, 1 is not;
+  Right past the fourth column scrolls only when held 3 frames.
+- After a step the corners slide to the new picture over ~9 frames, and
+  a scroll slides the pictures 8 px a frame for ~7 (the column byte
+  changes at its end; +0x61D0 counts the slide down). No key is taken
+  meanwhile: a Down 8 frames after a Right was lost, 10 frames after
+  taken. So the mouse waits until the corners rest on the hand's picture
+  (17 + 56 c, 89 + 40 r, a pixel either way as they bob), no picture is
+  mid-slide (x 28 + 56 c), and that for 6 polls, and holds each key 8
+  polls. Before that every second step was lost and retried, and the long
+  press's Select and a click's A were lost outright.
+
+**What the mouse does there.** The pointer over a class brings the hand
+(the gaps between pictures go to the nearer one); a click (on the
+release) is A once it is there; a long press, the hand there and Select;
+the wheel a column (the hand along); a click on a small arrow, the column
+past the view (it scrolls one). The CHECK box: its frame (BG3 tiles 0x19
+to 0x20) and the block's 16x8 hand (0x2F8) were nobody's, so the plain
+fallback's click was A on the row lit: a click on "No" said Yes and
+changed the class. `window_box` now takes it as a list: the pointer over
+Yes or No moves the hand (held 4 polls: the same every-second-frame
+screen), a click on one is A once it is lit, a click elsewhere does
+nothing. The right button is B as everywhere (out of the box; after a
+change, back to the status window).
+
+Checked headless (0322, 384x270): hover across two columns; a long press
+on Soldier (its three HELP pages, three clicks closing it); the wheel two
+columns; the right arrow (scrolled one, the hand on the fifth column); a
+click on Priest (the WARNING); a click on Archer: a click outside the box
+(nothing), "No" (still a Dragoon), the box again, "Yes" (an Archer), the
+right button (the status window, Archer). No step lost. Japanese
+(org_status, its present 384x160 there: window x = native + 72, y =
+native): R, Class, Soldier's HELP by a long press, Archer's CHECK box,
+いいえ (unchanged). That run showed my earlier Japanese slot test only
+passed by chance (move events after a scripted pointer range did not move
+the pointer there); redone with real events on slot 2: its HELP. The
+status window's long press traces as with the commit before. Invariants
+unchanged (66e13ab2 / 9054c456).
+

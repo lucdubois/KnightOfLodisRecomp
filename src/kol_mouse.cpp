@@ -113,7 +113,10 @@
 //   way we can have the click hold for the help info"): a press held still
 //   brings the hand there and the game's HELP box for it (Select); a drag
 //   picks its slot as it starts, and let go off the other slots puts it
-//   back (B).
+//   back (B). R's Class the same way (asked: "New state is on class change.
+//   Make it work there too"): the pointer over a class brings the hand, a
+//   click is A (the game's CHECK box, whose Yes / No the pointer takes), a
+//   long press its HELP, the wheel and the small arrows a column.
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -358,7 +361,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -515,6 +518,22 @@ int g_hold_x = 0, g_hold_y = 0;
 // same two screens as 30 and 31: four TALENT slots, two buttons (IDEAL
 // TYPE, RELEASE ALL) on the first two lines, L RELEASE; the spell list has
 // six tabs. The tab count is u8 +0x5747 (5 for the items, 6 for the spells).
+// The classes (asked: "New state is on class change. Make it work there
+// too"): R's Class, screen 33, the classes the unit may take as pictures in
+// columns of two (index = column * 2 + row; the count u8 +0x573F), four
+// columns shown (x 16 + 56 c .. +40; rows y 88 and 128, 32 tall), the
+// first shown u8 +0x5754 and the hand's place among them (column * 2 + row)
+// u8 +0x574C: the stock's bytes, its tab (+0x5746) set to 0 as it opens.
+// Right past the fourth column scrolls; Up and Down stay in a column; L
+// and R do nothing. Its frame's four corners (tile 0x2FF) are the hand;
+// small arrows at y 152 (x 0, x 232) blink while there is more that way. A
+// is the game's CHECK box "Change character's class?" (Yes / No, screen
+// byte 18), Select the class's HELP box (+0x61A6 3).
+constexpr std::uint8_t kClassScreen = 33;
+constexpr unsigned kClassCornerTile = 0x2FFu;
+constexpr int kClassCols = 4;
+constexpr int kClassStill = 6; // polls at rest before a key (it runs every second frame: keys came 2 frames after the corners)
+constexpr int kClassHold = 8;  // polls a direction is held there (Right past the fourth column scrolls only when held 3 frames)
 constexpr std::uint8_t kEquipScreen = 28, kStockScreen = 29, kSpellScreen = 30, kSpellStockScreen = 31;
 constexpr std::uint32_t kStockCount = usa_ctl(0x573Fu), kStockTab = usa_ctl(0x5746u);
 constexpr std::uint32_t kStockTabCount = usa_ctl(0x5747u);
@@ -528,7 +547,9 @@ int g_eq_target = -1;          // the place the mouse chose (28: 0..6; 29: a row
 bool g_eq_a = false;           // A once the hand is there (a click on it)
 bool g_eq_release = false;     // a click on RELEASE: L
 int g_eq_tab = -1;             // the stock's tab a click chose
-int g_eq_scroll = 0;           // a click on the stock's up (-1) or down (+1) arrow: a page that way
+int g_eq_scroll = 0;           // a click on the stock's up (-1) or down (+1) arrow: a page that way (the class grid's: a column)
+int g_class_still = 0;         // polls the class grid has been at rest
+bool g_eq_scroll_view = false; // the class grid's step is an arrow's (the column past the view, not past the hand)
 int g_eq_press_place = -1;     // the place under the press (the release is the click)
 bool g_eq_hold_drag = false;   // the press moved: a drag
 bool g_eq_hold_long = false;   // the press was held still: a long press (its release does nothing)
@@ -1577,7 +1598,8 @@ void nav_forget() {
     g_help_ours = g_help_box_seen = false;
     g_hold_polls = -1;
     g_eq_target = g_eq_tab = -1;
-    g_eq_a = g_eq_release = false;
+    g_eq_a = g_eq_release = g_eq_scroll_view = false;
+    g_class_still = 0;
     g_eq_scroll = 0;
     g_eq_second = g_eq_pending = g_eq_press_place = g_eq_dragged = g_eq_help_at = -1;
     g_eq_hold_drag = g_eq_hold_long = g_eq_unpick = false;
@@ -1744,6 +1766,11 @@ constexpr FrameTiles kWindowFrame{0x11u, 0x12u, 0x13u, 0x14u, 0x17u, 0x18u};
 // 0x0B bottom left, 0x0C bottom right, 0x0D top, 0x0E bottom, 0x0F left,
 // 0x10 right.
 constexpr FrameTiles kMenuFrame{0x09u, 0x0Au, 0x0Bu, 0x0Cu, 0x0Fu, 0x10u};
+// The window block's small boxes (Organize's CHECK "Change character's
+// class?", Yes / No beside the class picked): 0x19 top left, 0x1A top
+// right, 0x1B bottom left, 0x1C bottom right, 0x1D top, 0x1E bottom, 0x1F
+// left, 0x20 right; its hand is the block's 16x8 (tile 0x2F8).
+constexpr FrameTiles kCheckFrame{0x19u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Fu, 0x20u};
 
 // The box on BG3 (a 256x256 map) in frame f round the screen pixel (px, py):
 // its frame's tiles in box[] (left, top, right, bottom columns and rows of
@@ -1887,6 +1914,20 @@ bool framed_box(ListView* l) {
     return inside == 1;
 }
 
+// One of the window block's small boxes of choices (kCheckFrame) round its
+// hand; false when none is up.
+bool window_box(ListView* l) {
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kEquipHandTile) continue;
+        if ((a0 >> 14) != 1u || (a1 >> 14) != 0u) continue;   // 16x8
+        int in[4];
+        if (box_round_hand(kCheckFrame, a0, a1, a2, l, in)) return true;
+    }
+    return false;
+}
+
 // The row of the list under the pointer (of all its rows), or -1.
 int row_under_pointer(const ListView& l) {
     float fx = 0.0f, fy = 0.0f;
@@ -1909,8 +1950,9 @@ int row_under_pointer(const ListView& l) {
 // the wheel steps the light (the list scrolls past its ends). A click on a
 // row is A once the light is on it, a click elsewhere does nothing; or, with
 // `click_anywhere` (the confirmation), a click anywhere is A on the row lit
-// once the light rests, the one the wheel or the pointer chose.
-std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool click_anywhere) {
+// once the light rests, the one the wheel or the pointer chose. `hold`: the
+// polls a key is held (a screen that runs every second frame needs 4).
+std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, bool click_anywhere, int hold = kNavHold) {
     int over = row_under_pointer(l);
     const bool over_skipped = over >= 0 && over < 32 && ((g_list_skipped >> over) & 1u);
     if (over_skipped) over = -1;
@@ -1971,7 +2013,7 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
         step = g_list_target > lit ? 1 : -1;
     } else {
         if ((g_list_target == lit && g_list_a) || g_list_a_lit) {
-            g_a_polls = kClickPolls;
+            g_a_polls = std::max(kClickPolls, hold);
             if (g_trace) std::printf("mouse: list A on row %d\n", lit);
         }
         g_list_target = -1;
@@ -1981,7 +2023,7 @@ std::uint16_t list_keys(std::uint16_t keys, const ListView& l, bool pressed, boo
     }
     g_nav_key = l.col_w > 0 ? (step > 0 ? kKeyRight : kKeyLeft) : step > 0 ? kKeyDown : kKeyUp;
     g_nav_from = lit;
-    g_nav_polls = kNavHold - 1;
+    g_nav_polls = hold - 1;
     if (g_trace)
         std::printf("mouse: list %d rows (%d shown from %d), light on %d, %s\n", l.rows, l.shown, l.first, lit,
                     l.col_w > 0 ? (step > 0 ? "right" : "left") : step > 0 ? "down" : "up");
@@ -2625,18 +2667,19 @@ std::uint16_t status_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
     return static_cast<std::uint16_t>(keys & ~g_nav_key);
 }
 
-// The equipment screen (28) or its stock (29), the spells' (30, 31), with the
-// block; 0 when none is up (the hand drawn: the block's screen is not one
-// left behind).
+// The equipment screen (28) or its stock (29), the spells' (30, 31), the
+// classes (33), with the block; 0 when none is up (the hand drawn: the
+// block's screen is not one left behind).
 std::uint8_t equip_screen(std::uint32_t* ctl_out) {
     const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
     if (ctl < 0x02000000u || ctl >= 0x02040000u - 0x6200u) return 0u;
     const std::uint8_t screen = bus_read_u8(ctl + kGridScreen);
-    if (screen < kEquipScreen || screen > kSpellStockScreen) return 0u;
+    if ((screen < kEquipScreen || screen > kSpellStockScreen) && screen != kClassScreen) return 0u;
+    const unsigned tile = screen == kClassScreen ? kClassCornerTile : kEquipHandTile;
     bool hand = false;
     for (int k = 0; k < 128 && !hand; ++k) {
         const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
-        hand = (bus_read_u16(o) & 0x0300u) != 0x0200u && (bus_read_u16(o + 4) & 0x3FFu) == kEquipHandTile;
+        hand = (bus_read_u16(o) & 0x0300u) != 0x0200u && (bus_read_u16(o + 4) & 0x3FFu) == tile;
     }
     if (!hand) return 0u;
     *ctl_out = ctl;
@@ -2999,6 +3042,131 @@ std::uint16_t stock_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
     return keys;
 }
 
+// The class grid's place at a native point: a class shown, column * 2 +
+// row among the columns shown (the gaps between the pictures go to the
+// nearer one), an arrow with more past it (kStockUp the left one,
+// kStockDown the right one), or -1.
+int class_place_at(std::uint32_t ctl, int x, int y) {
+    const int count = bus_read_u8(ctl + kStockCount), top = bus_read_u8(ctl + kStockTop);
+    const int cols = (count + 1) / 2;
+    if (y >= 150 && y < 160) {
+        if (x < 10 && top > 0) return kStockUp;
+        if (x >= 230 && top + kClassCols < cols) return kStockDown;
+    }
+    if (x < 12 || x >= 12 + 56 * kClassCols || y < 84 || y >= 160) return -1;
+    const int place = (x - 12) / 56 * 2 + (y < 124 ? 0 : 1);
+    return top * 2 + place < count ? place : -1;
+}
+
+// The class grid at rest: its corners on the hand's picture (17 + 56 c,
+// 89 + 40 r, a pixel either way as they bob) and no picture sliding (at x 28
+// + 56 c; a scroll slides them 8 a frame). The grid takes no key until then:
+// after a step the corners slide over ~9 frames, a scroll ~7 (measured: a
+// Down 8 frames after a Right was lost, 10 frames after taken).
+bool class_settled(int hand) {
+    int cx = -1, cy = 0;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u) continue;
+        const unsigned tile = a2 & 0x3FFu;
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if (tile == kClassCornerTile) {
+            if (cx < 0 || x + y < cx + cy) {
+                cx = x;
+                cy = y;
+            }
+        } else if (tile >= 0x200u && tile < 0x280u && (x + 512 - 28) % 512 % 56 != 0) {
+            return false;
+        }
+    }
+    return cx >= 0 && std::abs(cx - (17 + 56 * (hand / 2))) <= 2 && std::abs(cy - (89 + 40 * (hand % 2))) <= 2;
+}
+
+// The class grid: the pointer over a class puts the hand there, a click (at
+// the release) on it is A once it is (the game's CHECK box, whose Yes / No
+// the boxes' code takes); a long press, the hand there then Select (its
+// HELP box); a click on an arrow or the wheel, a column that way (the hand
+// along, as Left and Right take it).
+std::uint16_t class_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
+    int nx = 0, ny = 0;
+    const int over = pointer_native(&nx, &ny) ? class_place_at(ctl, nx, ny) : -1;
+    const Hold hold = eq_hold(pressed, over);
+    if (equip_box(ctl, hold)) return keys;
+    const int count = bus_read_u8(ctl + kStockCount), top = bus_read_u8(ctl + kStockTop);
+    const int hand = bus_read_u8(ctl + kStockHand);
+    const int cols = (count + 1) / 2;
+    const int at = g_eq_press_place;
+    if (hold == Hold::Click || (hold == Hold::DragEnd && over == at)) {
+        if (g_trace) std::printf("mouse: call=%ld class click on %d\n", g_calls, at);
+        if (at == kStockUp || at == kStockDown) {
+            g_eq_scroll = at == kStockUp ? -1 : 1;
+            g_eq_target = -1;
+            g_eq_a = false;
+        } else if (at >= 0) {
+            g_eq_target = top * 2 + at;
+            g_eq_a = true;
+        }
+    } else if (hold == Hold::Long && at >= 0) {
+        if (g_trace) std::printf("mouse: call=%ld class long press on %d: its HELP\n", g_calls, top * 2 + at);
+        g_eq_help_at = g_eq_target = top * 2 + at;
+        g_eq_a = false;
+    }
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0 && !g_eq_a && g_eq_help_at < 0) g_eq_target = top * 2 + over;
+    }
+    const int lit = top * 2 + hand;   // the class under the hand
+    if (g_nav_polls <= 0) {   // still moving, or not long at rest: wait (the wait for the step too)
+        g_class_still = class_settled(hand) ? g_class_still + 1 : 0;
+        if (g_class_still < kClassStill) {
+            if (g_nav_wait > 0 && lit != g_nav_from) {
+                g_nav_wait = 0;
+                g_nav_fails = 0;
+            }
+            return keys;
+        }
+    }
+    if (equip_step_busy(&keys, lit)) return keys;
+    if (hand >= 2 * kClassCols || lit >= count) return keys;
+    int step = 0;   // a column: -1 left, +1 right
+    if (g_eq_scroll != 0) {   // an arrow: the column past it (the view scrolls one)
+        step = g_eq_scroll;
+        g_eq_scroll = 0;
+        g_eq_scroll_view = true;
+    } else if (const int wheel = g_eq_a || g_eq_help_at >= 0 ? 0 : g_wheel.exchange(0); wheel != 0) {   // + up: left
+        step = wheel > 0 ? -1 : 1;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    }
+    if (step != 0) {
+        const int col = g_eq_scroll_view ? (step < 0 ? top - 1 : top + kClassCols) : lit / 2 + step;
+        g_eq_scroll_view = false;
+        g_eq_a = false;
+        if (col < 0 || col >= cols) {
+            g_eq_target = -1;
+            return keys;
+        }
+        g_eq_target = std::min(col * 2 + lit % 2, count - 1);
+    }
+    if (g_eq_target >= 0 && g_eq_target != lit) {
+        const int tc = g_eq_target / 2, lc = lit / 2;
+        const std::uint16_t key = tc != lc ? (tc > lc ? kKeyRight : kKeyLeft) : (g_eq_target > lit ? kKeyDown : kKeyUp);
+        return equip_step(keys, lit, key, kClassHold);
+    }
+    if (g_eq_help_at >= 0 && g_eq_help_at == lit) {
+        g_eq_help_at = -1;
+        if (g_trace) std::printf("mouse: call=%ld class HELP on %d: Select\n", g_calls, lit);
+        return equip_step(keys, kNoIcon, kKeySelect, kStockHold);
+    }
+    if (g_eq_target == lit && g_eq_a) {
+        g_a_polls = kStockHold;
+        if (g_trace) std::printf("mouse: call=%ld class A on %d\n", g_calls, lit);
+    }
+    g_eq_a = false;
+    return keys;
+}
+
 std::uint16_t arrows_keys(std::uint16_t keys) {
     if (g_nav_polls > 0) {
         --g_nav_polls;
@@ -3305,9 +3473,10 @@ std::uint16_t filter(std::uint16_t keys) {
         g_list_shown = true;
         // The slots (28 items, 30 spells) or their stock (29, 31).
         const bool slots = eq == kEquipScreen || eq == kSpellScreen;
-        nav_kind(slots ? 14 : 15);
-        keys = slots ? equip_keys(keys, eq_ctl, fresh || clicked, eq == kEquipScreen ? 3 : 2)
-                     : stock_keys(keys, eq_ctl, fresh || clicked);
+        nav_kind(slots ? 14 : eq == kClassScreen ? 16 : 15);
+        keys = slots                ? equip_keys(keys, eq_ctl, fresh || clicked, eq == kEquipScreen ? 3 : 2)
+               : eq == kClassScreen ? class_keys(keys, eq_ctl, fresh || clicked)
+                                    : stock_keys(keys, eq_ctl, fresh || clicked);
         g_a_hold = false;
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
@@ -3337,6 +3506,15 @@ std::uint16_t filter(std::uint16_t keys) {
         // A click anywhere is A on the row lit, as in the confirmation (and
         // as a click was in these boxes before they took the pointer).
         keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (window_box(&list)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(5);
+        // A click on a choice is A once the hand is on it; elsewhere nothing
+        // (a stray click is not Yes to a class change).
+        // Held 4 polls: the class grid's box runs every second frame.
+        keys = list_keys(keys, list, fresh || clicked, false, kStockHold);
         g_a_hold = false;
     } else if (Facing face; facing_choice(&face)) {
         g_nav_gone = 0;
