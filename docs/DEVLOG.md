@@ -26227,3 +26227,77 @@ Checked headless: EB (Solea's menu) closed by a right click: the pointer to
 then the pointer to the sword on Aquila; DO, 80 moves of the pointer across
 towns: no return but the load's (the pointer not yet in the window: no move);
 the Japanese wm_menu closed: the pointer to its sword. Invariants unchanged.
+
+## Mouse control: the army roster in battle preparation (2026-12-08)
+
+Asked, on state 0324 (the army selection before a battle): "Cursor should
+select units, scroll wheel scrolls through units. Right click opens R menu.
+Middle click goes to free look (L)".
+
+The roster (src/kol_mouse.cpp `roster_view`, `roster_keys`): in battle
+preparation (`kol::battle_preparation()`), a panel at the screen's left,
+two columns of four units 40 pixels apart. Found from OAM: the lit unit's
+frame is four 8x8 priority-0 corners (tile 0x11F; the top left at 9 + 40 c,
+5 + 40 r, the other three flipped 22 pixels off), bobbing a pixel or two and
+sliding over ~4 frames to a new cell; each portrait two 16x16 sprites at
+16 + 40 c, 4 + 40 r and 20 + 40 r. The lit unit's place in the whole list is
+the move task's byte 0x0202A815 (row * 2 + column: 0, then 1 after Right,
+2 after Down, 8 after four Downs, when the list has scrolled a row). The
+panel is anchored to the wide view's left edge: its shift comes from
+`kol::ui_sprite_shift` on the frame's corner (-72 at 384 wide).
+
+- The pointer over a unit (a cell with a portrait, its 40 x 40 box) moves
+  the frame there through the game's D-pad, from the cell the frame stands
+  on: up the rows first going up, across first then down the column going
+  down (so the last, shorter row is never stepped past its end). Each key
+  held 4 polls (the roster misses a key held one frame), then a wait for
+  the lit byte to change and the frame to stand still on a cell for 2 polls.
+  Only cells shown are targets, so pointing never scrolls the list.
+- A click on a unit: A once the frame is on it (DISPATCH: the panel closes,
+  the map's cursor on the blue cells, which already follows the pointer; a
+  click there places the unit and the facing choice follows). A click
+  elsewhere does nothing.
+- The wheel: Up / Down a notch, the list scrolling past the panel's ends.
+- A right click: R while the roster is up (the row with Start Game). That
+  row is the battle command menu's kind (move task state 1, icons
+  0x1D7-0x1F2, the hand 0x114), but its first icon is two 8x16 halves: the
+  icon reader takes halves there in battle preparation only, so the battle's
+  own command menu is read as before. Hover lights an icon, a click is A.
+- The middle button (free since the camera's drag went to the right
+  button): L, anywhere, at the release. In the roster it is VIEW MODE (the
+  map's cursor follows the pointer there); a second middle click comes back.
+
+Checked headless on 0324_army_selection at 384x270: hover to Lechies
+(Right, Down), to the fourth row; the wheel down three rows (lit 6 -> 8 ->
+10 -> 12, the list scrolling) and up one; a click on Lechies (DISPATCH),
+then a click on a blue cell (placed, facing); a right click (Start Game's
+row), hover on its fourth icon (System lit, by Left round the end), a click
+(System's row); a middle click (VIEW MODE, the cursor following the
+pointer), a second (the roster back). Invariants unchanged (66e13ab2 /
+9054c456). The Japanese build compiles (0x0202A815 placed at 0x0202B1E5,
+derived from the task's block, which moved by 0x9D0 as its checked
+neighbours did); no Japanese roster state, so not run there.
+
+**The sword over the roster.** Asked: "In this interface, the sword cursor
+needs to be present". The pointer is the sword off the battle map only, and
+battle preparation counts as the battle once the map's cursor has been out
+(the latch that tells a scene from preparation): the first time in the
+roster the pointer was the sword, but after VIEW MODE or a DISPATCH it stayed
+the system's arrow (the window's log: "pointer the system's" after the
+cursor came out). Now the roster taking the last input poll (`g_roster_up`)
+makes it the sword whatever the latch says; in VIEW MODE and on the blue
+cells the game's hand follows the pointer, so the arrow there as on the
+battle map. Checked headless: roster (sword), middle click (arrow, VIEW
+MODE), middle click (the sword again). Invariants unchanged.
+
+**Then the sword in battle too.** Asked right after: "I changed my mind
+about something: Even in battle, show the cursor". With mouse control on,
+the pointer is now the sword everywhere: pointer_tick no longer asks whether
+the battle map is up, and the latch above (`g_pointer_cursor`,
+`g_pointer_story`), the six-poll settle between the two pointers and the
+roster's `g_roster_up` are gone. On the battle map the game's hand still
+follows the pointer, the sword over it; under a shader preset it is drawn
+into the picture as elsewhere. Mouse control off: the system's arrow, as
+before. Checked headless: B_rictor (the sword, the hand following to the
+cell under it), 0324 roster -> VIEW MODE -> roster (the sword throughout).
+Invariants unchanged.

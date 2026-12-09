@@ -61,6 +61,7 @@
     {0x0202A238u, 0x0202AC08u},   // exact; memory: tracks
     {0x0202A5B0u, 0x0202AF80u},   // exact; memory: region
     {0x0202A5F0u, 0x0202AFC0u},   // derived; memory: tracks
+    {0x0202A815u, 0x0202B1E5u},   // derived
     {0x0202A81Au, 0x0202B1EAu},   // derived; memory: confirmed
     {0x0202A81Cu, 0x0202B1ECu},   // derived; memory: confirmed
     {0x0202A82Eu, 0x0202B1FEu},   // derived; memory: confirmed

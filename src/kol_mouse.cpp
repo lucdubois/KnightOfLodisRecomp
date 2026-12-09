@@ -118,10 +118,11 @@
 //   click is A (the game's CHECK box, whose Yes / No the pointer takes), a
 //   long press its HELP, the wheel and the small arrows a column.
 // - The pointer itself (asked: "outside of battle and of the world map, the
-//   cursor is the world map sword"): off the battle map (where the game's
-//   own hand follows it) the system's arrow becomes the world map's sword,
-//   from the cartridge, at the game's pixel size, turning as the game turns
-//   it (pointer_tick). On the world map too, its own sword hidden while the
+//   cursor is the world map sword"; then "Even in battle, show the cursor"):
+//   with mouse control on, the system's arrow becomes the world map's sword
+//   everywhere, from the cartridge, at the game's pixel size, turning as the
+//   game turns it (pointer_tick); on the battle map the game's hand still
+//   follows it. On the world map too, its own sword hidden while the
 //   mouse moves it ("hide the in-game cursor ... we don't see the
 //   magnetism"; world_sword_hidden). Under a shader
 //   preset ("the cursor should be affected by the shader") it is drawn into
@@ -136,6 +137,14 @@
 //   list of units. I need the mouse to work in this interface"): the
 //   pointer over a unit moves the cursor to it, a click on one is A once
 //   the cursor is there, the wheel steps a row (the grid scrolls).
+// - The army roster in battle preparation (2026-12-08, asked: "Cursor
+//   should select units, scroll wheel scrolls through units. Right click
+//   opens R menu. Middle click goes to free look (L)"): the pointer over a
+//   unit moves the game's frame to it, a click on one is A (DISPATCH), the
+//   wheel steps a row (the list scrolls), a right click is R (the row with
+//   Start Game, which takes the pointer as the command menu does).
+// - The middle button is L, anywhere, at its release (the roster's VIEW
+//   MODE, and back).
 // - The facing at the end of a turn (2026-12-08, asked: "the position of
 //   the mouse relative to the character changes the selected direction"):
 //   while the game's four chevrons are over the unit, it turns toward the
@@ -172,7 +181,7 @@
 //
 // KOL_MOUSE_TEST="a-b:x,y;n:click;n:right;n:wheel,dy;a-b:pan,dx,dy;
 // a-b:look,dx,dy;a-b:pad,sx,sy;a-b:keys,kx,ky;n:down,x,y;n:move,x,y;
-// n:up,x,y;n:rdown,x,y;n:rup,x,y;n:swheel,dy;..." (headless runs) puts
+// n:up,x,y;n:rdown,x,y;n:rup,x,y;n:mid,x,y;n:swheel,dy;..." (headless runs) puts
 // the pointer at view pixel (x, y) from the a-th call of the cursor's task
 // after a state load to its b-th (a move at a), clicks (left, right) at the
 // n-th, turns the wheel by dy steps (+ up), drags by (dx, dy) view pixels a
@@ -181,7 +190,8 @@
 // natural scrolling (pad: SDL events, lifted after b), or holds pan
 // keys (kx, ky in -1..1) over calls a..b; down / move / up push SDL's own
 // left-button events at window point (x, y) at the n-th call, rdown / rup
-// the right button's, swheel a real wheel event.
+// the right button's, mid a middle click (down and up), swheel a real
+// wheel event.
 // Where the task does not run (a list is open) the input polls count on.
 // KOL_MOUSE_TRACE=1 logs each look for the cell, each move of the camera and
 // each step in a menu; KOL_MOUSE_NO_HOLD=1 lets the game's follow run (the
@@ -377,7 +387,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid, 17 the army roster
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -584,6 +594,33 @@ struct UnitGrid {
 };
 int g_grid_target = -1;        // the position the mouse chose
 bool g_grid_a = false;         // A once the cursor is on it (a click)
+// The battle preparation's army roster (states/0324_army_selection): a
+// panel at the screen's left (anchored to the wide view's left edge), two
+// columns of four units, 40 pixels apart. The lit unit's frame is four 8x8
+// corner sprites (tile 0x11F, priority 0: top left at 9 + 40 c, 5 + 40 r,
+// the others flipped 22 pixels away); they bob a pixel or two and slide
+// over ~4 frames to a new cell. Each unit's portrait is two 16x16 sprites
+// at 16 + 40 c, 4 + 40 r and 20 + 40 r. The lit unit's place in the whole
+// list is at 0x0202A815 (row * 2 + column; the list scrolls a row when the
+// cursor steps past the fourth). A: DISPATCH (placed on the blue cells), R:
+// the row with Start Game, L: VIEW MODE (the map's cursor free).
+constexpr std::uint32_t kRosterLit = usa(0x0202A815u);
+constexpr unsigned kRosterCorner = 0x11Fu;
+constexpr int kRosterCols = 2, kRosterRows = 4, kRosterStep = 40, kRosterX = 9, kRosterY = 5;
+struct Roster {
+    int lit = 0;          // the lit unit's place in the list
+    int place = -1;       // its cell on the panel (row * 2 + column), -1 while its frame moves
+    unsigned cells = 0;   // the cells with a unit's portrait
+    int dx = 0, dy = 0;   // the panel's shift in the wide view
+};
+int g_roster_target = -1;      // the cell the mouse chose
+bool g_roster_a = false;       // A once the frame is on it (a click)
+int g_roster_rest = 0;         // polls the frame has stood on one cell
+int g_roster_rest_place = -1;
+// The middle button: L (a press), from the event watch.
+std::atomic<unsigned> g_middle_presses{0};
+unsigned g_seen_middle = 0;
+int g_l_polls = 0;             // L held this many input polls more
 // The title's menu (NEW GAME, CONTINUE, QUEST MODE, SOUND;
 // EV_slot1_title_new_game): its cursor at 0x02031E90 (0-3); the sword beside
 // the lit row is two sprites, a 16x16 (tile 0x70) at x 64 and an 8x8 (tile
@@ -716,7 +753,7 @@ std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
 
 // Tests: the pointer at a view pixel, clicks, drags and pan keys.
-enum class TestKind { Pointer, Click, Right, Wheel, Pan, Look, PadScroll, Keys, Down, Move, Up, RDown, RUp, SWheel };
+enum class TestKind { Pointer, Click, Right, Wheel, Pan, Look, PadScroll, Keys, Down, Move, Up, RDown, RUp, SWheel, Mid };
 struct TestStep { long a, b; float x, y; TestKind kind; bool done = false; };   // done: an SDL event pushed (once:
 // the options menu's held state is loaded again at each change, and the calls count again from 0)
 std::vector<TestStep> g_test;
@@ -884,6 +921,12 @@ int on_event(void*, SDL_Event* e) {
                 } else if (g_right_held.exchange(false)) {
                     if (!g_right_drag.exchange(false)) g_right_presses.fetch_add(1);
                 }
+                break;
+            }
+            if (e->button.button == SDL_BUTTON_MIDDLE) {   // L at the release
+                put(e->button.windowID, e->button.x, e->button.y);
+                if (e->type == SDL_MOUSEBUTTONUP && setting_on(Setting::MouseControl) && !menu_takes())
+                    g_middle_presses.fetch_add(1);
                 break;
             }
             if (e->button.button != SDL_BUTTON_LEFT) break;
@@ -1216,6 +1259,19 @@ void test_tick() {
         }
         if (t.kind == TestKind::Click || t.kind == TestKind::Right) {
             if (g_calls == t.a) (t.kind == TestKind::Click ? g_presses : g_right_presses).fetch_add(1);
+            continue;
+        }
+        if (t.kind == TestKind::Mid) {   // a real SDL middle click (down and up) at a window point
+            if (g_calls != t.a || t.done) continue;
+            t.done = true;
+            for (int k = 0; k < 2; ++k) {
+                SDL_Event e{};
+                e.type = k == 0 ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+                e.button.button = SDL_BUTTON_MIDDLE;
+                e.button.x = static_cast<Sint32>(t.x);
+                e.button.y = static_cast<Sint32>(t.y);
+                SDL_PushEvent(&e);
+            }
             continue;
         }
         if (t.kind == TestKind::SWheel) {   // a real SDL wheel event (a mouse's: whole steps)
@@ -1594,7 +1650,10 @@ bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow, bool pieces
 
 bool command_menu(MenuRow* m) {
     const std::uint8_t task = bus_read_u8(kMoveTaskState);
-    if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, false)) return true;
+    // In battle preparation, R's row (Start Game first: an icon of two 8x16
+    // halves, then three 16x16; 0324_army_selection) is the same row.
+    if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, kol::battle_preparation()))
+        return true;
     // The battle's task byte keeps its last value on the world map.
     if (world_map_scene() && icon_row(m, kWorldIconFirst, kWorldIconEnd, true)) return true;
     const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
@@ -1618,6 +1677,9 @@ void nav_forget() {
     g_face_a = false;
     g_grid_target = -1;
     g_grid_a = false;
+    g_roster_target = -1;
+    g_roster_a = false;
+    g_roster_rest = 0;
     g_slot_target = -1;
     g_slot_a = false;
     g_slot_a_lit = false;
@@ -2312,6 +2374,138 @@ std::uint16_t grid_keys(std::uint16_t keys, const UnitGrid& g, bool pressed) {
     g_nav_polls = kNavHold - 1;
     if (g_trace)
         std::printf("mouse: grid %d units, cursor on %d (rows from %d), key %04x\n", g.count, g.pos, g.first_row, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// The army roster up now (battle preparation, its frame and portraits shown).
+bool roster_view(Roster* ro) {
+    if (!kol::battle_preparation()) return false;
+    const int lit = bus_read_u8(kRosterLit);
+    int corners = 0, tl_x = -1, tl_y = -1;
+    std::uint16_t tl[3] = {};
+    unsigned cells = 0;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || ((a2 >> 10) & 3u) != 0u) continue;   // shown, square, priority 0
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if ((a2 & 0x3FFu) == kRosterCorner && (a1 >> 14) == 0u) {
+            ++corners;
+            if ((a1 & 0x3000u) == 0u) {   // no flip: the top left
+                tl_x = x;
+                tl_y = y;
+                tl[0] = a0;
+                tl[1] = a1;
+                tl[2] = a2;
+            }
+        } else if ((a1 >> 14) == 1u && x >= 16 && (x - 16) % kRosterStep == 0 && y < 160 &&
+                   (y - 4) % kRosterStep == 0) {   // a portrait's top half
+            const int c = (x - 16) / kRosterStep, r = (y - 4) / kRosterStep;
+            if (c < kRosterCols && r < kRosterRows) cells |= 1u << (r * kRosterCols + c);
+        }
+    }
+    if (corners < 4 || tl_x < 0 || cells == 0u) return false;
+    ro->lit = lit;
+    ro->cells = cells;
+    ro->dx = ro->dy = 0;
+    kol::ui_sprite_shift(tl[0], tl[1], tl[2], &ro->dx, &ro->dy);
+    // The frame at rest on a cell (within its bob), else moving.
+    const int c = (tl_x - kRosterX + kRosterStep / 2) / kRosterStep, r = (tl_y - kRosterY + kRosterStep / 2) / kRosterStep;
+    ro->place = -1;
+    if (c >= 0 && c < kRosterCols && r >= 0 && r < kRosterRows && std::abs(tl_x - (kRosterX + c * kRosterStep)) <= 3 &&
+        std::abs(tl_y - (kRosterY + r * kRosterStep)) <= 3)
+        ro->place = r * kRosterCols + c;
+    return true;
+}
+
+// The cell under the pointer on the roster's panel (only one with a unit), or -1.
+int roster_under_pointer(const Roster& ro) {
+    int nx = 0, ny = 0;
+    if (!pointer_native(&nx, &ny)) return -1;
+    nx -= ro.dx;
+    ny -= ro.dy;
+    // Each cell's box: 40 by 40 round its frame (from 2 pixels left of and above it).
+    const int x = nx - (kRosterX - 2), y = ny - (kRosterY - 2);
+    if (x < 0 || y < 0 || x >= kRosterCols * kRosterStep || y >= kRosterRows * kRosterStep) return -1;
+    const int p = (y / kRosterStep) * kRosterCols + x / kRosterStep;
+    return (ro.cells >> p) & 1u ? p : -1;
+}
+
+// While the roster is up: the pointer over a unit moves the frame there
+// (through the game's D-pad; down: across first, then down the column, so
+// the last, shorter row is never stepped into past its end; up: the rows
+// first), a click on a unit is A once the frame is on it, the wheel steps a
+// row (the list scrolls past the panel's ends).
+std::uint16_t roster_keys(std::uint16_t keys, const Roster& ro, bool pressed) {
+    if (ro.place >= 0 && ro.place == g_roster_rest_place) {
+        ++g_roster_rest;
+    } else {
+        g_roster_rest = 0;
+        g_roster_rest_place = ro.place;
+    }
+    const int over = roster_under_pointer(ro);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (over >= 0) g_roster_target = over;
+    }
+    if (pressed && over >= 0) {
+        g_roster_target = over;
+        g_roster_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld roster click on %d\n", g_calls, over);
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (ro.lit == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_roster_target = -1;
+                g_roster_a = false;
+                if (g_trace) std::printf("mouse: roster frame stuck on %d, choice dropped\n", ro.lit);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        g_roster_rest = 0;   // the frame may still be at the old cell for a frame
+        return keys;
+    }
+    if (g_roster_rest < 2) return keys;   // wait for the frame to stand on its cell
+    const int wheel = g_wheel.exchange(0);
+    std::uint16_t key = 0;
+    if (wheel != 0) {   // the wheel takes over from the pointer
+        g_roster_target = -1;
+        g_roster_a = false;
+        key = wheel > 0 ? kKeyUp : kKeyDown;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_roster_target >= 0 && g_roster_target != ro.place) {
+        const int r = ro.place / kRosterCols, c = ro.place % kRosterCols;
+        const int tr = g_roster_target / kRosterCols, tc = g_roster_target % kRosterCols;
+        if (tr < r)
+            key = kKeyUp;
+        else if (tc != c)
+            key = tc > c ? kKeyRight : kKeyLeft;
+        else
+            key = kKeyDown;
+    } else {
+        if (g_roster_target == ro.place && g_roster_a) {
+            g_a_polls = kStockHold;
+            if (g_trace) std::printf("mouse: roster A on %d (unit %d)\n", ro.place, ro.lit);
+        }
+        g_roster_target = -1;
+        g_roster_a = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = ro.lit;
+    g_nav_polls = kStockHold - 1;
+    if (g_trace)
+        std::printf("mouse: roster unit %d on cell %d (shift %d,%d), key %04x\n", ro.lit, ro.place, ro.dx, ro.dy, key);
     return static_cast<std::uint16_t>(keys & ~key);
 }
 
@@ -3470,12 +3664,10 @@ bool on_world_task(std::uint32_t wm) {
 
 // ---------------------------------------------------------------------------
 // The pointer: the world map's sword (asked 2026-12-08: "outside of battle and
-// of the world map, the cursor is the world map sword"). On the battle map the
-// game's own cursor follows the pointer (the hand), and the system's arrow
-// stays; everywhere else (the title, Organize and its screens, shops, status
-// windows, story scenes, our options menu, and since asked the world map,
-// whose own sword is hidden while the mouse moves it) the
-// pointer is the sword, at the game's pixel size, held by its tip as the world
+// of the world map, the cursor is the world map sword"; then the world map,
+// whose own sword is hidden while the mouse moves it; then "Even in battle,
+// show the cursor": everywhere, with mouse control on, the game's hand
+// following it on the battle map as before). The pointer is the sword, at the game's pixel size, held by its tip as the world
 // map's is (kSwordTip: the art's pixel (1, 1)), and turning as the game turns
 // it.
 // - Its picture is the cartridge's: the world map's sprite archive
@@ -3486,9 +3678,6 @@ bool on_world_task(std::uint32_t wm) {
 // - The turn (measured on DO_overworld, OAM 0 each frame): frames 0-3 shown
 //   13, 7, 13, 7 frames of the game's 40 (tilted, turning, edge on, turning
 //   back), so 2/6, 1/6, 2/6, 1/6 of 2/3 s.
-// - The battle map is kol_widescreen's verdict (its layer layout, spells and
-//   banners included) less story events (a scene on a map is not a battle;
-//   preparation's NAVI script is). A change holds kPointerSettle polls before the pointer follows (a fade between).
 // - Under a shader preset the sword is drawn into the picture the preset runs
 //   on (gbarecomp g_present_pointer_provider), so the CRT's mask and curve
 //   fall on it as on the game; the system's pointer is hidden over the
@@ -3503,7 +3692,6 @@ constexpr int kSwordFrames = 4;
 constexpr int kSwordTipPixel = 8 - kSwordTip;   // the tip in the 16x16 sprite: (1, 1)
 constexpr std::uint32_t kSwordTurnMs = 667;                                  // 40 frames
 constexpr std::uint32_t kSwordFrameEnd[kSwordFrames] = {222, 333, 556, 667};  // ms into the turn
-constexpr int kPointerSettle = 6;
 constexpr int kPointerMaxScale = 8;
 SDL_Cursor* g_sword_cursors[kSwordFrames] = {};
 int g_sword_scale = 0;                       // the scale they were made at (0: none)
@@ -3511,9 +3699,6 @@ bool g_sword_unreadable = false;
 int g_pointer_shown = 0;                     // 0 the system's, 1 the sword
 bool g_pointer_hidden = false;               // SDL_ShowCursor off (the sword drawn in the picture)
 int g_pointer_frame = -1;                    // the sword's frame set
-int g_pointer_want = 0, g_pointer_held = 0;  // the kind wanted and the polls it held
-bool g_pointer_cursor = false;               // the battle map's cursor was out on these layers
-bool g_pointer_story = false;                // a story event at the last poll
 std::atomic<bool> g_pointer_in_picture{false};      // the sword drawn in the picture (a shader preset)
 std::atomic<std::uint64_t> g_preset_present_at{0};  // the last present through a preset, + 1 (0: none yet)
 
@@ -3647,31 +3832,7 @@ void warp_to_world_sword();
 // Once a poll: the pointer the screen wants, the sword's frame for the time.
 void pointer_tick() {
     const bool on = setting_on(Setting::MouseControl);
-    int want = 0;
-    if (on) {
-        // A story event on the battle map's layers (a scene, a talk) is a
-        // battle only once the map's cursor is out in it (preparation's NAVI
-        // script, then deployment: BN); a scene's stays in (EW, HJ). Latched
-        // until the layers change or a story event starts, as the battle's
-        // menus put the cursor away.
-        const bool layout = is_battle_scene(), story = story_event();
-        if (!layout || (story && !g_pointer_story)) g_pointer_cursor = false;
-        if (layout && bus_read_u8(kCursorOut) == 1u) g_pointer_cursor = true;
-        g_pointer_story = story;
-        const bool battle = layout && (!story || g_pointer_cursor);
-        // The world map too (asked: "keep the sword cursor that replaces the
-        // real cursor, and hide the in-game cursor. That way we don't see the
-        // magnetism"): the game's sword is hidden instead (world_sword_hidden).
-        want = menu_is_open() || !battle ? 1 : 0;
-    }
-    if (want == g_pointer_want) {
-        ++g_pointer_held;
-    } else {
-        g_pointer_want = want;
-        g_pointer_held = 1;
-    }
-    int shown = g_pointer_shown;
-    if (!on || g_pointer_held >= kPointerSettle || menu_is_open()) shown = want;
+    int shown = on ? 1 : 0;   // the sword everywhere (the battle map too, asked 2026-12-08)
     if (shown == 1) {
         const int scale = pointer_scale();
         if (scale <= 0) return;
@@ -3814,8 +3975,11 @@ std::uint16_t filter(std::uint16_t keys) {
     const unsigned rights = g_right_presses.load();
     const bool right = rights != g_seen_right;
     g_seen_right = rights;
+    const unsigned middles = g_middle_presses.load();
+    const bool middle = middles != g_seen_middle;
+    g_seen_middle = middles;
     if (!setting_on(Setting::MouseControl) || menu_is_open()) {
-        g_a_polls = g_b_polls = g_r_polls = 0;
+        g_a_polls = g_b_polls = g_r_polls = g_l_polls = 0;
         g_a_hold = false;
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
@@ -3833,6 +3997,7 @@ std::uint16_t filter(std::uint16_t keys) {
     bool plain = false;   // none of the boxes the mouse knows is up
     bool paging = false;  // the paging arrows took the input (a swipe is theirs)
     bool roaming = false; // the world map's sword took it (a right click is R)
+    bool on_roster = false; // the army roster took it (a right click is R)
     if (command_menu(&row)) {
         g_nav_gone = 0;
         nav_kind(1);
@@ -3894,6 +4059,13 @@ std::uint16_t filter(std::uint16_t keys) {
         g_wheel.store(0);
         keys = facing_keys(keys, face, fresh || clicked);
         g_a_hold = false;
+    } else if (Roster ro; roster_view(&ro)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(17);
+        keys = roster_keys(keys, ro, fresh || clicked);
+        g_a_hold = false;
+        on_roster = true;
     } else if (UnitGrid grid; unit_grid(&grid)) {
         g_nav_gone = 0;
         g_list_shown = true;
@@ -3982,7 +4154,9 @@ std::uint16_t filter(std::uint16_t keys) {
     // The right button: B, anywhere (backs out of a menu, as the pad's B);
     // R on an empty cell while browsing the map.
     if (right) {
-        if (roaming || (plain && right_click_is_r()))
+        if (on_roster)
+            g_r_polls = kStockHold;   // the roster misses a key held one frame
+        else if (roaming || (plain && right_click_is_r()))
             g_r_polls = kClickPolls;
         else
             g_b_polls = kClickPolls;
@@ -3994,6 +4168,12 @@ std::uint16_t filter(std::uint16_t keys) {
     if (g_r_polls > 0) {
         keys = static_cast<std::uint16_t>(keys & ~0x100u);
         --g_r_polls;
+    }
+    // The middle button: L, anywhere (the roster's VIEW MODE and back).
+    if (middle) g_l_polls = kStockHold;
+    if (g_l_polls > 0) {
+        keys = static_cast<std::uint16_t>(keys & ~kKeyL);
+        --g_l_polls;
     }
     return keys;
 }
@@ -4041,6 +4221,10 @@ void parse_test() {
         } else if (std::sscanf(e, "%ld:rdown,%f,%f", &t.a, &t.x, &t.y) == 3) {
             t.b = t.a;
             t.kind = TestKind::RDown;
+            g_test.push_back(t);
+        } else if (std::sscanf(e, "%ld:mid,%f,%f", &t.a, &t.x, &t.y) == 3) {
+            t.b = t.a;
+            t.kind = TestKind::Mid;
             g_test.push_back(t);
         } else if (std::sscanf(e, "%ld:rup,%f,%f", &t.a, &t.x, &t.y) == 3) {
             t.b = t.a;
