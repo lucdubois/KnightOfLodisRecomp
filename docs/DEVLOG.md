@@ -26301,3 +26301,92 @@ into the picture as elsewhere. Mouse control off: the system's arrow, as
 before. Checked headless: B_rictor (the sword, the hand following to the
 cell under it), 0324 roster -> VIEW MODE -> roster (the sword throughout).
 Invariants unchanged.
+
+## Mouse control: the shop (2026-12-08)
+
+Asked, on state 0325 (a town's shop, its MENU): "New state in a shop. Make
+mouse mode work there". Every screen of the shop now takes the pointer, from
+the MENU through Buy, Sell and Hire to the end of each (src/kol_mouse.cpp,
+box kinds 18 to 24). Off the battle map a click counts at the press (the
+`fresh` count; `clicked` only counts on the battle map), so every shop
+branch takes either.
+
+- **The MENU** (Buy / Sell / Hire / Exit) and Buy's Item / Spellbook: a
+  framed box on BG0 (`kShopFrame`: tiles 0x3D1-0x3D8, so `FrameTiles` gained
+  a background). Hover lights a row, a click on it is A; elsewhere, A on the
+  row lit, as in the other framed boxes.
+- **The Buy and Sell lists** (`shop_list`, `shop_list_keys`): the block at
+  [0x02029CAC] (+0x498 tab, +0x499 tabs, +0x49A count, +0x1F0+tab the row
+  lit, +0x1F8+tab the scroll, +0x49C state: 3 the list, 2 while a tab
+  turns). Six rows 16 apart from y 32, the tabs 16x16 at x 8 + 16 t, y 16,
+  the hand (tile 0x118) left of the lit row. Hover lights an item, a click
+  on it is A (the quantity), a click on a tab turns to it (Right / Left,
+  then two polls for the tab's ids, written a frame late), the wheel steps
+  the items. A tab's turn lets the list go for a poll or two: the list's
+  kind is kept through state 2 and four polls of state 3.
+- **The number** (quantity to buy or sell, Hire's level; `shop_number`): its
+  digit's arrow (tile 0x11B, unflipped, x 180-239, y 60-76). The wheel is
+  Up / Down, a click is A. Not under the name entry (its scroll arrow sits
+  there).
+- **Messages** (`shop_navi_up`): the NAVI line (BG3's window, tile 0x11 at
+  (1,2)), and the keeper's words over the list, whose box is not BG3's:
+  the block's state 5 ("That item is equipped or out of stock.", the NAVI
+  too), 0xB while the price question types, 0xC and 0xD ("Thank you. Do you
+  want to sell anything else?"), counted only straight after the list's own
+  boxes (the block outlives the list). A click is A, nothing else. Checked
+  before the number: the NAVI comes over it, and the number takes no key
+  until it closes. Not when the game's hand is out at priority 0
+  (`choice_hand_up`): the same window then asks a question with its own
+  Yes / No.
+- **The price question** (`shop_yes_no`, state 0xB): Yes / No side by side,
+  the hand (priority 0) at y 54, x 93 or 133. Hover and click as any Yes /
+  No.
+- **Hire's class list** (CLASS: Soldier, Fairy...): the framed box with rows
+  32 apart (a portrait 16x16 beside each row).
+- **Hire's element picker** (`element_picker`, `element_keys`): four icons
+  in two rows of two, 16 apart (Wind, Fire / Earth, Water), the lit one in
+  four corner brackets (tile 0x11F, the top left resting at 182 + 16 c,
+  86 + 16 r, pulsing 2 px), no wrap. Hover moves the brackets (across
+  first), a click on an icon is A once lit, the wheel steps the four in
+  reading order; a click elsewhere does nothing.
+- **Hire's name entry** (`name_grid`, `name_keys`): ten columns on BG1 in a
+  frame (corners 0x11-0x14 at map (4,7), (25,7), (4,18), (25,18)), five rows
+  shown of ten, the hand (tile 0x114, 16x16) over the lit character at
+  x 40 + 16 c (128 + 16 (c - 5) past the gap), y 54 + 16 r, bobbing 2 px.
+  The rows scroll when the hand goes past the top or bottom one. Each
+  character is drawn into its own pair of tiles, so a cell with no pixel set
+  is blank (after Z and z, in the punctuation rows) and is no target. The
+  last row's END spans the two right columns (the hand at x 184). Hover
+  moves the hand (up or down first, then across: the game jumps the
+  blanks), a click on a character is A once the hand is on it (typed, or
+  END), a right click is B (backspace), the wheel is Up / Down (a notch that
+  scrolls the rows leaves the hand still: it waits 4 polls, not for the hand
+  to move). A click on no character does nothing.
+- **Choices one under the other in a dialog** (`dialog_choices`): Hire's
+  "Is the name "A" OK?" and "Hire?" (beside the keeper's portrait). The
+  dialog's frame round the game's hand (priority 0), the text on BG2 in
+  lines 16 high; a line is a choice when it has ink just right of the
+  hand's two columns and none in them (the question has some there), two
+  at least. `yes_no_box` (side by side) had read "Hire?"'s Yes as its No
+  (the hand where that No goes), so a click on No was Yes, and hover did
+  nothing. Now hover moves the hand, a click on a choice takes it, a click
+  elsewhere does nothing (a stray click is not Yes to spending).
+
+Checked headless at 384x270 (states T_shop_buy_list, T_shop_sell_list,
+T_shop_hire_list saved from 0325): a whole purchase by mouse (tab by click,
+item, NAVI, quantity 2 by the wheel, Yes; funds 85825 -> 80905, back on the
+list), a whole sale (an equipped item refused by the keeper's words, then a
+free one, quantity 2; 85825 -> 86305, "anything else?", back on the list),
+and a whole hire (class Fairy by hover, the level NAVI's two pages, the
+level box, element Fire by hover, the wheel and a click, the name "Ab" then
+backspace to "A", ten wheel notches to END, Yes to the name, Yes to "Hire?";
+85825 -> 84525), and No to "Hire?" (funds unchanged). The MENU on 0325:
+hover to Hire, a click opens its NAVI. All four runs FULLY_STATIC, 0
+misses; the invariants unchanged (66e13ab2, 9054c456); the Japanese program
+builds (not tried in the Japanese game: its name entry is a kana grid that
+`name_grid` will not recognise, so a click there is A, as before).
+
+New test step: `KOL_MOUSE_TEST="a-b:gba,MASK"` holds the GBA pad bits MASK
+(hex: A 1, B 2, Right 10, Left 20, Up 40, Down 80) from poll a to b through
+the mouse's own key filter (an input replay overrides the filter's keys).
+With KOL_MOUSE_TRACE=1 a change of box kind prints `box kind A -> B`.

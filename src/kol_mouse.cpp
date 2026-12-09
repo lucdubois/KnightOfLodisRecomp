@@ -387,7 +387,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid, 17 the army roster
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid, 17 the army roster, 18 a shop's list, 19 its Yes / No, 20 a shop's number, 21 a shop's NAVI line (or its keeper's words), 22 Hire's element picker, 23 its name entry, 24 choices one under the other in a dialog
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -613,6 +613,32 @@ struct Roster {
     unsigned cells = 0;   // the cells with a unit's portrait
     int dx = 0, dy = 0;   // the panel's shift in the wide view
 };
+// A shop (0325_shop; the layers' layout BGCNT 2E03 / 2D0A / 2B08 / 2A09, mode
+// 0). The Buy and Sell lists are one work block, its pointer at 0x02029CAC
+// (memory kol-shop-equip): +0x498 the open tab, +0x499 the tabs, +0x49A the
+// tab's items, +0x49C the state (3 the list, 5 the NAVI line, 8 Buy's
+// quantity, 6 Sell's, 0x0B the "1 Leather Hat for 180 Goth?" box, 0x0D
+// "anything else?"), +0x1F0 + tab the lit row among those shown, +0x1F8 +
+// tab the rows scrolled; 2 while a tab turns. Tabs: 16x16 sprites at 8 + 16 t, y 16 (Left /
+// Right); rows 16 apart from y 32, six shown (Up / Down, scrolling past the
+// ends); the hand (tile 0x118) at x -4..0, y 36 + 16 row.
+constexpr std::uint32_t kShopBlock = usa(0x02029CACu);
+constexpr int kShopRowsShown = 6, kShopRowY = 32, kShopTabX = 8, kShopTabY = 16, kShopListRight = 160;
+// The quantity's box (and Hire's level): one digit's arrow (tile 0x11B, not
+// flipped) at x 180 or more, y 60..76.
+constexpr unsigned kNumberArrow = 0x11Bu;
+// The confirmation's box: sprites, its hand (0x118, priority 0) at y 54, x
+// 93 on Yes, 133 on No (bobbing 2).
+constexpr int kShopYesX = 93, kShopNoStep = 40, kShopYesNoY = 54;
+struct ShopList {
+    int tab = 0, tabs = 0, count = 0, lit = 0, scroll = 0, shown = 0;
+    int dx = 0, dy = 0;
+};
+int g_shop_tab_target = -1;    // the tab a click chose
+int g_shop_settle = 0;         // polls to wait after a tab turned (its ids are written a frame late)
+int g_name_settle = 0;          // polls the name entry waits after a wheel step (the rows may scroll, the hand stays)
+int g_shop_list_gone = 99;     // polls since the list was last read (after a tab's turn, a frame or two)
+constexpr int kShopListGrace = 4;
 int g_roster_target = -1;      // the cell the mouse chose
 bool g_roster_a = false;       // A once the frame is on it (a click)
 int g_roster_rest = 0;         // polls the frame has stood on one cell
@@ -753,7 +779,7 @@ std::atomic<int> g_wheel{0};
 float g_wheel_rest = 0.0f;     // part of a step not yet taken (event thread)
 
 // Tests: the pointer at a view pixel, clicks, drags and pan keys.
-enum class TestKind { Pointer, Click, Right, Wheel, Pan, Look, PadScroll, Keys, Down, Move, Up, RDown, RUp, SWheel, Mid };
+enum class TestKind { Pointer, Click, Right, Wheel, Pan, Look, PadScroll, Keys, Down, Move, Up, RDown, RUp, SWheel, Mid, Gba };
 struct TestStep { long a, b; float x, y; TestKind kind; bool done = false; };   // done: an SDL event pushed (once:
 // the options menu's held state is loaded again at each change, and the calls count again from 0)
 std::vector<TestStep> g_test;
@@ -1244,10 +1270,12 @@ void forget_on_state_load() {
 }
 
 bool g_test_keys = false;
+std::uint16_t g_test_gba = 0;   // pad keys a test holds this poll ("a-b:gba,mask")
 
 void test_tick() {
     g_test_pan_x = g_test_pan_y = 0.0f;
     g_test_drag = false;
+    g_test_gba = 0;
     if (g_test_keys) {
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
@@ -1340,6 +1368,10 @@ void test_tick() {
             g_test_drag = true;
             g_test_look_x += t.x;
             g_test_look_y += t.y;
+            continue;
+        }
+        if (t.kind == TestKind::Gba) {
+            if (g_calls >= t.a && g_calls <= t.b) g_test_gba = static_cast<std::uint16_t>(g_test_gba | static_cast<unsigned>(t.x));
             continue;
         }
         if (t.kind == TestKind::Keys) {
@@ -1680,6 +1712,9 @@ void nav_forget() {
     g_roster_target = -1;
     g_roster_a = false;
     g_roster_rest = 0;
+    g_shop_tab_target = -1;
+    g_shop_settle = 0;
+    g_name_settle = 0;
     g_slot_target = -1;
     g_slot_a = false;
     g_slot_a_lit = false;
@@ -1703,7 +1738,10 @@ void nav_forget() {
 }
 
 void nav_kind(int kind) {
-    if (g_nav_kind != kind) nav_forget();
+    if (g_nav_kind != kind) {
+        if (g_trace) std::printf("mouse: call=%ld box kind %d -> %d\n", g_calls, g_nav_kind, kind);
+        nav_forget();
+    }
     g_nav_kind = kind;
 }
 
@@ -1846,10 +1884,16 @@ bool battle_list(ListView* l) {
     return false;
 }
 
-// A box framed on BG3 (the corners and sides' tiles).
+// A box framed on a background (BG3 but the shop's; the corners and sides' tiles).
 struct FrameTiles {
     unsigned top_left, top_right, bottom_left, bottom_right, left, right;
+    int bg = 3;
 };
+// A background's scroll (its 512-pixel range).
+void bg_scroll(int bg, int* hofs, int* vofs) {
+    *hofs = bus_read_u16(0x04000010u + 4u * static_cast<unsigned>(bg)) & 0x1FF;
+    *vofs = bus_read_u16(0x04000012u + 4u * static_cast<unsigned>(bg)) & 0x1FF;
+}
 constexpr FrameTiles kDialogFrame{kFrameTopLeft, kFrameTopRight, kFrameBottomLeft, kFrameBottomRight, kFrameLeft,
                                   kFrameRight};
 // The windows' frame (the SUPPLY list's and the Switch / Quantity box over
@@ -1865,15 +1909,21 @@ constexpr FrameTiles kMenuFrame{0x09u, 0x0Au, 0x0Bu, 0x0Cu, 0x0Fu, 0x10u};
 // right, 0x1B bottom left, 0x1C bottom right, 0x1D top, 0x1E bottom, 0x1F
 // left, 0x20 right; its hand is the block's 16x8 (tile 0x2F8).
 constexpr FrameTiles kCheckFrame{0x19u, 0x1Au, 0x1Bu, 0x1Cu, 0x1Fu, 0x20u};
+// A shop's MENU (Buy / Sell / Hire / Exit; 0325_shop), on BG0: 0x3D1 top
+// left, 0x3D2 top right, 0x3D3 bottom left, 0x3D4 bottom right, 0x3D5 top,
+// 0x3D6 bottom, 0x3D7 left, 0x3D8 right; its text on BG1, its hand the
+// lists' 16x8 (tile 0x118), rows 16 apart.
+constexpr FrameTiles kShopFrame{0x3D1u, 0x3D2u, 0x3D3u, 0x3D4u, 0x3D7u, 0x3D8u, 0};
 
-// The box on BG3 (a 256x256 map) in frame f round the screen pixel (px, py):
-// its frame's tiles in box[] (left, top, right, bottom columns and rows of
-// the map). False when no such box is round it.
+// The box on the frame's background (a 256x256 map) in frame f round the
+// screen pixel (px, py): its frame's tiles in box[] (left, top, right, bottom
+// columns and rows of the map). False when no such box is round it.
 bool frame_round(const FrameTiles& f, int px, int py, int box[4]) {
-    const unsigned cnt = bus_read_u16(0x0400000Eu);
+    const unsigned cnt = bus_read_u16(0x04000008u + 2u * static_cast<unsigned>(f.bg));
     if (cnt & 0xC000u) return false;   // a 256x256 map only (the boxes')
     const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
-    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    int hofs = 0, vofs = 0;
+    bg_scroll(f.bg, &hofs, &vofs);
     auto tile = [&](int c, int r) {
         return bus_read_u16(map + static_cast<std::uint32_t>(((r & 31) * 32 + (c & 31)) * 2)) & 0x3FFu;
     };
@@ -1900,7 +1950,8 @@ bool frame_round(const FrameTiles& f, int px, int py, int box[4]) {
 // no such box is round it.
 bool box_round_hand(const FrameTiles& f, std::uint16_t a0, std::uint16_t a1, std::uint16_t a2, ListView* l,
                     int in[4]) {
-    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    int hofs = 0, vofs = 0;
+    bg_scroll(f.bg, &hofs, &vofs);
     const int hx = static_cast<int>(a1 & 0x1FFu), hy = static_cast<int>(a0 & 0xFFu);
     // From the tile the hand's tip points into, out to the frame.
     int box[4];
@@ -1940,6 +1991,79 @@ bool confirm_box(ListView* l) {
     return false;
 }
 
+// Choices one under the other in a dialog box, under its question (a
+// shop's "Hire?" Yes / No beside the keeper's portrait, T_shop_hire_list):
+// the game's hand (tile 0x118, priority 0) two columns left of the lit
+// one, the text on BG2 in lines 16 high from the box's second tile row. A
+// line is a choice when it has ink just right of the hand's two columns
+// and none in them (the question has some there); two of them at least,
+// with the hand's line. yes_no_box read this one's Yes as a side-by-side
+// No (the hand where that No's goes), so a click on No was Yes.
+bool dialog_choices(ListView* l) {
+    int hx = -1, hy = -1, k = 0;
+    std::uint16_t a0 = 0, a1 = 0, a2 = 0;
+    for (; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        a0 = bus_read_u16(o);
+        a1 = bus_read_u16(o + 2);
+        a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != 0x118u || ((a2 >> 10) & 3u) != 0u || (a0 >> 14) != 1u ||
+            (a1 >> 14) != 0u)
+            continue;
+        hx = a1 & 0x1FF;
+        hy = a0 & 0xFF;
+        break;
+    }
+    if (hx < 0 || hx >= 240) return false;
+    int box[4];
+    if (!frame_round(kDialogFrame, hx + 16, hy + 4, box)) return false;
+    int hofs = 0, vofs = 0;
+    bg_scroll(3, &hofs, &vofs);
+    const int text_top = (box[1] + 1) * 8 - vofs;   // the first line's top
+    if (hy - 6 < text_top || (hy - 6 - text_top) % 16 != 0) return false;
+    const int hand_line = (hy - 6 - text_top) / 16, lines = (box[3] - box[1] - 1) / 2;
+    if (hand_line >= lines) return false;
+    // The text, on BG2.
+    const std::uint16_t cnt = bus_read_u16(0x0400000Cu);
+    if (cnt & 0xC080u) return false;   // a 256x256 map, 16 colours
+    const std::uint32_t map = 0x06000000u + ((cnt >> 8) & 31u) * 0x800u;
+    const std::uint32_t chars = 0x06000000u + ((cnt >> 2) & 3u) * 0x4000u;
+    int th = 0, tv = 0;
+    bg_scroll(2, &th, &tv);
+    auto ink = [&](int c, int r) {
+        const std::uint32_t t = bus_read_u16(map + static_cast<std::uint32_t>(((r & 31) * 32 + (c & 31)) * 2)) & 0x3FFu;
+        for (std::uint32_t i = 0; i < 32; i += 4)
+            if (bus_read_u32(chars + t * 32u + i) != 0u) return true;
+        return false;
+    };
+    const int tc = (hx + 18 + th) >> 3;   // the choice's first column, past the hand's two
+    auto choice = [&](int line) {
+        const int tr = (text_top + 16 * line + tv) >> 3;
+        bool text = false;
+        for (int r = tr; r < tr + 2; ++r) {
+            if (ink(tc - 2, r) || ink(tc - 1, r)) return false;
+            text = text || ink(tc, r) || ink(tc + 1, r);
+        }
+        return text;
+    };
+    if (!choice(hand_line)) return false;
+    int first = hand_line, last = hand_line;
+    while (first > 0 && choice(first - 1)) --first;
+    while (last + 1 < lines && choice(last + 1)) ++last;
+    if (last == first) return false;   // one line: yes_no_box's (side by side), or not a choice
+    int dx = 0, dy = 0;
+    kol::ui_sprite_shift(a0, a1, a2, &dx, &dy);
+    l->rows = l->shown = last - first + 1;
+    l->first = 0;
+    l->lit = hand_line - first;
+    l->x0 = hx + dx;
+    l->x1 = box[2] * 8 - hofs + dx;
+    l->y0 = text_top + 16 * first + dy;
+    l->row_h = 16;
+    l->col_w = 0;
+    return true;
+}
+
 // A Yes / No box (quest mode's "Explore this stage?"): two choices side by
 // side on the line the hand is on, in any of the frames, the hand at the
 // game's own place for the first or the second (see kYesNoX); false when
@@ -1947,12 +2071,13 @@ bool confirm_box(ListView* l) {
 bool yes_no_box(ListView* l) {
     std::uint16_t h[8][3];
     const int n = list_hands(h, 8);
-    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
     for (int i = 0; i < n; ++i) {
         const int hx = h[i][1] & 0x1FF, hy = h[i][0] & 0xFF;
         for (const FrameTiles* f : {&kWindowFrame, &kDialogFrame, &kMenuFrame}) {
             int box[4];
             if (!frame_round(*f, hx + 16, hy + 4, box)) continue;
+            int hofs = 0, vofs = 0;
+            bg_scroll(f->bg, &hofs, &vofs);
             const int left = box[0] * 8 - hofs, top = box[1] * 8 - vofs;
             if (hy - top != kYesNoY) continue;
             const int d = hx - left - kYesNoX;
@@ -1984,28 +2109,50 @@ bool yes_no_box(ListView* l) {
 bool framed_box(ListView* l) {
     std::uint16_t h[8][3];
     const int n = list_hands(h, 8);
-    int best_area = 1 << 30, best_in[4] = {};
+    int best_area = 1 << 30, best_in[4] = {}, best_bg = 3, best_hand = -1;
     bool found = false;
     for (int i = 0; i < n; ++i)
-        for (const FrameTiles* f : {&kDialogFrame, &kWindowFrame, &kMenuFrame}) {
+        for (const FrameTiles* f : {&kDialogFrame, &kWindowFrame, &kMenuFrame, &kShopFrame}) {
             ListView v;
             int in[4];
             if (!box_round_hand(*f, h[i][0], h[i][1], h[i][2], &v, in)) continue;
             const int area = (in[2] - in[0] + 1) * (in[3] - in[1] + 1);
             if (area >= best_area) continue;
             best_area = area;
+            best_bg = f->bg;
+            best_hand = i;
             std::memcpy(best_in, in, sizeof in);
             *l = v;
             found = true;
         }
     if (!found) return false;
-    const int hofs = bus_read_u16(0x0400001Cu) & 0x1FF, vofs = bus_read_u16(0x0400001Eu) & 0x1FF;
+    int hofs = 0, vofs = 0;
+    bg_scroll(best_bg, &hofs, &vofs);
     int inside = 0;
     for (int i = 0; i < n; ++i) {
         const int c = ((h[i][1] & 0x1FF) + 16 + hofs) >> 3, r = ((h[i][0] & 0xFF) + 4 + vofs) >> 3;
         if (c >= best_in[0] - 1 && c <= best_in[2] + 1 && r >= best_in[1] && r <= best_in[3]) ++inside;
     }
-    return inside == 1;
+    if (inside != 1) return false;
+    // A shop's Hire list (CLASS: Soldier, Fairy, ...; T_shop_hire_list): rows
+    // 32 apart, a class's portrait (16x16) 24 to 27 right of the hand and 12 above.
+    if (best_bg == 0) {
+        const int hx = h[best_hand][1] & 0x1FF, hy = h[best_hand][0] & 0xFF;
+        for (int k = 0; k < 128; ++k) {
+            const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+            const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2);
+            if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || (a1 >> 14) != 1u) continue;
+            const int px = static_cast<int>(a1 & 0x1FF) - hx;   // the hand bobs 3 sideways
+            if (px < 24 || px > 27 || (a0 & 0xFF) != hy - 12) continue;
+            l->rows = l->shown = l->rows / 2;
+            l->row_h = 32;
+            int sx = 0, sy = 0;
+            kol::ui_sprite_shift(h[best_hand][0], h[best_hand][1], h[best_hand][2], &sx, &sy);
+            l->lit = std::clamp((hy + sy - 12 - l->y0 + 16) / 32, 0, std::max(l->rows - 1, 0));
+            break;
+        }
+    }
+    return true;
 }
 
 // One of the window block's small boxes of choices (kCheckFrame) round its
@@ -2507,6 +2654,498 @@ std::uint16_t roster_keys(std::uint16_t keys, const Roster& ro, bool pressed) {
     if (g_trace)
         std::printf("mouse: roster unit %d on cell %d (shift %d,%d), key %04x\n", ro.lit, ro.place, ro.dx, ro.dy, key);
     return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// A shop's screen up now (its layers' layout).
+bool shop_scene_now() {
+    return (bus_read_u16(0x04000000u) & 7u) == 0u && bus_read_u16(0x04000008u) == 0x2E03u &&
+           bus_read_u16(0x0400000Au) == 0x2D0Au && bus_read_u16(0x0400000Cu) == 0x2B08u &&
+           bus_read_u16(0x0400000Eu) == 0x2A09u;
+}
+
+// The Buy / Sell list's state byte, -1 when there is no block.
+int shop_state() {
+    const std::uint32_t b = bus_read_u32(kShopBlock);
+    if (!in_ewram(b) || !in_ewram(b + 0x4C0u)) return -1;
+    return bus_read_u8(b + 0x49Cu);
+}
+
+// The game's hand (tile 0x118) out over everything (priority 0): a choice
+// in a box of its own (Yes / No) is taking the keys.
+bool choice_hand_up() {
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) != 0x0200u && (a2 & 0x3FFu) == 0x118u && ((a2 >> 10) & 3u) == 0u) return true;
+    }
+    return false;
+}
+
+// A NAVI line over a shop's screen (BG3's window frame from the top left:
+// "Use the + Control Pad to select the amount", "Select class of character
+// you want to hire."): the list under it waits for A. Not when the game's
+// hand is out over everything (priority 0): the same window then asks
+// ("Is the name "A" OK?", its Yes / No beside it), a framed box's. Or the
+// shopkeeper's
+// words over the Buy / Sell list, whose box is not BG3's (the list's own
+// frame and hand show round it): the block's state 5 ("That item is
+// equipped or out of stock.", and the NAVI line's too), 0xB while the
+// price question is still typing (its hand not out yet), 0xC and 0xD
+// ("Thank you. Do you want to sell anything else?"). The block outlives
+// the list, so its state counts only straight after the list's own boxes.
+bool shop_navi_up() {
+    if (!shop_scene_now()) return false;
+    const std::uint32_t map = 0x06000000u + ((bus_read_u16(0x0400000Eu) >> 8) & 31u) * 0x800u;
+    if ((bus_read_u16(map + (2u * 32u + 1u) * 2u) & 0x3FFu) == 0x11u) return !choice_hand_up();
+    if (g_nav_kind < 18 || g_nav_kind > 21) return false;
+    const int st = shop_state();
+    return st == 5 || (st >= 0xB && st <= 0xD);
+}
+
+// The Buy or Sell list taking keys now (its state 3 and its hand beside the
+// lit row).
+bool shop_list(ShopList* s) {
+    if (!shop_scene_now() || shop_state() != 3) return false;
+    const std::uint32_t b = bus_read_u32(kShopBlock);
+    s->tab = bus_read_u8(b + 0x498u);
+    s->tabs = bus_read_u8(b + 0x499u);
+    s->count = bus_read_u8(b + 0x49Au);
+    if (s->tab >= 8 || s->tabs < 1 || s->tabs > 8 || s->count < 1 || s->count > 0x80) return false;
+    s->lit = bus_read_u8(b + 0x1F0u + static_cast<std::uint32_t>(s->tab));
+    s->scroll = bus_read_u8(b + 0x1F8u + static_cast<std::uint32_t>(s->tab));
+    if (s->lit >= kShopRowsShown || s->scroll + s->lit >= s->count) return false;
+    s->shown = std::min(kShopRowsShown, s->count - s->scroll);
+    // The open tab's sprite at its place (the block outlives the list).
+    bool tab_shown = false;
+    for (int k = 0; k < 128 && !tab_shown; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2);
+        tab_shown = (a0 & 0x0300u) != 0x0200u && (a0 >> 14) == 0u && (a1 >> 14) == 1u &&
+                    (a1 & 0x1FF) == kShopTabX + 16 * s->tab && (a0 & 0xFF) == kShopTabY;
+    }
+    if (!tab_shown) return false;
+    std::uint16_t h[8][3];
+    const int n = list_hands(h, 8);
+    for (int i = 0; i < n; ++i) {
+        int hx = h[i][1] & 0x1FF;
+        if (hx >= 256) hx -= 512;
+        const int hy = h[i][0] & 0xFF;
+        if (hx < -8 || hx > 4 || std::abs(hy - (kShopRowY + 4 + 16 * s->lit)) > 2) continue;
+        kol::ui_sprite_shift(h[i][0], h[i][1], h[i][2], &s->dx, &s->dy);
+        return true;
+    }
+    return false;
+}
+
+// While the Buy or Sell list is up: the pointer over an item lights it (Up /
+// Down), a click on it is A once lit (the quantity), a click on a tab turns
+// to it (Left / Right), the wheel steps the light (the list scrolls).
+std::uint16_t shop_list_keys(std::uint16_t keys, const ShopList& s, bool pressed) {
+    int nx = 0, ny = 0, row = -1, tab = -1;
+    if (pointer_native(&nx, &ny)) {
+        nx -= s.dx;
+        ny -= s.dy;
+        if (nx >= 0 && nx < kShopListRight && ny >= kShopRowY && ny < kShopRowY + 16 * s.shown)
+            row = s.scroll + (ny - kShopRowY) / 16;
+        if (ny >= kShopTabY - 2 && ny < kShopRowY && nx >= kShopTabX && nx < kShopTabX + 16 * s.tabs)
+            tab = (nx - kShopTabX) / 16;
+    }
+    const int item = s.scroll + s.lit;
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (row >= 0) g_list_target = row;
+    }
+    if (pressed && row >= 0) {
+        g_list_target = row;
+        g_list_a = true;
+        g_shop_tab_target = -1;
+    } else if (pressed && tab >= 0) {
+        g_shop_tab_target = tab;
+        g_list_target = -1;
+        g_list_a = false;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld shop click on item %d, tab %d\n", g_calls, row, tab);
+    const int at = s.tab * 256 + item;
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (at == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_list_target = g_shop_tab_target = -1;
+                g_list_a = false;
+                if (g_trace) std::printf("mouse: shop light stuck on %d, choice dropped\n", item);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        if (g_nav_key == kKeyLeft || g_nav_key == kKeyRight) g_shop_settle = 2;
+        return keys;
+    }
+    if (g_shop_settle > 0) {
+        --g_shop_settle;
+        return keys;
+    }
+    const int wheel = g_wheel.exchange(0);
+    std::uint16_t key = 0;
+    if (wheel != 0) {   // the wheel takes over from the pointer
+        g_list_target = g_shop_tab_target = -1;
+        g_list_a = false;
+        key = wheel > 0 ? kKeyUp : kKeyDown;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_shop_tab_target >= 0 && g_shop_tab_target < s.tabs && g_shop_tab_target != s.tab) {
+        key = g_shop_tab_target > s.tab ? kKeyRight : kKeyLeft;
+    } else if (g_shop_tab_target >= 0) {
+        g_shop_tab_target = -1;
+        return keys;
+    } else if (g_list_target >= 0 && g_list_target < s.count && g_list_target != item) {
+        key = g_list_target > item ? kKeyDown : kKeyUp;
+    } else {
+        if (g_list_target == item && g_list_a) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: shop A on item %d (tab %d)\n", item, s.tab);
+        }
+        g_list_target = -1;
+        g_list_a = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = at;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace)
+        std::printf("mouse: call=%ld shop tab %d/%d (to %d), item %d of %d (row %d, to %d), key %04x\n", g_calls, s.tab,
+                    s.tabs, g_shop_tab_target, item, s.count, s.lit, g_list_target, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// Hire's element picker ("Select character's element.", once its NAVI is
+// closed): four icons in two rows of two, 16 apart (Wind, Fire / Earth,
+// Water), the lit one inside four corner brackets (tile 0x11F) pulsing by
+// 2 px. The first icon's top-left bracket rests at (182, 86). The arrows
+// do not wrap.
+constexpr std::uint16_t kElementCorner = 0x11Fu;
+constexpr int kElementX = 182, kElementY = 86, kElementStep = 16;
+
+struct ElementPick {
+    int col = 0, row = 0;
+    int dx = 0, dy = 0;
+};
+
+bool element_picker(ElementPick* e) {
+    if (!shop_scene_now()) return false;
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kElementCorner || (a0 >> 14) != 0u || (a1 >> 14) != 0u)
+            continue;
+        if ((a1 & 0x3000u) != 0u) continue;   // the top-left bracket: neither flip
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        const int c = (x - kElementX + kElementStep / 2) / kElementStep;
+        const int r = (y - kElementY + kElementStep / 2) / kElementStep;
+        if (x < kElementX - 4 || y < kElementY - 4 || c > 1 || r > 1) continue;
+        if (std::abs(x - (kElementX + kElementStep * c)) > 3 || std::abs(y - (kElementY + kElementStep * r)) > 3)
+            continue;
+        e->col = c;
+        e->row = r;
+        kol::ui_sprite_shift(a0, a1, a2, &e->dx, &e->dy);
+        return true;
+    }
+    return false;
+}
+
+// While the element picker is up: the pointer over an icon lights it (the
+// arrows, across first), a click on it is A once lit, the wheel steps
+// through the four in reading order. A click elsewhere does nothing.
+std::uint16_t element_keys(std::uint16_t keys, const ElementPick& e, bool pressed) {
+    int nx = 0, ny = 0, cell = -1;
+    if (pointer_native(&nx, &ny)) {
+        nx -= e.dx + kElementX + 2;   // the icons: 16 x 16, 2 inside the brackets
+        ny -= e.dy + kElementY + 2;
+        if (nx >= 0 && nx < 2 * kElementStep && ny >= 0 && ny < 2 * kElementStep)
+            cell = (ny / kElementStep) * 2 + nx / kElementStep;
+    }
+    const int lit = e.row * 2 + e.col;
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (cell >= 0) g_list_target = cell;
+    }
+    if (pressed && cell >= 0) {
+        g_list_target = cell;
+        g_list_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld element click on %d\n", g_calls, cell);
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (lit == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_list_target = -1;
+                g_list_a = false;
+                if (g_trace) std::printf("mouse: element light stuck on %d, choice dropped\n", lit);
+            }
+            return keys;
+        }
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        return keys;
+    }
+    if (const int wheel = g_wheel.exchange(0); wheel != 0) {
+        g_list_target = std::clamp(lit - wheel, 0, 3);   // up: the one before
+        g_list_a = false;
+    }
+    std::uint16_t key = 0;
+    if (g_list_target >= 0 && g_list_target <= 3 && g_list_target != lit) {
+        const int tc = g_list_target % 2, tr = g_list_target / 2;
+        key = tc != e.col ? (tc > e.col ? kKeyRight : kKeyLeft) : (tr > e.row ? kKeyDown : kKeyUp);
+    } else {
+        if (g_list_target == lit && g_list_a) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: element A on %d\n", lit);
+        }
+        g_list_target = -1;
+        g_list_a = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = lit;
+    g_nav_polls = kNavHold - 1;
+    if (g_trace) std::printf("mouse: call=%ld element %d (to %d), key %04x\n", g_calls, lit, g_list_target, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// Hire's name entry ("Enter name.", once its NAVI is closed): ten columns
+// of characters on BG1 inside a frame (corner tiles 0x11, 0x12, 0x13, 0x14
+// at map (4,7), (25,7), (4,18), (25,18)), five rows shown of ten, a
+// pointing hand (tile 0x114, 16 x 16) over the lit one, bobbing 2 px. The
+// rows scroll when the hand goes past the top or the bottom one. Each
+// character has its own pair of tiles (the text is drawn into them), so a
+// cell with nothing drawn is blank (after Z and z, in the punctuation
+// rows). The last row's END spans the two right columns, the hand between
+// them (x 184). B is backspace (the right button's B).
+constexpr std::uint16_t kNameHand = 0x114u;
+constexpr int kNameRows = 5;
+constexpr int kNameHandY = 54;   // the hand's rest over the first row
+constexpr int kNameRowY = 64;    // the first row's characters (8 x 16)
+constexpr int kNameEndX = 184;
+
+int name_col_x(int c) { return c < 5 ? 40 + 16 * c : 128 + 16 * (c - 5); }
+
+std::uint32_t bg_map(int bg) {
+    return 0x06000000u + ((bus_read_u16(0x04000008u + 2u * static_cast<std::uint32_t>(bg)) >> 8) & 31u) * 0x800u;
+}
+
+bool name_frame() {
+    if (!shop_scene_now()) return false;
+    const std::uint32_t m = bg_map(1);
+    auto tile = [m](int c, int r) { return bus_read_u16(m + static_cast<std::uint32_t>(r * 32 + c) * 2u) & 0x3FFu; };
+    return tile(4, 7) == 0x11u && tile(25, 7) == 0x12u && tile(4, 18) == 0x13u && tile(25, 18) == 0x14u;
+}
+
+// Something drawn in a cell (column 0..9, shown row 0..4).
+bool name_cell_inked(int c, int r) {
+    const std::uint16_t cnt = bus_read_u16(0x0400000Au);
+    const std::uint32_t m = bg_map(1), chars = 0x06000000u + ((cnt >> 2) & 3u) * 0x4000u;
+    const int mc = c < 5 ? 5 + 2 * c : 16 + 2 * (c - 5);
+    for (int h = 0; h < 2; ++h) {
+        const std::uint32_t t = bus_read_u16(m + static_cast<std::uint32_t>((8 + 2 * r + h) * 32 + mc) * 2u) & 0x3FFu;
+        for (std::uint32_t i = 0; i < 32; i += 4)
+            if (bus_read_u32(chars + t * 32u + i) != 0u) return true;
+    }
+    return false;
+}
+
+struct NameGrid {
+    int col = 0, row = 0;
+    bool end = false;   // on END (columns 8 and 9 of the last row)
+    int dx = 0, dy = 0;
+};
+
+bool name_grid(NameGrid* g) {
+    if (!name_frame() || choice_hand_up()) return false;   // "Is the name ... OK?" over it
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kNameHand || (a0 >> 14) != 0u || (a1 >> 14) != 1u ||
+            (a1 & 0x3000u) != 0u)
+            continue;
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        const int r = (y - kNameHandY + 8) / 16;
+        if (y < kNameHandY - 4 || r >= kNameRows || std::abs(y - (kNameHandY + 16 * r)) > 3) continue;
+        int c = -1;
+        for (int i = 0; i < 10; ++i)
+            if (name_col_x(i) == x) c = i;
+        g->end = x == kNameEndX;
+        if (g->end) c = 8;
+        if (c < 0) continue;
+        g->col = c;
+        g->row = r;
+        kol::ui_sprite_shift(a0, a1, a2, &g->dx, &g->dy);
+        return true;
+    }
+    return false;
+}
+
+// While the name is being entered: the pointer over a character puts the
+// hand on it (up or down first, then across: the rows have blanks to
+// cross), a click on it is A once the hand is there (the character typed,
+// or END), the wheel is Up / Down (past the rows shown, they scroll). A
+// click on no character does nothing.
+std::uint16_t name_keys(std::uint16_t keys, const NameGrid& g, bool pressed) {
+    int nx = 0, ny = 0, cell = -1;
+    if (pointer_native(&nx, &ny)) {
+        nx -= g.dx;
+        ny -= g.dy;
+        const int r = (ny - (kNameRowY - 2)) / 16;
+        if (ny >= kNameRowY - 2 && r < kNameRows)
+            for (int c = 0; c < 10; ++c)
+                if (std::abs(nx - (name_col_x(c) + 4)) <= 8 && name_cell_inked(c, r)) cell = r * 10 + c;
+    }
+    const auto at_cell = [&g](int t) { return t / 10 == g.row && (t % 10 == g.col || (g.end && t % 10 >= 8)); };
+    const int here = g.row * 16 + (g.end ? 15 : g.col);
+    const unsigned moves = g_moves.load();
+    if (moves != g_menu_seen_moves) {
+        g_menu_seen_moves = moves;
+        if (cell >= 0) g_list_target = cell;
+    }
+    if (pressed && cell >= 0) {
+        g_list_target = cell;
+        g_list_a = true;
+    }
+    if (pressed && g_trace) std::printf("mouse: call=%ld name click on %d\n", g_calls, cell);
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        if (g_nav_polls == 0) g_nav_wait = kNavWait;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {
+        --g_nav_wait;
+        if (here == g_nav_from) {
+            if (g_nav_wait == 0 && ++g_nav_fails >= 3) {
+                g_nav_fails = 0;
+                g_list_target = -1;
+                g_list_a = false;
+                if (g_trace) std::printf("mouse: name hand stuck, choice dropped\n");
+            }
+            return keys;
+        }
+        if (g_nav_from < 0) g_name_settle = 4;   // a wheel step: released a while, the rows redrawn
+        g_nav_fails = 0;
+        g_nav_wait = 0;
+        return keys;
+    }
+    if (g_name_settle > 0) {
+        --g_name_settle;
+        return keys;
+    }
+    std::uint16_t key = 0;
+    bool wheel_step = false;
+    if (const int wheel = g_wheel.exchange(0); wheel != 0) {   // the wheel takes over from the pointer
+        g_list_target = -1;
+        g_list_a = false;
+        key = wheel > 0 ? kKeyUp : kKeyDown;
+        wheel_step = true;
+        g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (g_list_target >= 0 && !at_cell(g_list_target)) {
+        const int tr = g_list_target / 10, tc = g_list_target % 10;
+        if (tr != g.row)
+            key = tr > g.row ? kKeyDown : kKeyUp;
+        else
+            key = g.end ? kKeyLeft : tc > g.col ? kKeyRight : kKeyLeft;
+    } else {
+        if (g_list_target >= 0 && g_list_a) {
+            g_a_polls = kClickPolls;
+            if (g_trace) std::printf("mouse: name A on %d\n", g_list_target);
+        }
+        g_list_target = -1;
+        g_list_a = false;
+        return keys;
+    }
+    g_nav_key = key;
+    g_nav_from = wheel_step ? -1 : here;   // past the top or bottom row the rows scroll, the hand stays
+    g_nav_polls = kNavHold - 1;
+    if (g_trace)
+        std::printf("mouse: call=%ld name hand row %d col %d%s (to %d), key %04x\n", g_calls, g.row, g.col,
+                    g.end ? " END" : "", g_list_target, key);
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+
+// A number being set in a shop (the quantity to buy or sell, Hire's level):
+// its digit's arrow shown.
+bool shop_number() {
+    if (!shop_scene_now() || name_frame()) return false;   // the keyboard's scroll arrow sits there
+    for (int k = 0; k < 128; ++k) {
+        const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
+        const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
+        if ((a0 & 0x0300u) == 0x0200u || (a2 & 0x3FFu) != kNumberArrow || (a0 >> 14) != 0u || (a1 >> 14) != 0u)
+            continue;
+        if ((a1 & 0x3000u) != 0u) continue;   // the lists' scroll arrows are flipped or left of x 180
+        const int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if (x >= 180 && x < 240 && y >= 60 && y <= 76) return true;
+    }
+    return false;
+}
+
+// While a number is set: the wheel is Up / Down (the lit digit), a click is A.
+std::uint16_t shop_number_keys(std::uint16_t keys, bool pressed) {
+    if (pressed) {
+        g_a_polls = kStockHold;
+        if (g_trace) std::printf("mouse: call=%ld shop number A\n", g_calls);
+    }
+    if (g_nav_polls > 0) {
+        --g_nav_polls;
+        return static_cast<std::uint16_t>(keys & ~g_nav_key);
+    }
+    if (g_nav_wait > 0) {   // let go a few polls between two steps
+        --g_nav_wait;
+        return keys;
+    }
+    const int wheel = g_wheel.exchange(0);
+    if (wheel == 0) return keys;
+    g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    g_nav_key = wheel > 0 ? kKeyUp : kKeyDown;
+    g_nav_polls = kNavHold - 1;
+    g_nav_wait = 2;
+    if (g_trace) std::printf("mouse: shop number %s\n", wheel > 0 ? "up" : "down");
+    return static_cast<std::uint16_t>(keys & ~g_nav_key);
+}
+
+// The shop's "1 Leather Hat for 180 Goth?" box (state 0x0B): Yes and No
+// side by side.
+bool shop_yes_no(ListView* l) {
+    if (!shop_scene_now() || shop_state() != 0x0B) return false;
+    std::uint16_t h[8][3];
+    const int n = list_hands(h, 8);
+    for (int i = 0; i < n; ++i) {
+        if (((h[i][2] >> 10) & 3u) != 0u) continue;   // priority 0 (the list's hand is 2)
+        const int hx = h[i][1] & 0x1FF, hy = h[i][0] & 0xFF;
+        if (std::abs(hy - kShopYesNoY) > 2) continue;
+        const int lit = std::abs(hx - kShopYesX - 1) <= 3 ? 0 : std::abs(hx - kShopYesX - kShopNoStep - 1) <= 3 ? 1 : -1;
+        if (lit < 0) continue;
+        int dx = 0, dy = 0;
+        kol::ui_sprite_shift(h[i][0], h[i][1], h[i][2], &dx, &dy);
+        l->rows = l->shown = 2;
+        l->first = 0;
+        l->lit = lit;
+        l->x0 = kShopYesX + dx;
+        l->x1 = l->x0 + 2 * kShopNoStep;
+        l->y0 = kShopYesNoY - 6 + dy;
+        l->row_h = 16;
+        l->col_w = kShopNoStep;
+        return true;
+    }
+    return false;
 }
 
 // The title's menu up now, as a list of its four rows (8 pixels apart).
@@ -4015,6 +4654,52 @@ std::uint16_t filter(std::uint16_t keys) {
                                     : stock_keys(keys, eq_ctl, fresh || clicked);
         paging = eq == kClassScreen;   // a swipe waits for the grid to come to rest
         g_a_hold = false;
+    } else if (ShopList shop; shop_list(&shop)) {
+        g_shop_list_gone = 0;
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(18);
+        keys = shop_list_keys(keys, shop, fresh || clicked);
+        g_a_hold = false;
+    } else if (const int st = shop_state();
+               g_nav_kind == 18 && (st == 2 || (st == 3 && ++g_shop_list_gone <= kShopListGrace))) {
+        // A tab turning (the block's state 2 meanwhile), the list redrawn:
+        // no other box's.
+        g_list_shown = true;
+        g_a_hold = false;
+    } else if (shop_yes_no(&list)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(19);
+        keys = list_keys(keys, list, fresh || clicked, false, kStockHold);
+        g_a_hold = false;
+    } else if (shop_navi_up()) {
+        // A NAVI line or the shopkeeper's words: A goes on (a click
+        // anywhere). Before the number: the NAVI comes over it, and the
+        // number takes no key until it closes.
+        g_nav_gone = 0;
+        nav_kind(21);
+        g_wheel.store(0);
+        if (fresh || clicked) g_a_polls = kStockHold;
+        g_a_hold = false;
+    } else if (NameGrid name; name_grid(&name)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(23);
+        keys = name_keys(keys, name, fresh || clicked);
+        g_a_hold = false;
+    } else if (shop_number()) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(20);
+        keys = shop_number_keys(keys, fresh || clicked);
+        g_a_hold = false;
+    } else if (ElementPick el; element_picker(&el)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(22);
+        keys = element_keys(keys, el, fresh || clicked);
+        g_a_hold = false;
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
         g_list_shown = true;
@@ -4027,6 +4712,14 @@ std::uint16_t filter(std::uint16_t keys) {
         nav_kind(3);
         // The wheel steps the light; a click anywhere is A on the row lit.
         keys = list_keys(keys, list, fresh || clicked, true);
+        g_a_hold = false;
+    } else if (dialog_choices(&list)) {
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(24);
+        // A click on a choice takes it; elsewhere nothing (a stray click is
+        // not Yes to spending).
+        keys = list_keys(keys, list, fresh || clicked, false);
         g_a_hold = false;
     } else if (yes_no_box(&list)) {
         g_nav_gone = 0;
@@ -4175,6 +4868,7 @@ std::uint16_t filter(std::uint16_t keys) {
         keys = static_cast<std::uint16_t>(keys & ~kKeyL);
         --g_l_polls;
     }
+    keys = static_cast<std::uint16_t>(keys & ~g_test_gba);   // a test's pad keys (an input replay would override the mouse's)
     return keys;
 }
 
@@ -4191,6 +4885,10 @@ void parse_test() {
             g_test.push_back(t);
         } else if (std::sscanf(e, "%ld-%ld:pad,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
             t.kind = TestKind::PadScroll;
+            g_test.push_back(t);
+        } else if (unsigned mask = 0; std::sscanf(e, "%ld-%ld:gba,%x", &t.a, &t.b, &mask) == 3) {
+            t.kind = TestKind::Gba;   // GBA pad bits held from poll a to b (A 1, B 2, Right 0x10, ...)
+            t.x = static_cast<float>(mask);
             g_test.push_back(t);
         } else if (std::sscanf(e, "%ld-%ld:keys,%f,%f", &t.a, &t.b, &t.x, &t.y) == 4) {
             t.kind = TestKind::Keys;
