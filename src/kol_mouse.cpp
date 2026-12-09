@@ -117,6 +117,16 @@
 //   Make it work there too"): the pointer over a class brings the hand, a
 //   click is A (the game's CHECK box, whose Yes / No the pointer takes), a
 //   long press its HELP, the wheel and the small arrows a column.
+// - The pointer itself (asked: "outside of battle and of the world map, the
+//   cursor is the world map sword"): off the battle map (where the game's
+//   own hand follows it) the system's arrow becomes the world map's sword,
+//   from the cartridge, at the game's pixel size, turning as the game turns
+//   it (pointer_tick). On the world map too, its own sword hidden while the
+//   mouse moves it ("hide the in-game cursor ... we don't see the
+//   magnetism"; world_sword_hidden). Under a shader
+//   preset ("the cursor should be affected by the shader") it is drawn into
+//   the picture the preset runs on instead (pointer_provider), the system's
+//   pointer hidden over the picture.
 // - Our own options menu (2026-12-08, asked: "Make our own custom options
 //   menu compatible with mouse control"): while it is open it takes the
 //   mouse and the game gets nothing of it (kol_menu menu_mouse_*): the row,
@@ -180,10 +190,12 @@
 #include "kol_mouse.h"
 
 #include "kol_focus.h"
+#include "kol_a7.h"
 #include "kol_menu.h"
 #include "kol_perspective.h"
 #include "kol_settings.h"
 #include "kol_stick_cursor.h"
+#include "kol_unit_data.h"
 #include "kol_unit_list.h"
 #include "kol_widescreen.h"
 
@@ -202,6 +214,9 @@
 #include "runtime.h"
 #include "runtime_arm.h"
 #include "kol_region.h"
+
+extern "C" int (*g_ppu_obj_hidden)(int oam_index, std::uint16_t attr0, std::uint16_t attr1,
+                                   std::uint16_t attr2);   // gbarecomp gba_ppu.h
 
 namespace kol {
 namespace {
@@ -239,6 +254,7 @@ constexpr int kDragStart = 4;                       // window points before a pr
 // The mouse, from the event watch (the thread that pumps SDL's events).
 std::atomic<int> g_mx{0}, g_my{0};
 std::atomic<bool> g_inside{false}, g_left{false};
+std::atomic<Uint32> g_window_id{0};   // the window the pointer was last in (event thread; the pointer's scale)
 std::atomic<unsigned> g_moves{0}, g_presses{0};
 // A press where the map pans: a click (A at its release) unless it drags.
 std::atomic<bool> g_held_press{false}, g_dragging{false};
@@ -657,6 +673,21 @@ unsigned g_world_moves = 0;      // the pointer's moves as the sword last took t
 bool g_world_click = false;      // a click: the sword to it, then A once it rests
 bool g_world_placed = false;     // the sword was put at the click
 int g_world_cx = 0, g_world_cy = 0;   // the click's place (native screen pixels)
+// The game's sword is hidden while the mouse moves it (asked: "keep the
+// sword cursor that replaces the real cursor, and hide the in-game cursor.
+// That way we don't see the magnetism"): the pointer is the sword, and the
+// game's still goes where the pointer puts it and onto a town's middle
+// within its box (the pull), unseen, so a click still picks the town. The
+// pad's or the stick's move hands it back (shown) until the pointer moves.
+bool g_world_mouse = false;      // the pointer moved the map's sword last
+bool g_world_sword_hide = false; // (pointer_tick; read as the picture is drawn, same thread)
+// Back on the map (from a town, a menu, a march, a battle, a load), the
+// pointer goes to the game's sword, which the game puts on the army's place
+// (asked: "When returning to the world map, can the cursor go back to the
+// current location?"): pointer_tick moves it (SDL's, the main thread's).
+bool g_world_warp = false;
+std::uint32_t g_world_wm = 0;    // the roaming task's control block, at its last call
+constexpr unsigned kWorldSwordTiles[] = {0x1C7u, 0x1CBu, 0x1CFu, 0x1D3u};   // its four frames
 int g_world_lx = -1, g_world_ly = -1, g_world_still = 0;   // the sword at the last call, calls it stayed
 bool g_world_a = false;          // the sword rests at the click: A at the next poll
 struct PageArrows {
@@ -714,6 +745,7 @@ void at_menu(F act) {
 // The window's point (x, y) as the window's output pixel.
 void put(Uint32 window_id, int x, int y) {
     int px = x, py = y;
+    g_window_id.store(window_id);
     if (SDL_Window* w = SDL_GetWindowFromID(window_id)) {
         int ww = 0, wh = 0, ow = 0, oh = 0;
         SDL_GetWindowSize(w, &ww, &wh);
@@ -3087,7 +3119,10 @@ bool class_settled(int hand) {
 // the release) on it is A once it is (the game's CHECK box, whose Yes / No
 // the boxes' code takes); a long press, the hand there then Select (its
 // HELP box); a click on an arrow or the wheel, a column that way (the hand
-// along, as Left and Right take it).
+// along, as Left and Right take it); a trackpad's sideways swipe (asked: "In
+// the class change, swipe left and right should also work"), the view a
+// column as an arrow does, the fingers' way: to the left, the columns on the
+// left (the books' way round felt inverted to the user here).
 std::uint16_t class_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
     int nx = 0, ny = 0;
     const int over = pointer_native(&nx, &ny) ? class_place_at(ctl, nx, ny) : -1;
@@ -3138,6 +3173,10 @@ std::uint16_t class_keys(std::uint16_t keys, std::uint32_t ctl, bool pressed) {
     } else if (const int wheel = g_eq_a || g_eq_help_at >= 0 ? 0 : g_wheel.exchange(0); wheel != 0) {   // + up: left
         step = wheel > 0 ? -1 : 1;
         g_wheel.fetch_add(std::clamp(wheel > 0 ? wheel - 1 : wheel + 1, -8, 8));
+    } else if (const int swipe = g_eq_a || g_eq_help_at >= 0 ? 0 : g_swipe.exchange(0); swipe != 0) {
+        step = -swipe;   // g_swipe's + (the fingers to the left) is a column to the left here
+        g_eq_scroll_view = true;
+        if (g_trace) std::printf("mouse: call=%ld class swipe, a column %s\n", g_calls, step > 0 ? "right" : "left");
     }
     if (step != 0) {
         const int col = g_eq_scroll_view ? (step < 0 ? top - 1 : top + kClassCols) : lit / 2 + step;
@@ -3366,10 +3405,18 @@ bool on_world_task(std::uint32_t wm) {
     // the sword's.
     const bool back = g_world_live == 0;
     g_world_live = kWorldLive;
+    g_world_wm = wm;
+    if (back) g_world_warp = true;
     const unsigned moves = g_moves.load();
     const bool moved = !back && moves != g_world_moves;
     g_world_moves = moves;
-    if (bus_read_u16(kWorldKeysHeld) & 0x00F0u) return false;   // the pad moves it
+    const bool pad_keys = (bus_read_u16(kWorldKeysHeld) & 0x00F0u) != 0u;
+    if (pad_keys || std::abs(gbarecomp::g_host_pad_left_stick[0]) > 0.25f ||
+        std::abs(gbarecomp::g_host_pad_left_stick[1]) > 0.25f)
+        g_world_mouse = false;
+    else if (moved || g_world_click)
+        g_world_mouse = true;
+    if (pad_keys) return false;   // the pad moves it
     // Put the sword's tip at (x, y), unless the place pulling the sword
     // has the new point in its box too: then it stays with the place. True
     // when it was moved.
@@ -3421,8 +3468,332 @@ bool on_world_task(std::uint32_t wm) {
     return put(nx, ny);
 }
 
+// ---------------------------------------------------------------------------
+// The pointer: the world map's sword (asked 2026-12-08: "outside of battle and
+// of the world map, the cursor is the world map sword"). On the battle map the
+// game's own cursor follows the pointer (the hand), and the system's arrow
+// stays; everywhere else (the title, Organize and its screens, shops, status
+// windows, story scenes, our options menu, and since asked the world map,
+// whose own sword is hidden while the mouse moves it) the
+// pointer is the sword, at the game's pixel size, held by its tip as the world
+// map's is (kSwordTip: the art's pixel (1, 1)), and turning as the game turns
+// it.
+// - Its picture is the cartridge's: the world map's sprite archive
+//   0x086DE118, entries 82-90 (two tiles each, loaded from tile 0x1C6 on), so
+//   the sword's four frames, tiles 0x1C7-0x1D6, are bytes 32..544 of them;
+//   OBJ palette 0 at 0x0861E288. The Japanese ROM has the same bytes. Not
+//   readable (a mod moved it): the arrow everywhere.
+// - The turn (measured on DO_overworld, OAM 0 each frame): frames 0-3 shown
+//   13, 7, 13, 7 frames of the game's 40 (tilted, turning, edge on, turning
+//   back), so 2/6, 1/6, 2/6, 1/6 of 2/3 s.
+// - The battle map is kol_widescreen's verdict (its layer layout, spells and
+//   banners included) less story events (a scene on a map is not a battle;
+//   preparation's NAVI script is). A change holds kPointerSettle polls before the pointer follows (a fade between).
+// - Under a shader preset the sword is drawn into the picture the preset runs
+//   on (gbarecomp g_present_pointer_provider), so the CRT's mask and curve
+//   fall on it as on the game; the system's pointer is hidden over the
+//   picture. Off the picture, over our options menu (drawn after the preset)
+//   and with no preset, the cursor.
+// SDL cursors are the main thread's: this runs in the key filter, which the
+// window's event pump calls there (and the window presents there too).
+constexpr std::uint32_t kSwordArchive = usa(0x086DE118u);
+constexpr std::uint32_t kSwordPalette = usa(0x0861E288u);
+constexpr int kSwordFirstEntry = 82, kSwordEntries = 9, kSwordSkip = 32;   // bytes before tile 0x1C7
+constexpr int kSwordFrames = 4;
+constexpr int kSwordTipPixel = 8 - kSwordTip;   // the tip in the 16x16 sprite: (1, 1)
+constexpr std::uint32_t kSwordTurnMs = 667;                                  // 40 frames
+constexpr std::uint32_t kSwordFrameEnd[kSwordFrames] = {222, 333, 556, 667};  // ms into the turn
+constexpr int kPointerSettle = 6;
+constexpr int kPointerMaxScale = 8;
+SDL_Cursor* g_sword_cursors[kSwordFrames] = {};
+int g_sword_scale = 0;                       // the scale they were made at (0: none)
+bool g_sword_unreadable = false;
+int g_pointer_shown = 0;                     // 0 the system's, 1 the sword
+bool g_pointer_hidden = false;               // SDL_ShowCursor off (the sword drawn in the picture)
+int g_pointer_frame = -1;                    // the sword's frame set
+int g_pointer_want = 0, g_pointer_held = 0;  // the kind wanted and the polls it held
+bool g_pointer_cursor = false;               // the battle map's cursor was out on these layers
+bool g_pointer_story = false;                // a story event at the last poll
+std::atomic<bool> g_pointer_in_picture{false};      // the sword drawn in the picture (a shader preset)
+std::atomic<std::uint64_t> g_preset_present_at{0};  // the last present through a preset, + 1 (0: none yet)
+
+// The sword's four frames as 16x16 colour indices, from the ROM; false if not there.
+bool sword_art(std::uint8_t pix[kSwordFrames][16][16], std::uint32_t pal[16]) {
+    std::uint32_t size = 0;
+    const std::uint8_t* rom = unit_data_rom(&size);
+    if (!rom) return false;
+    std::vector<std::uint8_t> tiles;
+    for (int i = 0; i < kSwordEntries; ++i) {
+        std::vector<std::uint8_t> e;
+        if (!a7_entry(rom, size, kSwordArchive, kSwordFirstEntry + i, &e) || e.size() != 64u) return false;
+        tiles.insert(tiles.end(), e.begin(), e.end());
+    }
+    if (tiles.size() < static_cast<std::size_t>(kSwordSkip + kSwordFrames * 4 * 32)) return false;
+    const std::uint32_t po = kSwordPalette - 0x08000000u;
+    if (po + 32u > size) return false;
+    for (int i = 0; i < 16; ++i) {
+        const std::uint16_t c = static_cast<std::uint16_t>(rom[po + 2u * i] | (rom[po + 2u * i + 1u] << 8));
+        const std::uint32_t r = (c & 0x1Fu) << 3, g = ((c >> 5) & 0x1Fu) << 3, b = ((c >> 10) & 0x1Fu) << 3;
+        pal[i] = 0xFF000000u | ((r | (r >> 5)) << 16) | ((g | (g >> 5)) << 8) | (b | (b >> 5));
+    }
+    for (int f = 0; f < kSwordFrames; ++f)
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) {
+                const int t = f * 4 + (y / 8) * 2 + x / 8;   // 16x16 in 1D: TL TR BL BR
+                const std::uint8_t b = tiles[kSwordSkip + t * 32 + (y % 8) * 4 + (x % 8) / 2];
+                pix[f][y][x] = (x & 1) ? (b >> 4) : (b & 0x0Fu);
+            }
+    // The tip where the world map's pointer holds it.
+    return pix[0][kSwordTipPixel][kSwordTipPixel] != 0u;
+}
+
+// The game's pixel in the window's units (points on a Mac, as cursors are
+// made), rounded; 0 while nothing is presented.
+int pointer_scale() {
+    const int* r = gbarecomp::g_present_picture_rect;   // output pixels
+    const int fw = gbarecomp::g_present_frame_view[2];
+    if (r[2] <= 0 || fw <= 0) return 0;
+    float points_per_out = 1.0f;
+    SDL_Window* w = SDL_GetWindowFromID(g_window_id.load());
+    if (!w) w = SDL_GetKeyboardFocus();
+    if (w) {
+        int ww = 0, wh = 0, ow = 0, oh = 0;
+        SDL_GetWindowSize(w, &ww, &wh);
+        SDL_Renderer* rd = SDL_GetRenderer(w);
+        if (rd && ww > 0 && SDL_GetRendererOutputSize(rd, &ow, &oh) == 0 && ow > 0)
+            points_per_out = static_cast<float>(ww) / static_cast<float>(ow);
+    }
+    const float s = static_cast<float>(r[2]) / static_cast<float>(fw) * points_per_out;
+    return std::clamp(static_cast<int>(std::lround(s)), 1, kPointerMaxScale);
+}
+
+void free_sword_cursors() {
+    for (SDL_Cursor*& c : g_sword_cursors) {
+        if (c) SDL_FreeCursor(c);
+        c = nullptr;
+    }
+    g_sword_scale = 0;
+}
+
+std::uint8_t g_sword_pix[kSwordFrames][16][16];
+std::uint32_t g_sword_pal[16];
+std::uint32_t g_sword_argb[kSwordFrames][16 * 16];   // the frames as pixels (0: see-through)
+
+// The art, read once; false if it is not there.
+bool sword_loaded() {
+    static bool read = false;
+    if (!read) {
+        read = true;
+        g_sword_unreadable = !sword_art(g_sword_pix, g_sword_pal);
+        if (g_sword_unreadable) std::fprintf(stderr, "mouse: the sword's art is not where it is read: the system pointer stays\n");
+        else
+            for (int f = 0; f < kSwordFrames; ++f)
+                for (int i = 0; i < 16 * 16; ++i) {
+                    const std::uint8_t c = g_sword_pix[f][i / 16][i % 16];
+                    g_sword_argb[f][i] = c ? g_sword_pal[c] : 0u;
+                }
+    }
+    return !g_sword_unreadable;
+}
+
+// The sword's frame for the time: the game's turn.
+int sword_frame_now() {
+    const std::uint32_t t = SDL_GetTicks() % kSwordTurnMs;
+    int f = 0;
+    while (f < kSwordFrames - 1 && t >= kSwordFrameEnd[f]) ++f;
+    return f;
+}
+
+// The four cursors at `scale`; false if the art or a cursor could not be made.
+bool make_sword_cursors(int scale) {
+    if (!sword_loaded()) return false;
+    const auto& pix = g_sword_pix;
+    const auto& pal = g_sword_pal;
+    SDL_Cursor* made[kSwordFrames] = {};
+    const int n = 16 * scale;
+    for (int f = 0; f < kSwordFrames; ++f) {
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, n, n, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (!s) break;
+        for (int y = 0; y < n; ++y) {
+            auto* row = reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(s->pixels) + y * s->pitch);
+            for (int x = 0; x < n; ++x) {
+                const std::uint8_t i = pix[f][y / scale][x / scale];
+                row[x] = i ? pal[i] : 0u;
+            }
+        }
+        if (const char* dump = std::getenv("KOL_MOUSE_POINTER_DUMP")) {   // tests: frame f's picture
+            char path[512];
+            std::snprintf(path, sizeof path, "%s%d.bmp", dump, f);
+            SDL_SaveBMP(s, path);
+        }
+        const int hot = kSwordTipPixel * scale;
+        made[f] = SDL_CreateColorCursor(s, hot, hot);
+        SDL_FreeSurface(s);
+        if (!made[f]) break;
+    }
+    if (!made[kSwordFrames - 1]) {
+        for (SDL_Cursor* c : made)
+            if (c) SDL_FreeCursor(c);
+        if (g_trace) std::printf("mouse: pointer: no cursor (%s)\n", SDL_GetError());
+        return false;
+    }
+    std::copy_n(made, kSwordFrames, g_sword_cursors);
+    g_sword_scale = scale;
+    return true;
+}
+
+void warp_to_world_sword();
+
+// Once a poll: the pointer the screen wants, the sword's frame for the time.
+void pointer_tick() {
+    const bool on = setting_on(Setting::MouseControl);
+    int want = 0;
+    if (on) {
+        // A story event on the battle map's layers (a scene, a talk) is a
+        // battle only once the map's cursor is out in it (preparation's NAVI
+        // script, then deployment: BN); a scene's stays in (EW, HJ). Latched
+        // until the layers change or a story event starts, as the battle's
+        // menus put the cursor away.
+        const bool layout = is_battle_scene(), story = story_event();
+        if (!layout || (story && !g_pointer_story)) g_pointer_cursor = false;
+        if (layout && bus_read_u8(kCursorOut) == 1u) g_pointer_cursor = true;
+        g_pointer_story = story;
+        const bool battle = layout && (!story || g_pointer_cursor);
+        // The world map too (asked: "keep the sword cursor that replaces the
+        // real cursor, and hide the in-game cursor. That way we don't see the
+        // magnetism"): the game's sword is hidden instead (world_sword_hidden).
+        want = menu_is_open() || !battle ? 1 : 0;
+    }
+    if (want == g_pointer_want) {
+        ++g_pointer_held;
+    } else {
+        g_pointer_want = want;
+        g_pointer_held = 1;
+    }
+    int shown = g_pointer_shown;
+    if (!on || g_pointer_held >= kPointerSettle || menu_is_open()) shown = want;
+    if (shown == 1) {
+        const int scale = pointer_scale();
+        if (scale <= 0) return;
+        if (scale != g_sword_scale) {
+            SDL_Cursor* was[kSwordFrames];
+            std::copy_n(g_sword_cursors, kSwordFrames, was);
+            const int had = g_sword_scale;
+            std::fill_n(g_sword_cursors, kSwordFrames, nullptr);
+            if (!make_sword_cursors(scale)) {
+                std::copy_n(was, kSwordFrames, g_sword_cursors);
+                g_sword_scale = had;
+                if (!had) shown = 0;
+            } else {
+                if (g_pointer_shown == 1) SDL_SetCursor(g_sword_cursors[std::max(g_pointer_frame, 0)]);
+                for (SDL_Cursor* c : was)
+                    if (c) SDL_FreeCursor(c);
+                g_pointer_frame = -1;
+            }
+        }
+    }
+    if (shown == 1) {
+        const int f = sword_frame_now();
+        if (f != g_pointer_frame || g_pointer_shown != 1) {
+            SDL_SetCursor(g_sword_cursors[f]);
+            g_pointer_frame = f;
+        }
+    } else if (g_pointer_shown == 1) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        g_pointer_frame = -1;
+    }
+    if (g_trace && shown != g_pointer_shown)
+        std::printf("mouse: pointer %s (scale %d)\n", shown ? "the sword" : "the system's", g_sword_scale);
+    g_pointer_shown = shown;
+    // Under a shader preset the sword is drawn into the picture instead
+    // (pointer_provider; asked: "the cursor should be affected by the
+    // shader"), and the system's pointer is hidden over the picture. Off the
+    // picture, over our options menu (drawn after the preset) and with no
+    // preset, the cursor above.
+    float fx = 0.0f, fy = 0.0f;
+    const bool over = pointer_view(&fx, &fy);
+    const std::uint64_t at = g_preset_present_at.load();
+    const bool preset = at != 0u && gbarecomp::g_runtime_presented_frame < at + 3u;
+    const bool in_picture = shown == 1 && preset && !menu_is_open() && over && sword_loaded();
+    if (in_picture != g_pointer_in_picture.load()) {
+        g_pointer_in_picture.store(in_picture);
+        if (g_trace) std::printf("mouse: pointer %s\n", in_picture ? "in the picture (a shader preset)" : "a cursor again");
+    }
+    if (in_picture != g_pointer_hidden) {
+        SDL_ShowCursor(in_picture ? SDL_DISABLE : SDL_ENABLE);
+        g_pointer_hidden = in_picture;
+    }
+    if (g_world_warp) {
+        g_world_warp = false;
+        warp_to_world_sword();
+    }
+    // The world map's own sword: hidden while the mouse moves it and the
+    // pointer (the sword) is over the picture.
+    const bool hide_sword = shown == 1 && g_world_mouse && over && world_map_scene();
+    if (g_trace && hide_sword != g_world_sword_hide)
+        std::printf("mouse: call=%ld the world map's sword %s\n", g_calls, hide_sword ? "hidden" : "shown");
+    g_world_sword_hide = hide_sword;
+}
+
+// The pointer to the game's sword (g_world_warp), only while the pointer is
+// in the window and the window has the keyboard: never pulled in from
+// another application. Its tip on the sword's tip, a native pixel's middle,
+// so the pointer's next move puts the sword where it is.
+void warp_to_world_sword() {
+    if (g_trace) std::printf("mouse: call=%ld back on the world map%s\n", g_calls, g_inside.load() ? "" : " (the pointer is not in the window)");
+    if (!setting_on(Setting::MouseControl) || menu_is_open() || !g_inside.load() || g_world_wm == 0u) return;
+    SDL_Window* w = SDL_GetWindowFromID(g_window_id.load());
+    for (Uint32 id = 1; !w && !g_test.empty() && id < 16; ++id) w = SDL_GetWindowFromID(id);   // (tests' events name none)
+    if (!w || (!(SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS) && g_test.empty())) {   // (tests: no focus headless)
+        if (g_trace) std::printf("mouse: call=%ld   (the window does not have the keyboard: the pointer stays)\n", g_calls);
+        return;
+    }
+    const int* r = gbarecomp::g_present_picture_rect;   // output pixels
+    const int fw = gbarecomp::g_present_frame_view[2], fh = gbarecomp::g_present_frame_view[3];
+    if (fw < 240 || fh < 160 || r[2] <= 0 || r[3] <= 0) return;
+    const int tx = bus_read_u8(g_world_wm + kSwordX) - kSwordTip, ty = bus_read_u8(g_world_wm + kSwordY) - kSwordTip;
+    const float ox = static_cast<float>(r[0]) + (static_cast<float>(tx + (fw - 240) / 2) + 0.5f) * r[2] / fw;
+    const float oy = static_cast<float>(r[1]) + (static_cast<float>(ty + (fh - 160) / 2) + 0.5f) * r[3] / fh;
+    int ww = 0, wh = 0, ow = 0, oh = 0;
+    SDL_GetWindowSize(w, &ww, &wh);
+    SDL_Renderer* rd = SDL_GetRenderer(w);
+    if (!rd || SDL_GetRendererOutputSize(rd, &ow, &oh) != 0 || ow <= 0 || oh <= 0) return;
+    const int px = static_cast<int>(ox * ww / ow), py = static_cast<int>(oy * wh / oh);
+    SDL_WarpMouseInWindow(w, px, py);
+    if (g_trace) std::printf("mouse: call=%ld   the pointer to the sword (%d,%d), window point %d,%d\n",
+                             g_calls, tx, ty, px, py);
+}
+
+// gbarecomp's g_ppu_obj_hidden: the world map's sword (OAM 0 there: 16x16,
+// palette 0, one of its four frames' tiles) while the mouse moves it is left
+// undrawn, by the native renderer and the widened one alike (the world map is
+// often the native one's: the Japanese build's, Original's 240x160).
+int world_sword_hidden(int oam_index, std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr2) {
+    if (!g_world_sword_hide || oam_index != 0) return 0;
+    if ((attr0 >> 14) != 0u || (attr1 >> 14) != 1u || (attr2 >> 12) != 0u) return 0;
+    const unsigned tile = attr2 & 0x3FFu;
+    return std::find(std::begin(kWorldSwordTiles), std::end(kWorldSwordTiles), tile) != std::end(kWorldSwordTiles);
+}
+
+// gbarecomp's g_present_pointer_provider, at each present through a shader
+// preset: the sword with its tip on the pointer's pixel of the view, so the
+// preset draws it as it draws the game.
+int pointer_provider(gbarecomp::PresentPointer* out) {
+    g_preset_present_at.store(gbarecomp::g_runtime_presented_frame + 1u);
+    float fx = 0.0f, fy = 0.0f;
+    if (!g_pointer_in_picture.load() || !pointer_view(&fx, &fy)) return 0;
+    const int f = sword_frame_now();
+    out->argb = g_sword_argb[f];
+    out->w = out->h = 16;
+    out->x = static_cast<int>(std::floor(fx)) - kSwordTipPixel;
+    out->y = static_cast<int>(std::floor(fy)) - kSwordTipPixel;
+    out->version = static_cast<unsigned>(f) + 1u;
+    return 1;
+}
+
 std::uint16_t filter(std::uint16_t keys) {
     if (g_prev_filter) keys = g_prev_filter(keys);
+    pointer_tick();
     if (!g_test.empty()) {
         // Tests count the cursor task's calls; where it does not run (a list
         // is open), the input polls go on counting.
@@ -3477,6 +3848,7 @@ std::uint16_t filter(std::uint16_t keys) {
         keys = slots                ? equip_keys(keys, eq_ctl, fresh || clicked, eq == kEquipScreen ? 3 : 2)
                : eq == kClassScreen ? class_keys(keys, eq_ctl, fresh || clicked)
                                     : stock_keys(keys, eq_ctl, fresh || clicked);
+        paging = eq == kClassScreen;   // a swipe waits for the grid to come to rest
         g_a_hold = false;
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
@@ -3756,6 +4128,8 @@ void mouse_install() {
     SDL_AddEventWatch(&on_event, nullptr);
     g_prev_filter = gbarecomp::g_host_keyinput_filter;
     gbarecomp::g_host_keyinput_filter = &filter;
+    gbarecomp::g_present_pointer_provider = &pointer_provider;
+    g_ppu_obj_hidden = &world_sword_hidden;
     g_cursor_task_first = &on_task;
     g_world_task_first = &on_world_task;
     if (!gba_mod_register_function_entry_plugin(kGlideId, kGlideStart, 1, &on_glide) ||

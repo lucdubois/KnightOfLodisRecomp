@@ -26090,3 +26090,140 @@ the pointer there); redone with real events on slot 2: its HELP. The
 status window's long press traces as with the commit before. Invariants
 unchanged (66e13ab2 / 9054c456).
 
+**Then: a sideways swipe.** Asked: "In the class change, swipe left and
+right should also work". A trackpad's two-finger sideways swipe (the books'
+`g_swipe`, one a swipe) is a click on the small arrow the fingers go
+toward: the view one column that way, the hand to the column
+past it (from the far side of the view that is a walk of up to four
+columns, the game's own slide each). A swipe that comes while the grid
+slides waits for it to rest (the class screen keeps it, as the books'
+arrows do); one waits at most. Checked headless (0322, `pad` lines of
+`KOL_MOUSE_TEST`): two swipes to the right, the view one column then two
+(the hand on the fifth, then the sixth column), one to the left, the hand
+back to the second column and the view with it. First built the books' way
+round (the fingers to the left, the next columns): the user found it
+inverted, so here the grid goes the fingers' way. Invariants unchanged
+(66e13ab2 / 9054c456); the Japanese program builds (no Japanese state on
+the grid to run it on).
+
+
+### The pointer: the world map's sword
+
+Asked: "Can you make it so outside of battle and of the world map, the
+cursor is the world map sword?" On the battle map and the world map the
+game's own cursor (the hand, the sword) follows the pointer, and the
+system's arrow stays there. Everywhere else with mouse control on (the
+title, Organize and its screens, shops, status windows, story scenes, our
+options menu) the pointer is the sword (`pointer_tick`, run from the key
+filter: the window's event pump calls it on the main thread, where SDL's
+cursors belong).
+
+- **The picture is the cartridge's.** On the world map the sword is OAM 0,
+  16x16, tiles 0x1C7-0x1D6 (four frames), OBJ palette 0. The tiles are not
+  raw in the ROM: they are entries 82-90 of the A7 archive 0x086DE118 (64
+  bytes each, two tiles, loaded from tile 0x1C6 on), so the four frames
+  are bytes 32..544 of them; the palette is raw at 0x0861E288. Checked
+  against the VRAM of DO_overworld. The Japanese ROM has the archive at
+  0x086CED88 (now in the table: one line, exact) and the palette at
+  0x08627414, the same bytes. A ROM where they are not readable keeps the
+  system's arrow.
+- **It turns as the game turns it.** OAM 0 read frame by frame on
+  DO_overworld: the frames show 13, 7, 13, 7 frames of every 40 (tilted,
+  turning, edge on, turning back), so the pointer changes frame at 222,
+  333, 556 and 667 ms of a 2/3 s turn (SDL's clock).
+- **Its size is the game's pixel**: the presented picture's width over the
+  view's, in the window's units (points on a Mac, as cursors are made),
+  rounded, 1 to 8; the cursors are made again when it changes. Held by the
+  blade's tip, the art's pixel (1, 1), as the world map holds the sword.
+- **Where it is the arrow.** The battle map is kol_widescreen's verdict (its
+  layers; spells and the BATTLE START banner included), the world map its
+  own layers. A story event on the battle map's layers (0x020013D0 == 1) is
+  not a battle: battle_preparation() could not say which (0x0202A81A is 0 in
+  the opening's scenes too), so a story event counts as the battle only once
+  the map's cursor is out in it (0x03000FD5 == 1: preparation's NAVI
+  script, then deployment, BN; 0 in the scenes EW and HJ), latched until the
+  layers change or a story event starts (the battle's menus put the cursor
+  away). A change waits 6 polls (a fade between screens); our menu's opening
+  does not.
+
+Checked headless (384x270, `KOL_MOUSE_TRACE=1`, `KOL_MOUSE_POINTER_DUMP=<prefix>`
+writes the four frames as BMPs when made): the sword on the title (EV), the
+opening's dialogue (EW), the boat scene (HJ), Organize (DX), a unit's status
+(EH), the class grid (0322); the arrow in preparation (AB, BN), the enemy's
+turn (BL), a spell (GD), the battle map (B_rictor) and the world map (DO).
+Mouse control off: no change. Japanese (player build, own data folder):
+the sword on org_status, title_menu and dlg0, the arrow on battle0 and
+worldmap, its frames byte-identical to the USA's. Invariants unchanged
+(66e13ab2 / 9054c456). The cursor's look in a real window, at the game's
+size, is for the user to judge.
+
+#### Through the shader
+
+Asked next: "the cursor should be affected by the shader". A system cursor
+is drawn by the system over the window, and our overlays come after the
+preset, so under a shader preset the sword is now drawn INTO the picture the
+preset runs on, through a new gbarecomp hook (`g_present_pointer_provider`,
+ENHANCEMENTS "A game's pointer through the shader preset"): after the picture
+and before the preset's passes, at the view's pixel the pointer is over
+(its tip there), a view pixel a pixel, so the CRT's mask and curve fall on it
+as on the game's own sprites. Meanwhile the system's pointer is hidden over
+the picture (`SDL_ShowCursor`). It stays a system cursor off the picture,
+over our options menu (an overlay, drawn after the preset), and with no
+preset (no difference to show, and a system cursor answers sooner). KoL
+knows a preset ran from the hook's call (within the last 3 presents).
+
+Checked in a real window on the dev folder's crt-royale (1280x800, 0322 with
+`KOL_MOUSE_TEST` putting the pointer at view 150,90, `GBARECOMP_PRESENT_DUMP`
+at present 300): the sword in the picture with the preset's mask over it;
+B_rictor: never in the picture (the arrow). Invariants unchanged
+(66e13ab2 / 9054c456). The Japanese program builds; not run under a preset.
+
+#### The world map: our sword, the game's hidden
+
+Asked: "when on the world map, when the menu opens, show the sword cursor.
+But when it's closed, hide the cursor entirely (keep only the sword)", then,
+before it was shown: "Or, better yet, keep the sword cursor that replaces
+the real cursor, and hide the in-game cursor. That way we don't see the
+magntism", and "There should still be the ingame cursor if mouse control is
+off". (A first build hid the system cursor while roaming; dropped.)
+
+So the world map is no longer one of the arrow's places: the pointer is our
+sword there too, roaming and over its menus. The game's own sword still goes
+where the pointer puts it and is pulled onto a town's middle within its box,
+so a click still picks the town as before, but it is not drawn while the
+mouse moves it (OAM 0, 16x16, palette 0, one of tiles 0x1C7 / 0x1CB / 0x1CF
+/ 0x1D3, on the world map's layers, the pointer over the picture). The
+D-pad (keys held as the roaming task reads them) or the left stick moving it
+hands it back, drawn, until the pointer moves again. Mouse control off: never
+hidden (our sword is never shown then).
+
+Not hidden by kol_obj_cull's OBJ Y provider: the widened renderer alone asks
+it, and the world map is often drawn by the native one (the Japanese
+build's run showed the sword still there; Original's 240x160 would too). A
+new gbarecomp hook, `g_ppu_obj_hidden` (ENHANCEMENTS "A sprite a game leaves
+undrawn"), asked by every renderer's OBJ loop, null by default.
+
+Checked: DO (384x270, the widened renderer) and the Japanese worldmap (the
+native one), the pointer moved: the game's sword gone, the picture otherwise
+as with mouse control off; DO with Right held after the move: shown again at
+the first press. Invariants unchanged (66e13ab2 / 9054c456).
+
+**Back on the map, the pointer to the current location.** Asked: "When
+returning to the world map, can the cursor go back to the current
+location?" Coming back (from a town's or the R menu, a march, a battle or
+another screen, a state load), the game puts its sword on the army's place;
+the pointer stayed where it was, and its first move took the sword there.
+Now the roaming task's first call after a gap (the same `back` that already
+dropped the pointer's moves made meanwhile; it does not run under the game's
+menus) has pointer_tick move the system's pointer (`SDL_WarpMouseInWindow`)
+to the sword's tip, a native pixel's middle, so the move SDL reports puts the
+sword where it is (inside its place's box: kept). Only while the pointer is in
+the window and the window has the keyboard (never pulled in from another
+application); test runs (no focus headless, events naming no window) skip
+that check.
+
+Checked headless: EB (Solea's menu) closed by a right click: the pointer to
+(108,116), the sword kept in Solea's box; DO, a click on Aquila: the march,
+then the pointer to the sword on Aquila; DO, 80 moves of the pointer across
+towns: no return but the load's (the pointer not yet in the window: no move);
+the Japanese wm_menu closed: the pointer to its sword. Invariants unchanged.

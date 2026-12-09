@@ -396,6 +396,7 @@
     {0x086DA2E4u, 0x086CAFE4u},   // exact
     {0x086DB348u, 0x086CC048u},   // exact
     {0x086DCE04u, 0x086CDB04u},   // exact
+    {0x086DE118u, 0x086CED88u},   // exact
     {0x086E3F3Cu, 0x086D5330u},   // exact
     {0x086FCD38u, 0x086EE12Cu},   // exact
     {0x086FCD51u, 0x086EE145u},   // exact
