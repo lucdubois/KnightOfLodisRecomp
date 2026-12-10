@@ -26642,3 +26642,24 @@ replayed key reaches it, so these runs stop at the box; the player's own
 log shows a real press getting through (a ~4 s audio gap, then the menu).
 The same happens loading a mid-match state with no link, without the fix.
 Branch mouse-control compiles those stack-copied routines (1ed6a5c).
+
+## Mouse control: ending a Training battle (2026-12-09)
+
+Reported: with mouse control on, the menu for leaving a Training battle
+did not answer the mouse.
+
+In a Training battle, R then System opens a row whose first icon, End
+Training, is drawn as two 8x16 halves (tiles 0x1D7 / 0x1D9 at x 88 / 96,
+y 104), then three 16x16 icons. `command_menu` (src/kol_mouse.cpp) took
+8x16 halves only in battle preparation (Start Game's icon there is built
+the same way). Elsewhere it saw three icons starting at x 104, with no End
+Training, and that did not match the game's hand, so the row went
+unhandled. Halves are now taken in every battle row. The OAM of the
+other rows, listed from states CL and CP (command menu), B_rictor + R and
+a Training battle + R, has only 16x16 icons in these tiles, so those rows
+read as before.
+
+Checked headless from a state on the System row (`KOL_MOUSE_TEST`,
+`KOL_MOUSE_TRACE=1`), at 240x160 and at 320x200 (16:10, perspective on).
+The row reads as 4 icons and hover lights each one. A click on End
+Training opens "End training?". A click on Yes ends the training.

@@ -1683,8 +1683,14 @@ bool icon_row(MenuRow* m, unsigned first, unsigned end, bool narrow, bool pieces
 bool command_menu(MenuRow* m) {
     const std::uint8_t task = bus_read_u8(kMoveTaskState);
     // In battle preparation, R's row (Start Game first: an icon of two 8x16
-    // halves, then three 16x16; 0324_army_selection) is the same row.
-    if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, kol::battle_preparation()))
+    // halves, then three 16x16; 0324_army_selection) is the same row. So is
+    // System's row in a Training battle (R, System: End Training first, two
+    // halves at x 88 / 96, tiles 0x1D7 / 0x1D9; 2026-12-09, the user: the
+    // menu to quit a training session did not take the mouse, its first
+    // icon unseen). Halves are taken in every battle row: the command menu
+    // and R's rows (CL, CP, B_rictor, the Training battle's) draw none in
+    // these tiles.
+    if ((task == kCommandMenu || task == kBattleMenu) && icon_row(m, kIconFirst, kIconEnd, true))
         return true;
     // The battle's task byte keeps its last value on the world map.
     if (world_map_scene() && icon_row(m, kWorldIconFirst, kWorldIconEnd, true)) return true;
