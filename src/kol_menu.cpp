@@ -34,6 +34,7 @@
 #include "kol_settings.h"
 #include "kol_shaders.h"
 #include "kol_sheet.h"
+#include "kol_vs_cpu.h"
 #include "kol_states.h"
 #include "kol_unit_data.h"
 #include "mod_function_hooks.h"
@@ -2463,7 +2464,10 @@ int menu_pause_query() {
         nudge_mute(false);
         return 0;
     }
-    if (g_snap.load(std::memory_order_relaxed) == kSnapNone && !hold_path().empty()) {
+    // In a VS Computer match the game is held too, but no state is taken or
+    // loaded (vs_match_on): a change runs its frames on from where it is.
+    const bool vs = vs_match_on();
+    if (g_snap.load(std::memory_order_relaxed) == kSnapNone && !hold_path().empty() && !vs) {
         {
             std::lock_guard<std::mutex> lock(g_mu);
             g_session_mask = 0;
@@ -2473,7 +2477,7 @@ int menu_pause_query() {
     }
     if (g_nudge_seen.exchange(rev, std::memory_order_relaxed) != rev) {
         g_nudge.store(kNudgeFrames, std::memory_order_relaxed);
-        if (g_snap.load(std::memory_order_relaxed) == kSnapReady) {
+        if (g_snap.load(std::memory_order_relaxed) == kSnapReady && !vs) {
             {
                 std::lock_guard<std::mutex> lock(g_mu);
                 for (int i = 0; i < 8; ++i)

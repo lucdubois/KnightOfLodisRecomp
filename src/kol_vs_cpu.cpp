@@ -861,6 +861,10 @@ bool vs_cpu_child() {
     return on;
 }
 
+bool vs_match_on() { return g_phase.load() != kIdle || settings_net_match_on(); }
+
+void vs_match_notice(const char* line) { notice(line); }
+
 void vs_cpu_args(const std::vector<std::string>& args) { g_args = args; }
 
 void vs_cpu_install() {
@@ -1015,6 +1019,11 @@ bool vs_cpu_state_saved(const char* path) {
     }
     if (!g_net) {
         const int port = ppu ? gba::SioLink::start_parent(g_snap_clock) : -1;
+        // The computer's game runs free: 10 s with nothing from it while this
+        // one waits on it ends the link (the session then ends as lost), not
+        // this game.
+        if (port > 0)
+            if (gba::SioLink* l = gba::SioLink::instance()) l->limit_silence(10);
         Spawn sp;
         sp.state = g_state;
         sp.save = g_dir + "/totkol.sav";
