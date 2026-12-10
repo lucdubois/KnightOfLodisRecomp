@@ -2194,10 +2194,13 @@ void kol_extended_view_frame(const gbarecomp::ExtendedViewFrameInfo* f) {
     // L2 is Rewind (main.cpp, main_android.cpp) once Cheats > Rewind is on
     // (off by default), except while a debug tool holds it: the tile editor
     // (Tile Info + L2) or L2 Moves Sun. Blocked, gbarecomp keeps no history
-    // and hides the on-screen button.
+    // and hides the on-screen button. Blocked in a VS or Exchange session
+    // too (kol_vs_cpu vs_match_on: the other game does not go back with this
+    // one). Set every frame, so kol_vs_net's block at a match's start was
+    // undone here at the next frame until 2026-12-09.
     gbarecomp::g_runtime_rewind_blocked =
         !kol::setting_on(kol::Setting::Rewind) || kol::setting_on(kol::Setting::DebugTileInfo) ||
-        kol::setting_on(kol::Setting::DebugSunStick) ? 1 : 0;
+        kol::setting_on(kol::Setting::DebugSunStick) || kol::vs_match_on() ? 1 : 0;
     // Before anything below can change what the OBJ attribute providers
     // answer from (their per-frame memo; kol_obj_cull.h).
     kol::obj_attr_new_frame();

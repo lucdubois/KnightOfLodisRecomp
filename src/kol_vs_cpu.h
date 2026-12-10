@@ -43,4 +43,14 @@ void vs_cpu_tick();
 const char* vs_cpu_state_path(int slot, int save);
 bool vs_cpu_state_saved(const char* path);
 
+// A VS or Exchange session is under way in this game (from the snapshot at
+// "Connecting..." until the session ends), or this is a copy in a network
+// match. No going back in time then: save states (kol_states), the options
+// menu's held state (kol_menu) and Rewind are off. The other game does not
+// go back with this one: a state loaded in a VS Computer match left the two
+// waiting on each other for good (a Windows player's log, 2026-12-09).
+bool vs_match_on();
+// A line in the on-screen notice, headed "VS Mode" (or "Exchange").
+void vs_match_notice(const char* line);
+
 }  // namespace kol

@@ -26587,3 +26587,58 @@ The old build did the same (1, 9 and 16 in three runs). The phone had 89
 MB free and its swap full; the game thread at 70% of a core. Not seen on
 the Thor; a Perfetto trace would say where those frames go.
 
+## A VS Computer match froze on a state load (2026-12-09)
+
+A player's 1.3.1 logs (Windows): in a VS match against the computer they
+saved states 0074-0079 mid-match with L3+R1, then loaded 0079 with L3+L1
+while still linked. The log ends there: no crash report, no exit line, so
+the game froze and was closed by force. The next run loaded 0079 again
+with no computer's game; the game saw no link, said so and went back to the
+Quest Mode menu. The hang-watchdog lines in both logs are its usual false
+positive for this game.
+
+Cause, reproduced on the Mac (`regionmap/atoe/states/vs_qmenu.state`,
+`KOL_AI_ARMY=1`, A every 50 frames from 2100, `KOL_SAVE_STATE_AT=3300,5`
+and `KOL_LOAD_STATE_AT=3600,5`): save states were refused only in network
+matches, and only loads. A load sends the player's game back in time, the
+link's clock with it; the computer's game does not go back with it. It takes the next transfer, cannot run to finish it (it
+waits for the parent to pass its own time) and spins in
+`wait_parent_past`, while the player's game waits for its word in
+`wait_reply` for good. Stack samples showed both; the same run without the
+load reached frame 4291.
+
+Fix, three parts:
+- `kol::vs_match_on()` (kol_vs_cpu): a VS or Exchange session is under way
+  (snapshot taken, until the session ends) or this is a network copy. Then
+  kol_states refuses every save and load (notice "Save states are off
+  during a match."), the options menu holds the game without taking or
+  loading its held state (a change runs its frames on from where it is),
+  and Rewind is blocked. A state saved mid-match could not be played on
+  anyway. Rewind's block from kol_vs_net never held: kol_widescreen sets
+  `g_runtime_rewind_blocked` from the settings every frame.
+- gbarecomp `SioLink::wait_reply`: a child more than a frame past the
+  parent's time means the parent went back; the link is given up at once
+  (the socket shut, the session ends as lost, the game shows its own
+  "Connection has been terminated. Returning to Quest Mode menu.").
+- gbarecomp `SioLink::limit_silence(seconds)`: VS Computer sets 10; a
+  parent waiting on a child that has said nothing for that long gives the
+  link up rather than holding the game still for good. Counted in
+  one-second slices, so a computer put to sleep does not trip it. Network
+  copies keep no limit: they wait on the other machine's buttons.
+
+Checked on the Mac: the repro run with the fix refuses both (two notices)
+and plays on to frame 4291 linked. With `KOL_VS_ALLOW_STATES=1` (dev builds:
+lets states through, to test the link's guard) the load gives "this game
+went back in time", the session ends as lost, the copy is stopped and the
+game reaches its own message. The computer's game paused with SIGSTOP
+mid-match: "nothing from the child for 10 s", link lost, the copy stopped.
+The five files compile for Windows (build-windows-dev).
+
+Seen on the way, not changed: after the link is lost, returning to the
+Quest Mode menu runs uncompiled code the game copies to the stack
+(0x03007DC0 and nearby, as in the player's log) inside the VBlank
+handler, and no picture is presented while that box waits. Headless, no
+replayed key reaches it, so these runs stop at the box; the player's own
+log shows a real press getting through (a ~4 s audio gap, then the menu).
+The same happens loading a mid-match state with no link, without the fix.
+Branch mouse-control compiles those stack-copied routines (1ed6a5c).

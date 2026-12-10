@@ -34,6 +34,8 @@ namespace {
 constexpr int kPickSlot = 90;
 // The pad's combos (gbarecomp: L3 + R1 saves slot 1, L3 + L1 loads it).
 constexpr int kComboSlot = 1;
+// The options menu's held state (kol_menu kHoldSlot): no notice for it.
+constexpr int kMenuHoldSlot = 91;
 
 constexpr std::uint32_t kRoster = usa(0x02001420u);   // unit record 0: Alphonse
 constexpr std::uint32_t kLevel = 0x52u, kName = 0x30u;
@@ -91,14 +93,23 @@ int next_number(const std::vector<int>& have) {
 const char* on_path(int slot, int save) {
     static std::string out;
     if (const char* vs = vs_cpu_state_path(slot, save)) return vs;   // VS Computer's snapshot
+    // A VS or Exchange session (vs_match_on): no save states, the options
+    // menu's held one included. The other game (the computer's, or this
+    // one's copy on the other machine) does not load with this one: a load in
+    // a VS Computer match left the two games waiting on each other for good
+    // (a Windows player's log, 2026-12-09), and a state saved in a match
+    // cannot be played on, the other game not being in it. Fails on a path
+    // that is not there.
+    // (Dev builds: KOL_VS_ALLOW_STATES=1 lets them through, to test the
+    // link's own guard, gbarecomp SioLink::wait_reply.)
+    static const bool allow = kDevTools && std::getenv("KOL_VS_ALLOW_STATES");
+    if (vs_match_on() && !allow) {
+        std::fprintf(stderr, "states: no %s in a VS match\n", save ? "saving" : "loading");
+        if (slot != kMenuHoldSlot) vs_match_notice("Save states are off during a match.");
+        return "/nonexistent/kol-vs-match";
+    }
     if (const char* held = menu_hold_state_path(slot)) return held;   // the options menu's own
     if (!save) menu_hold_forget();   // another state loaded: the menu's is taken again
-    // VS over a network: a state loaded here is not loaded in this game's
-    // copy on the other machine; the load fails on a path that is not there.
-    if (!save && settings_net_match_on()) {
-        std::fprintf(stderr, "states: no loading in a VS match over the network\n");
-        return "/nonexistent/kol-vs-network-match";
-    }
     if (dir().empty()) return nullptr;
     if (slot == kPickSlot && !save) {
         std::lock_guard<std::mutex> lock(g_mu);
