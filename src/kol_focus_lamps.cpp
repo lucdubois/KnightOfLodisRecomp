@@ -130,7 +130,8 @@ void SceneBuild::gather_lamps() {
                 // 2026-12-11, with the map dark, asked for the light coming from the statue
                 // removed (Thor state 0318: it lit the pillar by the cursor blue).
                 static const bool flameless_lit = std::getenv("KOL_FLAMELESS_STATUE_LIT") != nullptr;
-                if (rec == 86 && !flameless_lit && (map == 88 || map == 111)) continue;
+                // Map 110's two (4,2 and 13,2) are the same flameless statue (Thor state 0323).
+                if (rec == 86 && !flameless_lit && (map == 88 || map == 110 || map == 111)) continue;
                 const int top = raw_cell(cx, cy, nullptr);
                 if (top < 0) continue;
                 top_all = std::max(top_all, top);
@@ -142,7 +143,10 @@ void SceneBuild::gather_lamps() {
                 // 2026-12-11, Thor state 0317. Only there: the record's blue flames
                 // elsewhere, map 51's, keep their blue. KOL_POTS_ALL_BLUE=1: as before.)
                 static const bool pots_blue = std::getenv("KOL_POTS_ALL_BLUE") != nullptr;
-                const std::uint8_t hue = rec == 76 && map == 111 && !pots_blue ? kol::kHuePink
+                // (Map 110's burn yellow in the art, their Special Effects flame made
+                // yellow as asked, Thor state 0323: their light the same.)
+                const std::uint8_t hue = rec == 76 && map == 110 && !pots_blue ? kol::kHueYellow
+                                       : rec == 76 && map == 111 && !pots_blue ? kol::kHuePink
                                        : rec == 86 || rec == 76 || stand56 ? kol::kHueBlue : kol::kHueOrange;
                 // A fire pot's light reaches the map's kDarkMaps pot_reach (x the
                 // torches') far; KOL_POT_REACH overrides it.

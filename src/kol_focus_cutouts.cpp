@@ -216,6 +216,10 @@ void SceneBuild::cutouts() {
                                     !(rock_corner && cut_rec == 51) && !(pot_corner && cut_rec == kPotRecord) &&
                                     !(mite_corner && cut_rec == 54));
                 statue_body = statue_body || in_list(kStatueRecords, cut_rec);
+                // A drawn cut-out in a V whatever its record (DrawnCutout::v).
+                const DrawnCutout* const drawn_cut = drawn_cutout(map, cut_rec, cx, cy);
+                const bool drawn_v = drawn_cut && drawn_cut->v;
+                middle = middle || drawn_v;
                 static const bool top_stand_all = std::getenv("KOL_TOP_STAND_LIFT_ALL") != nullptr;
                 bool top_stand = in_list(kTopStandRecords, cut_rec) && !top_stand_all;
                 if (top_stand) middle = true;
@@ -325,7 +329,7 @@ void SceneBuild::cutouts() {
                     cut_of[k] = self_cut;
                     set_prop_px(k, 32 * (cx + cy) + depth, 16 * ground, self_cut);   // claimed, not spread from
                 };
-                const DrawnCutout* drawn = drawn_cutout(map, cut_rec, cx, cy);
+                const DrawnCutout* drawn = drawn_cut;
                 if (drawn) {
                     // It stands where its lowest drawn row meets the floor,
                     // as a stone by its foot (the user asked for them to be
@@ -351,10 +355,10 @@ void SceneBuild::cutouts() {
                     // edges, the V under it (its cell's front half) joining
                     // its card (map 85's crystals, JX: asked for a V-shaped
                     // base; the drawn path had skipped the strip's V).
-                    bool v_drawn = in_list(kVMiddleRecords, cut_rec);
+                    bool v_drawn = in_list(kVMiddleRecords, cut_rec) || drawn_v;
                     const bool drawn_flat = stalagmite_flat_card() || spire_flat_front();
                     v_drawn = v_drawn && !drawn_flat && !statue_body && spire_depth == 32 && drawn_low >= 0 &&
-                              std::abs(drawn_low + 1 - (y1 - 8)) <= 2 &&
+                              (drawn_v || std::abs(drawn_low + 1 - (y1 - 8)) <= 2) &&
                               g_card_bend.size() == static_cast<std::size_t>(kGridSide) * kGridSide;
                     if (v_drawn) depth = spire_depth;
                     for (const std::size_t k : taken) {

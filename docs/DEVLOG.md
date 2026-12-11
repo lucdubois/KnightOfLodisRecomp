@@ -26896,3 +26896,58 @@ light is the `KOL_DOOR_LIGHT` mockup's picture byte for byte on state
 changes only in its top left corner, where those stairs are; three camera
 tilts and state 0321's view on shots/map111/stair_door_cameras.png. Both
 render invariants hold. Cost unmeasured.
+
+## Map 110: yellow fire in the pots, the statues whole (2026-12-11)
+
+Thor state 0323 (map 110, View Mode, the cursor on cell 8,3; the user had
+drawn the three pot cells 3 under their stored heights, as map 111's, and
+the two statue cells at their floor). Two asks: the pots' Special Effects
+fire in yellow, and the statues, reported broken.
+
+**The pots.** Record 76 at cells 6,4, 1,5 and 21,1 (stored 15, 22, 11), the
+same urn as map 111's, its flame yellow in the art ((247, 189, 66), (239,
+222, 90), (247, 247, 206)). Three `kMapFlames` entries, each flame's foot
+26 under its cell's stored top and the size of map 111's, with a new
+palette, 5 (`kYellow` in kol_perspective.cpp): amber at the edge, no red,
+the tip kept yellow (at the art's pale core colour the whole body read
+white). Their light was the record's blue; it is yellow there now, a new
+hue (`kHueYellow`: rows in torch_tint's two tables and kol_rain's
+kLampRgb), as map 111's became pink under its pink flame. Mine to add: the
+ask named the flame only. `KOL_POTS_ALL_BLUE=1` is the blue light.
+
+**The statues.** Record 86 at 4,2 and 13,2 (stored 20, floor 15): a
+gargoyle on a pedestal as wide as its cell and two steps high. The art is
+split by tiles: BG1 down to the pedestal's top's middle row and the 16x16
+left of centre under it, BG0 the rest. The cut-out's strip takes a cell's
+BG1 above its floor, so only the gargoyle's upper body stood on the card;
+its haunches and the pedestal stayed painted flat on the floor (dark
+notches at rest, the base smeared away from the body with the camera up),
+and Lifted Walls took the pedestal's BG1 square for a piece of wall. The
+user's 15 changes nothing by itself: it is what the cell's ground is
+without the line.
+
+Now a drawn cut-out (`kDrawnCutouts`, masks `kGargoyle110` / `kGargoyle111`):
+the gargoyle's own outline, read from its BG1 (rows 2-31 from the cell's
+stored top, the same on both statues), and the pedestal's faces under it
+across the cell (rows 32-47, either layer, BG0 copied). It stands in a V,
+bent along its cell's front edges with the front half of the cell's top
+going up with it: the pedestal's two faces are those edges' own. That was
+by record only (kVMiddleRecords); a drawn cut-out can ask for it now
+(`DrawnCutout::v`), since record 86 is other maps' wall gargoyle too. Map
+111's statue (20,13, byte 0x09 where 110's are 0x0B) is the same art
+mirrored, its pedestal wholly on BG1: it stood whole already, flat at the
+corner, and takes the mirrored mask so both stand the same way.
+`KOL_NO_DRAWN_CUTOUTS=1` is the strip, as before.
+
+The statues carry no flame: they no longer give the record's blue light on
+map 110 either (as maps 88 and 111; `KOL_FLAMELESS_STATUE_LIT=1`). Not
+asked, the same statue as the one whose light was taken off on map 111.
+
+Checked at 384x216 with the Thor's settings and its heights pulled today:
+state 0323 at rest and three camera tilts (shots/map110/pots_statues.png,
+pots_statues_cameras.png, flame_close.png); map 111's statue in the viewer
+at rest and camera up, old beside new; on map 111, state 0320 with
+`KOL_NO_DRAWN_CUTOUTS=1` is the picture from before byte for byte, states
+0318 and 0322 (no statue in view) unchanged byte for byte. Both render
+invariants hold. Cost unmeasured. Not looked at: the pot at 21,1 (out of
+this state's view), map 109.

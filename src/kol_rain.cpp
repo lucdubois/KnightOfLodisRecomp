@@ -63,7 +63,8 @@ constexpr float kLampRgb[kol::kHueCount][3] = {{255.0f, 165.0f, 80.0f}, {110.0f,
                                                {185.0f, 205.0f, 245.0f}, {255.0f, 120.0f, 50.0f},
                                                {156.0f, 219.0f, 120.0f},    // (the green at 60% saturation)
                                                {255.0f, 200.0f, 140.0f},    // the lantern (halfway from the torches' to daylight's)
-                                               {255.0f, 130.0f, 215.0f}};   // the pink (map 111's fire pots)
+                                               {255.0f, 130.0f, 215.0f},    // the pink (map 111's fire pots)
+                                               {255.0f, 205.0f, 90.0f}};    // the yellow (map 110's fire pots)
 constexpr float kHeight = 420.0f;     // a drop falls from this far above its ground
 // The slant: the streak's top 3 units further along X and 3 back along Z
 // per 34 up, so it leans right on screen (X - Z only).

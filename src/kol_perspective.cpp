@@ -730,14 +730,16 @@ void torch_tint(std::uint8_t* px, const kol::ScenePixels& sp, unsigned g, unsign
     // but still a little warm, 2026-11-10).
     // 7: pink (map 111's fire pots: the user, 2026-12-11, found their glow blue under
     // a pink flame), between the art flame's magenta edge and its rose body.
+    // 8: yellow (map 110's fire pots, their flames yellow: the same day), the art
+    // flame's body colour.
     static constexpr float kTint[kol::kHueCount][3] = {{1.0f, 0.5f, 0.12f}, {0.15f, 0.45f, 1.0f}, {0.85f, 0.72f, 0.45f},
                                                        {0.55f, 0.7f, 0.95f}, {1.0f, 0.28f, 0.05f},
                                                        {0.3733f, 0.7933f, 0.2833f}, {0.925f, 0.61f, 0.285f},
-                                                       {1.0f, 0.35f, 0.8f}};
+                                                       {1.0f, 0.35f, 0.8f}, {1.0f, 0.74f, 0.2f}};
     static constexpr float kHue[kol::kHueCount][3] = {{1.45f, 0.78f, 0.28f}, {0.35f, 0.8f, 1.6f}, {1.15f, 1.0f, 0.78f},
                                                       {0.85f, 0.97f, 1.2f}, {1.5f, 0.55f, 0.18f},
                                                       {0.65f, 1.22f, 0.53f}, {1.3f, 0.89f, 0.53f},
-                                                      {1.45f, 0.62f, 1.2f}};
+                                                      {1.45f, 0.62f, 1.2f}, {1.4f, 1.08f, 0.36f}};
     // The green's saturation, further: its rows pulled toward their own
     // mean (KOL_GREEN_SAT=<0..1>, mockups; 1 the table's).
     static float kTintGreen[3], kHueGreen[3];
@@ -1220,8 +1222,14 @@ void effect_texel(const kol::ScenePixels::SpriteBlock& b, float x, float y, floa
         // (255, 181, 206), (255, 222, 231)).
         static const float kPink[5][3] = {{0.3f, 0.0f, 0.28f}, {0.62f, 0.05f, 0.6f}, {0.81f, 0.09f, 0.78f},
                                           {1.0f, 0.71f, 0.81f}, {1.0f, 0.93f, 0.95f}};
-        const auto& ramp = b.fx_palette == 4 ? kPink : b.fx_palette == 3 ? kBlue : b.fx_palette == 2 ? kGreen :
-                           b.fx_palette == 1 ? kDeep : kRamp;
+        // Yellow (fx_palette 5): map 110's fire pots, from their art's flame ((247, 189, 66),
+        // (239, 222, 90), (247, 247, 206)): amber at the edge, no red.
+        // Its tip kept yellow (the art's pale core is a few pixels: at its colour the
+        // whole body read white).
+        static const float kYellow[5][3] = {{0.34f, 0.17f, 0.0f}, {0.86f, 0.52f, 0.06f}, {0.97f, 0.72f, 0.2f},
+                                            {0.98f, 0.86f, 0.3f}, {1.0f, 0.96f, 0.6f}};
+        const auto& ramp = b.fx_palette == 5 ? kYellow : b.fx_palette == 4 ? kPink : b.fx_palette == 3 ? kBlue :
+                           b.fx_palette == 2 ? kGreen : b.fx_palette == 1 ? kDeep : kRamp;
         const float r = std::min(3.999f, f * 4.6f);
         const int i = static_cast<int>(r);
         const float k = r - static_cast<float>(i);
