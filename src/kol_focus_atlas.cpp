@@ -1661,7 +1661,9 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
                         g_under_y[k] = g_back_y[k];
                         g_under_kind[k] = g_back_kind[k];
                         // (The same colour under it, or round it: copy_round, above.)
+                        bool own_place = false;
                         if (!lift_same && ((inlay_r && inlay_r[k] == 1) || same_under(k) || copy_round(tx + x, ty + y))) {
+                            own_place = true;
                             g_under_xz[k] = g_xz[k];
                             g_under_y[k] = g_y[k];
                             g_under_kind[k] = g_kind[k];
@@ -1672,9 +1674,18 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
                                 T.fixes.push_back({static_cast<std::uint32_t>(k), {c[0], c[1], c[2]}});
                             }
                         }
+                        // The layer under takes the light of the surface behind (it was
+                        // the front's), but not where it keeps the wall's own place: it is
+                        // the wall there, and lit as the floor behind it was a dark copy
+                        // of the wall under the lifted pixels, at the same depth. Where the
+                        // map's run was drawn after the pixel's own quad it showed: a dark
+                        // wedge on a lit wall (map 111, the wall over the stairs at 5,3,
+                        // Thor state 0321, reported as a weird shadow on the wall).
+                        // KOL_LIFT_OWN_PLACE_BACK_LIGHT=1: the light behind there too, as before.
+                        static const bool own_back_light = kol::env_set("KOL_LIFT_OWN_PLACE_BACK_LIGHT");
                         if (swap_ao) {
                             g_lift_ao[k] = g_ao[k];
-                            g_ao[k] = g_back_ao[k];
+                            if (!own_place || own_back_light) g_ao[k] = g_back_ao[k];
                         }
                         ++T.px;
                     }

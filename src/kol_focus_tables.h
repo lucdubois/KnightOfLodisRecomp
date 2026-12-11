@@ -865,6 +865,11 @@ constexpr DarkMap kDarkMaps[] = {
     {77, 0.5f, 3.0f, 1.0f},    // the cottage kitchen: soft, not too dark, its window's light (the user's pick A, 2026-11-03)
     {91, 0.15f, 3.0f, 1.0f},   // the throne hall: lit by two chandeliers over the pool (the user's pick 2, 2026-11-03), then almost fully dark: 0.15 (pick 1 of rooms/r91/dark/m91_dark_sheet.png)
     {78, 0.4f, 3.0f, 1.0f},    // the wrecked bedroom: as 77's (the user asked for similar lighting), then a little more contrast: 0.4 (pick C1, 2026-11-03)
+    // 111, the ruin with the two pink fire pots (Thor state 0317; the user, 2026-12-11, asked
+    // for the map in darkness with some ambient light): lit by its pots as the cave is by
+    // its own (51's lamp gain and reach), the rest at 0.4 (my pick of 0.2 / 0.3 / 0.4 / 0.5:
+    // the units, far from the pots, still read).
+    {111, 0.4f, 3.0f, 1.6f},
 };
 // A dark map's pool of faint light over where its people are (ScenePixels
 // pool_*): within an ellipse on the floor the darkness is at least `level`,
@@ -1142,6 +1147,12 @@ constexpr CeilingLamp kCeilingLamps[] = {
     // user's pick from shots/cave_light/IS_mockups.png: cool, but a
     // little less strong (A was 1.0).
     {51, 496.0f, 160.0f, 464.0f, 220.0f, 0.8f, 3, true},
+    // 111, the ruin with the pink fire pots, dark (kDarkMaps): asked 2026-12-11 on Thor
+    // state 0318 for a chandelier light above the cursor: over cell 15,7 (floor 7), 128
+    // over it as the cave's, steady as every lamp the user places. Cool white at 0.8, the
+    // cave's own: the user's pick C of shots/map111/chandelier_colours.png (the
+    // chandeliers' orange at 1.0 first, mine).
+    {111, 496.0f, 240.0f, 240.0f, 220.0f, 0.8f, 3, true},
     // 63, the night camp (states/thor/0039; the user asked for no light but a
     // faint cold moonlight and the fire's light, then for full darkness
     // except the moon and the fire, then for the
@@ -1287,6 +1298,27 @@ constexpr DoorLight kDoorLights[] = {
     // shadows (the user, 2026-10-30). Warm torchlight from the room
     // beyond (hue 0).
     {71, 272.0f, 40.0f, 176.0f, -1.0f, 0.0f, 200.0f, 0.45f, 55.0f, 32.0f, -1.0f, 0.0f},
+    // 111, the dark ruin: an imaginary door behind the cursor of Thor state
+    // 0320 (cell 21,13, on the map's east edge, floor 3; the user,
+    // 2026-12-11, asked for light from such a door, the units' shadows
+    // running out from it as on map 55). The east edge past that cell (X
+    // 704), three tiles wide on its row (Z 384-480), 62 over the floor, the
+    // light going in (-X), with map 55's door's values: the user's picks
+    // there. Deeper (reach 520, 1.0) and one tile wide with a wide fan
+    // (shadows fanning out) are on shots/map111/door_options.png.
+    {111, 704.0f, 110.0f, 432.0f, -1.0f, 0.0f, 360.0f, 0.8f, 40.0f, 96.0f, 0.3f, 2.0f},
+    // 111 again: light out of the doorway at the top of the stairs (the
+    // passage x 7-9, rows 0-1, floor 16, through the north wall; the cursor
+    // of Thor state 0322 on its cell 8,0), asked 2026-12-11 as the door
+    // above but turned to match this doorway: the north edge behind the
+    // passage (Z 0), its three tiles wide (X 224-320), 62 over its floor,
+    // the light going down the stairs (+Z), the same reach, power and fan.
+    // The shadows' slope is 0.8, not 0.3: the stairs fall 0.5 a unit, so
+    // at 0.3 the light never came down to the steps and the units on them
+    // cast nothing there; 0.8 is 0.3 over the stairs' own slope, shadows as
+    // long on the steps as the first door's on its flat floor. Deeper
+    // (reach 520, 1.0) is on shots/map111/stair_door_options.png.
+    {111, 272.0f, 318.0f, 0.0f, 0.0f, 1.0f, 360.0f, 0.8f, 40.0f, 96.0f, 0.8f, 2.0f},
 };
 // Maps whose ground past the field is a floor at `height` (see the drawn
 // heights' pass: map 63).
@@ -1853,5 +1885,12 @@ constexpr MapFlame kMapFlames[] = {
     {51, 208.0f, 214.0f, 144.0f, 22, 0.5f, 0.9f, 3, 8}, {51, 240.0f, 102.0f, 400.0f, 22, 0.5f, 0.9f, 3, 8},
     {36, 464.0f, 120.0f, 368.0f, 22, 0.5f, 0.9f, 1, 8, 1.6f, 110.0f},
     {36, 16.0f, 200.0f, 336.0f, 22, 0.5f, 0.9f, 1, 8, 1.6f, 110.0f},
+    // 111, its two fire pots on their plinths (record 76: cells 2,7 and 6,7; Thor state
+    // 0317, the user, 2026-12-11, asked for the pots' fire as a pink Special Effect):
+    // pink (palette 4), as the art's flame. Each flame's foot 26 under its cell's stored
+    // top, as map 51's (the art's lowest flame row 104 at 6,7, 11 rows over the plinth's
+    // top's middle: Y 214), their size too. No light of their own: the pots are lamps
+    // already.
+    {111, 80.0f, 214.0f, 240.0f, 22, 0.5f, 0.9f, 4, 8}, {111, 208.0f, 214.0f, 240.0f, 22, 0.5f, 0.9f, 4, 8},
 };
 }  // namespace kol_focus_detail

@@ -83,8 +83,11 @@ std::vector<DoorLight> map_door_lights(int map) {
     std::vector<DoorLight> out;
     static const bool none = std::getenv("KOL_NO_DOOR_LIGHTS") != nullptr;   // (A/B)
     if (none) return out;
+    // KOL_DOOR_LIGHT_ONLY=1: the switch's alone, the map's own left out
+    // (mockups of a map that has one already: map 111's alternatives).
+    static const bool env_only = std::getenv("KOL_DOOR_LIGHT_ONLY") != nullptr;
     for (const DoorLight& D : kDoorLights)
-        if (D.map == map) out.push_back(D);
+        if (D.map == map && !env_only) out.push_back(D);
     for (const DoorLight& D : env)
         if (D.map == map) out.push_back(D);
     return out;
@@ -123,8 +126,11 @@ void SceneBuild::gather_lamps() {
                 // Map 88's statue is record 86 too, with no flame: it glowed
                 // blue (JY, the user pointed out it has no torch).
                 // KOL_FLAMELESS_STATUE_LIT=1: lit, as before.
+                // Map 111's (cell 20,13, at the map's bottom) gives none either: the user,
+                // 2026-12-11, with the map dark, asked for the light coming from the statue
+                // removed (Thor state 0318: it lit the pillar by the cursor blue).
                 static const bool flameless_lit = std::getenv("KOL_FLAMELESS_STATUE_LIT") != nullptr;
-                if (rec == 86 && !flameless_lit && map == 88) continue;
+                if (rec == 86 && !flameless_lit && (map == 88 || map == 111)) continue;
                 const int top = raw_cell(cx, cy, nullptr);
                 if (top < 0) continue;
                 top_all = std::max(top_all, top);
@@ -132,7 +138,12 @@ void SceneBuild::gather_lamps() {
                 const float t = static_cast<float>(cap.serial);
                 const float flick = 0.9f + 0.06f * std::sin(t * 0.31f + 1.7f * cx) +
                                     0.04f * std::sin(t * 0.83f + 2.3f * cy);
-                const std::uint8_t hue = rec == 86 || rec == 76 || stand56 ? 1 : 0;
+                // (Map 111's pots burn pink in the art, and so does their light: the user,
+                // 2026-12-11, Thor state 0317. Only there: the record's blue flames
+                // elsewhere, map 51's, keep their blue. KOL_POTS_ALL_BLUE=1: as before.)
+                static const bool pots_blue = std::getenv("KOL_POTS_ALL_BLUE") != nullptr;
+                const std::uint8_t hue = rec == 76 && map == 111 && !pots_blue ? kol::kHuePink
+                                       : rec == 86 || rec == 76 || stand56 ? kol::kHueBlue : kol::kHueOrange;
                 // A fire pot's light reaches the map's kDarkMaps pot_reach (x the
                 // torches') far; KOL_POT_REACH overrides it.
                 static const float env_reach = kol::env_num_min("KOL_POT_REACH", 0.1f, -1.0f);

@@ -26709,3 +26709,190 @@ byte-identical with and without it. Both render invariants hold (66e13ab2 /
 The rule needs the pot's cell drawn above its floor: the two lines are in
 the Thor's file, not yet in the baked heights. The urn's rows are map 111's
 art; maps that share its tiles (109, 110) are unchecked.
+
+## Map 111's fire pots burn pink (2026-12-11)
+
+Asked next on the same state (Thor 0317): the pots' fire as a pink Special
+Effects flame.
+
+Two `kMapFlames` entries for map 111 (src/kol_focus_tables.h), the pots at
+2,7 and 6,7: each flame's foot 26 under its cell's stored top, as map 51's
+pots (the art's lowest flame row is 11 rows over the plinth top's middle,
+Y 214), 22 rows, 0.5 wide, 0.9 hot, the art's flame hidden within 8 columns
+(`art_half`). The colour is a new ramp, palette 4 (`kPink`,
+src/kol_perspective.cpp), taken from the art's own flame: (206, 24, 198),
+(255, 181, 206), (255, 222, 231). As every art flame replaced by ours, it
+needs Lifted Props; with Special Effects off the game's flame stays.
+
+**The game's flame came back when the camera moved.** At rest both pots
+were right. With the camera tilted the pot at 6,7 showed the game's blocky
+flame and its sparks over ours; the pot at 2,7 did not. The scene build was
+the same for both (the art's pixels lifted, their texels marked not drawn),
+the plinth rule and Lifted Walls made no difference, and hiding the sprites
+did not either.
+
+The cause is the redraw of props in front of units (`props_over_units`):
+with the camera off rest, a prop nearer than a unit within 64 px of its
+card is drawn again after that unit's card, so the unit does not stand
+over it. The redraw pushed a quad for every one of the prop's lifted
+pixels and did not look at the texel's mark, so the art flame the card
+leaves out was drawn after all. The pot at 6,7 has units behind it; 2,7
+has none. The redraw (kol_perspective.cpp `push_over`) now skips a texel
+its card leaves out. `KOL_OVER_ART_FLAME=1`: as before.
+
+This was not new with map 111: on map 51 (Thor state 0291) two of the blue
+pots showed the game's flame over ours at look 1,0, 344 pixels, and now
+show ours alone. Map 9 (state 0156) is unchanged at that look (no unit
+behind a brazier there).
+
+Checked on the Mac at 384x216 with the Thor's settings and heights: rest
+byte-identical before and after the redraw fix; looks 1,0 and 0,-1 show
+the pink flame alone on both pots; the switch gives the old tilted picture
+byte for byte; Special Effects off is unchanged. Both render invariants
+hold (66e13ab2 / 9054c456).
+
+**The glow, pink too.** Seen next: the light round the pink flames was
+blue (record 76 is a blue lamp in `gather_lamps`, for map 51's pots). A new
+lamp hue, `kHuePink` (src/kol_focus.h), with its rows in `torch_tint`'s two
+tables (kol_perspective.cpp: tint 1.0 / 0.35 / 0.8, hue 1.45 / 0.62 / 1.2,
+between the art flame's magenta edge and its rose body) and in the rain's
+`kLampRgb` (kol_rain.cpp). Record 76 on map 111 takes it; the record's
+pots elsewhere stay blue. `KOL_POTS_ALL_BLUE=1`: as before.
+
+**The map in darkness, with some ambient light.** Asked with it. Map 111
+is now an indoor map (map_settings.cfg `indoor`: no sun) and a dark one
+(`kDarkMaps`): lit by its two pots with map 51's lamp gain and reach (3.0,
+1.6), everything else at 0.4 of its brightness. 0.4 is my pick from stills
+at 0.2 / 0.3 / 0.4 / 0.5 through the game (`KOL_INDOOR=1 KOL_INDOOR_DARK=..
+KOL_INDOOR_LAMP=3 KOL_POT_REACH=1.6`, shots/map111/dark_levels.png): the
+units stand far from the pots, and under 0.4 they were hard to read. The
+built-in map gives the 0.4 still byte for byte.
+
+Checked on state 0317 at 384x216 with the Thor's settings: rest and looks
+1,0 / 0,-1 / -1,1 (shots/map111/dark_0.4_cameras.png); with Torchlight off
+the map is evenly dim, the pots give no light. Map 51 (state 0291, look
+1,0) is byte-identical to before the new hue. Both render invariants hold.
+
+Not looked at: maps 109 and 110, which share 111's tiles (their pots keep
+the blue light and no effect flame); the pots' own urns take no light from
+their flame, as on map 51.
+
+**A hanging light over the cursor.** Asked on Thor state 0318 (map 111,
+View Mode, the cursor on cell 15,7, floor 7): a chandelier light above the
+cursor. One `kCeilingLamps` entry: X 496, Z 240 (the cell's middle), Y 240
+(128 over the floor, as the cave's), reach 220, steady. Built first in the
+chandeliers' orange at power 1.0 (my pick: the request named a
+chandelier), then shown in five colours through the game
+(`KOL_CHANDELIER=496,240,240,220,<power>,<hue>`: orange, warm white, the
+cave's cool white, lantern, the pots' pink;
+shots/map111/chandelier_colours.png). The pick was C: the cool white at
+0.8 (hue 3), the same light as map 51's. At looks 1,0 and 0,-1 in
+chandelier_cameras.png (taken with the orange).
+
+**The statue at the bottom gives no light.** Asked with the pick. The
+statue is record 86 at cell 20,13 (terrain byte 09), a blue lamp in
+`gather_lamps` like every statue of that record; on this map its art has
+no flame. With the map dark it lit its corner blue, and from the cursor's
+view the pillar in front of 15,7 and the bottom edge of the picture. It is
+skipped on map 111 now, as map 88's flameless statue already was.
+`KOL_FLAMELESS_STATUE_LIT=1`: lit again (both maps). Stills:
+shots/map111/statue_light_removed.png (the statue's corner in the viewer,
+without and with), statue_light_cursor_view.png (state 0318).
+
+Checked on state 0318 at 384x216 with the Thor's settings and heights:
+with the switch the picture is the cool-white still byte for byte, so the
+only change is the statue's light. Both render invariants hold.
+
+**Light from a door that is not there.** Asked on Thor state 0320 (View
+Mode, the cursor on cell 21,13, the map's east edge, floor 3; three units
+in a column on that edge, cells 21,12 to 21,14): light coming in from an
+imaginary door behind the cursor, the units' shadows running out from it
+as on the indoor map with the fountain statue. That map is 55, whose unseen
+door in the east wall is a `kDoorLights` entry ("Daylight through a door
+out of sight"); map 111 gets one with the same values, the picks made
+there: the edge past the cursor's cell (X 704), three tiles wide on its
+row (Z 384-480), 62 over the floor (Y 110), the light going in (-X), reach
+360, power 0.8, fan 40, shadows at slope 0.3, warm white.
+
+What shows from that camera: the floor by the edge lit, the wall end two
+cells in lit on its side, and of the three units' shadows only the one of
+the unit at 21,14, along the floor and up that wall end. Alphonse's falls
+on the statue's cell and the third's along row 12, both behind the statue
+and the wall end (a wall 4 steps high hides the floor behind it). Two
+alternatives through the game on shots/map111/door_options.png: B deeper
+and brighter (reach 520, power 1.0), C one tile wide with a fan of 70, the
+shadows of the units beside the door fanning out (mine to offer, not
+asked). The pick from that sheet was A, the one built.
+`KOL_DOOR_LIGHT_ONLY=1` (new) leaves a map's own door lights out, so that
+`KOL_DOOR_LIGHT=...` alone shows (it only added before); `KOL_NO_DOOR_LIGHTS=1`
+turns all of them off.
+
+Checked on state 0320 at 384x216 with the Thor's settings and heights: the
+built-in light is the mockup's picture byte for byte, and with
+`KOL_NO_DOOR_LIGHTS=1` the picture from before it; four camera tilts
+(shots/map111/door_cameras.png, with state 0318's view, where the door is
+out of sight). Both render invariants hold. Cost unmeasured.
+
+**A dark wedge on the wall over the stairs.** Reported from the Thor (state
+0321, the cursor by the right pot, six units on the stairs behind it): an
+odd shadow on the wall above those units. It is the +X face of column x 5
+(rows z 2-4, 20 steps high), drawn half on BG1 and half on BG0, and the
+wedge is exactly the pixels of one of the four squares Lifted Walls cuts
+that face's BG1 half into. None of the map's lights: it stays with the
+pots, the hanging light and the door off, and with the map lit
+(`KOL_INDOOR=0`), where it is near black on a bright wall.
+
+Cause, in `lift_wall_surfaces_run` (kol_focus_atlas.cpp): every lifted
+pixel there falls under the inlay rule, so the layer under it keeps the
+wall's own place and takes the wall's own colours. The shade buffer
+(occlusion and shadows) was swapped all the same to that of the surface
+behind, the floor at the wall's foot, which is dark. The layer under was
+then a dark copy of the wall at the lifted pixel's own depth, and where the
+map's run is drawn after the pixel's own quad it showed. Now a pixel whose
+layer under keeps the wall's place keeps the wall's shade too;
+`KOL_LIFT_OWN_PLACE_BACK_LIGHT=1` is the old swap.
+
+Checked on state 0321 at 384x216 with the Thor's settings: the wedge gone
+at rest and at three camera tilts, on the dark map and with it lit
+(shots/map111/wall_patch.png: before, after and Lifted Walls off, dark and
+lit); the switch gives the picture from before byte for byte; with
+occlusion and shadows off old and new are identical, so nothing else was
+in it. Elsewhere the change is a few scattered pixels: 17 on state 0318,
+34 and 19 on map 36's parapet (Thor states 0270 and 0272, what the inlay
+rule was made for), looked at enlarged, no new fault. Both render
+invariants hold. Cost unmeasured (one test more per lifted pixel).
+
+**Light out of the doorway at the top of the stairs.** Asked on Thor state
+0322 (View Mode, the cursor on cell 8,0; six units on the stairs below, x
+7-9, rows 3-5): light coming out of that doorway as from the door above,
+turned to match it. The doorway is the passage x 7-9, rows 0-1 (floor 16),
+through the north wall, at the top of the stairs that go down toward +Z.
+A second `kDoorLights` entry for the map: the north edge behind the
+passage (Z 0), its three tiles wide (X 224-320), 62 over its floor (Y
+318), the light going +Z, the first door's reach 360, power 0.8 and fan
+40, warm white.
+
+One value differs, the shadows' slope: 0.8, not 0.3. A door light's
+shadows are parallel at that slope, and the stairs fall 0.5 a unit: at 0.3
+the light never comes down to the steps, so the units on them cast
+nothing there (589 shadow pixels in the frame, all on the landing far
+below). 0.8 is 0.3 over the stairs' own slope: shadows as long on the
+steps as the first door's on its flat floor (1072 pixels).
+
+What shows from that camera: the passage's floor lit, the wall left of it
+lit over the banister, the steps a little, less each row (the fall is
+cubed: a third of the light at row 3, an eighth at row 5). The units'
+shadows are faint: they stand 3.5 to 5.5 tiles from the door, where a door
+light's shadows have paled to 0.7-0.3 (full within 64, gone at 224), three
+of the six fall on steps another unit stands on, and the last ones land on
+the landing in the right pot's pink light. One alternative on
+shots/map111/stair_door_options.png: B deeper and brighter (reach 520,
+power 1.0; mine to offer, not asked). The pick from that sheet was A,
+the one built.
+
+Checked at 384x216 with the Thor's settings and heights: the built-in
+light is the `KOL_DOOR_LIGHT` mockup's picture byte for byte on state
+0322; state 0320 (the east door) is unchanged byte for byte; state 0318
+changes only in its top left corner, where those stairs are; three camera
+tilts and state 0321's view on shots/map111/stair_door_cameras.png. Both
+render invariants hold. Cost unmeasured.
