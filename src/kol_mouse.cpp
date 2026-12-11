@@ -218,6 +218,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include "mod_function_hooks.h"
@@ -3013,8 +3016,9 @@ std::uint32_t bg_map(int bg) {
     return 0x06000000u + ((bus_read_u16(0x04000008u + 2u * static_cast<std::uint32_t>(bg)) >> 8) & 31u) * 0x800u;
 }
 
+// The shop's Hire and New Game's name (by the candle, states/0332_name_entry)
+// draw the same grid in the same frame.
 bool name_frame() {
-    if (!shop_scene_now()) return false;
     const std::uint32_t m = bg_map(1);
     auto tile = [m](int c, int r) { return bus_read_u16(m + static_cast<std::uint32_t>(r * 32 + c) * 2u) & 0x3FFu; };
     return tile(4, 7) == 0x11u && tile(25, 7) == 0x12u && tile(4, 18) == 0x13u && tile(25, 18) == 0x14u;
@@ -3147,6 +3151,218 @@ std::uint16_t name_keys(std::uint16_t keys, const NameGrid& g, bool pressed) {
                     g.end ? " END" : "", g_list_target, key);
     return static_cast<std::uint16_t>(keys & ~key);
 }
+
+// Typing a name on the keyboard (desktop, USA game only: the Japanese grid is
+// kana, and its keyboards are not ours to guess). While the name grid is up,
+// the keyboard presses no game key (the host's text mode): a character typed
+// walks the hand to it and presses A, Backspace is B, Enter goes to END and
+// presses A, the arrows still step the hand. Escape and the F keys stay the
+// host's (kol_desktop key_hook). Off with a controller in player mode (the
+// Deck types its buttons as keys). The hand's place is the game's own:
+// column, rows scrolled and row shown (one name entry routine for both
+// screens; the grid is 10 rows of 10, the last one shorter, see kNameEndCell).
+constexpr std::uint32_t kNameCol = usa_only(0x02029CA4u), kNameScroll = usa_only(0x02029CBEu),
+                        kNameShown = usa_only(0x02029CC2u);
+constexpr int kNameAllRows = 10;
+// The last row's places are its four characters, a blank, then END: the
+// game counts END as column 5 there (Right from it goes back to column 0).
+constexpr int kNameEndCell = 9 * 10 + 5;
+constexpr int kNameTypeGrace = 30;   // polls the grid may be unseen (the hand moving) and typing go on
+// The grid as the game draws it, row by row (a space: no character there).
+// 〈 〉 【 】 are typed as < > [ ]; the last row's other two and the tenth
+// of row 8 have no key.
+constexpr const char* kNameChars[kNameAllRows] = {
+    "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ    ", "abcdefghij", "klmnopqrst",
+    "uvwxyz    ", "0123456789", "!?., :&_%'", "()<>+-*/= ", "\"         ",
+};
+int name_char_cell(char ch) {
+    if (ch == '[') return 9 * 10 + 2;   // 【
+    if (ch == ']') return 9 * 10 + 3;   // 】
+    if (ch == ' ') return -1;
+    for (int r = 0; r < kNameAllRows; ++r)
+        for (int c = 0; c < 10; ++c)
+            if (kNameChars[r][c] == ch) return r * 10 + c;
+    return -1;
+}
+
+enum : int { kTypeB = -2, kTypeEnd = -3, kTypeUp = -4, kTypeDown = -5, kTypeLeft = -6, kTypeRight = -7 };
+std::mutex g_type_mutex;
+std::deque<int> g_type_queue;              // cells to type, or the kType* steps
+std::atomic<bool> g_type_up{false};        // the keyboard types into the name grid now
+bool (*g_type_keyboard_live)() = nullptr;  // kol_desktop: the keyboard is the player's
+int g_type_op = 0, g_type_key_polls = 0, g_type_wait = 0, g_type_steps = 0, g_type_from = -1;
+bool g_type_busy = false;
+std::uint16_t g_type_key = 0;
+
+// Typing a character straight in (the default; KOL_NAME_TYPE_WALK=1 walks
+// the hand instead): while its A is pressed, the grid's handler 0x08147300
+// is given the character's cell as the hand's place (the hooks below), so
+// the game's own A adds that character (or takes END), and the name box's
+// redraw 0x08147A00 after it puts the place back. The hand never moves.
+constexpr std::uint32_t kNameBlockPtr = usa_only(0x0202DFF0u), kNameHandler = usa_only(0x08147300u),
+                        kNameRedraw = usa_only(0x08147A00u);
+constexpr std::uint32_t kNameBlockState = 0x3Cu;   // the handler's state (its jump table's index)
+constexpr std::uint16_t kNameInputState = 4u;
+constexpr std::uint32_t kNameBlockCol = 0x60u, kNameBlockScroll = 0x64u + 0x16u, kNameBlockShown = 0x64u + 0x1Au;
+constexpr char kNameHandlerId[] = "kol.name-type-cell", kNameRedrawId[] = "kol.name-type-back";
+std::atomic<int> g_type_cell{-1};   // the cell the next A types, -1 none
+bool g_type_moved = false;          // the hand's place given over, to put back
+std::uint16_t g_type_saved[3] = {};
+
+bool name_type_walk() {
+    static const bool walk = [] {
+        const char* v = std::getenv("KOL_NAME_TYPE_WALK");
+        return v && v[0] && v[0] != '0';
+    }();
+    return walk;
+}
+
+void name_place_back(std::uint32_t block) {
+    if (!g_type_moved) return;
+    bus_write_u16(block + kNameBlockCol, g_type_saved[0]);
+    bus_write_u16(block + kNameBlockScroll, g_type_saved[1]);
+    bus_write_u16(block + kNameBlockShown, g_type_saved[2]);
+    g_type_moved = false;
+}
+
+int on_name_handler(std::uint32_t, int, ArmCpuState*) {
+    const std::uint32_t block = bus_read_u32(kNameBlockPtr);
+    if (!in_ewram(block) || !in_ewram(block + 0x80u)) return 0;
+    const int cell = g_type_cell.load();
+    if (cell < 0) {
+        name_place_back(block);   // its A came to nothing (the name full): the hand back
+        return 0;
+    }
+    if (!g_type_moved) {
+        g_type_saved[0] = bus_read_u16(block + kNameBlockCol);
+        g_type_saved[1] = bus_read_u16(block + kNameBlockScroll);
+        g_type_saved[2] = bus_read_u16(block + kNameBlockShown);
+        g_type_moved = true;
+    }
+    bus_write_u16(block + kNameBlockCol, static_cast<std::uint16_t>(cell % 10));
+    bus_write_u16(block + kNameBlockScroll, static_cast<std::uint16_t>(cell / 10));
+    bus_write_u16(block + kNameBlockShown, 0);
+    return 0;
+}
+
+int on_name_redraw(std::uint32_t, int, ArmCpuState*) {
+    const std::uint32_t block = bus_read_u32(kNameBlockPtr);
+    if (g_type_moved && in_ewram(block)) {
+        name_place_back(block);
+        g_type_cell.store(-1);   // typed
+    }
+    return 0;
+}
+
+void type_push(int op) {
+    std::lock_guard<std::mutex> lock(g_type_mutex);
+    if (g_type_queue.size() < 64) g_type_queue.push_back(op);
+}
+
+int name_hand_cell() {   // the hand's place in the whole grid
+    const int row = bus_read_u8(kNameScroll) + bus_read_u8(kNameShown), col = bus_read_u8(kNameCol);
+    return row * 10 + std::min(col, 9);
+}
+
+// Runs before the mouse's own filter, mouse control or not; true while it
+// takes the keys.
+bool name_typing(std::uint16_t* keys) {
+    NameGrid g;
+    // Only once the name is truly being entered: the grid's handler in its
+    // input state (4; 6 while the NAVI's "Enter name." is over the grid,
+    // states/0333_name_dialog), so the keyboard is the game's until then.
+    const std::uint32_t block = kNameBlockPtr ? bus_read_u32(kNameBlockPtr) : 0u;
+    const bool allowed = kNameCol != 0u && g_type_keyboard_live && g_type_keyboard_live() && !menu_is_open() &&
+                         in_ewram(block) && bus_read_u16(block + kNameBlockState) == kNameInputState;
+    // The grid seen with the hand at rest on a cell; while the hand slides
+    // between rows (or the rows scroll) it is not, for a few polls.
+    const bool seen = allowed && name_grid(&g) && bus_read_u8(kNameShown) == g.row &&
+                      bus_read_u8(kNameScroll) + bus_read_u8(kNameShown) < kNameAllRows;
+    static int gone = 0;
+    gone = seen ? 0 : gone + 1;
+    const bool up = seen || (allowed && g_type_up.load() && gone <= kNameTypeGrace);
+    if (up != g_type_up.load()) {
+        g_type_up.store(up);
+        gbarecomp::g_host_text_input = up ? 1 : 0;
+        if (!up) {
+            std::lock_guard<std::mutex> lock(g_type_mutex);
+            g_type_queue.clear();
+        }
+        g_type_busy = false;
+        g_type_key_polls = g_type_wait = 0;
+        if (g_trace) std::printf("mouse: name typing %s\n", up ? "on" : "off");
+    }
+    if (!up) return false;
+    if (!seen) {   // the hand on its way: a key held stays held, nothing new
+        if (g_type_key_polls > 0) {
+            --g_type_key_polls;
+            *keys = static_cast<std::uint16_t>(*keys & ~g_type_key);
+        }
+        return true;
+    }
+    if (g_type_key_polls > 0) {   // a key held
+        --g_type_key_polls;
+        *keys = static_cast<std::uint16_t>(*keys & ~g_type_key);
+        return true;
+    }
+    g_type_cell.store(-1);   // its A let go: typed or refused, the hand's place goes back
+    const int here = name_hand_cell();
+    if (g_type_wait > 0) {   // released: the hand to move (or the character in)
+        --g_type_wait;
+        // A or B: let go a few polls (the game takes a new press only after a
+        // release); a step: until the hand has moved.
+        if (g_type_wait > 0 && (g_type_key == kKeyA || g_type_key == kKeyB || here == g_type_from)) return true;
+        g_type_wait = 0;
+    }
+    if (!g_type_busy) {
+        std::lock_guard<std::mutex> lock(g_type_mutex);
+        if (g_type_queue.empty()) return false;
+        g_type_op = g_type_queue.front();
+        g_type_queue.pop_front();
+        g_type_busy = true;
+        g_type_steps = 0;
+    }
+    std::uint16_t key = 0;
+    bool last = true;   // the op's final key
+    const int op = g_type_op;
+    if (op == kTypeB) key = kKeyB;
+    else if (op == kTypeUp) key = kKeyUp;
+    else if (op == kTypeDown) key = kKeyDown;
+    else if (op == kTypeLeft) key = kKeyLeft;
+    else if (op == kTypeRight) key = kKeyRight;
+    else if (!name_type_walk()) {
+        // Straight in: A, with the cell given to the game's handler while it
+        // is held (on_name_handler); the place goes back at the redraw, or at
+        // the first handler call after the A (the name full: no redraw).
+        key = kKeyA;
+        g_type_cell.store(op == kTypeEnd ? kNameEndCell : op);
+    } else {
+        const int target = op == kTypeEnd ? kNameEndCell : op;
+        const int tr = target / 10, tc = target % 10, r = here / 10, c = here % 10;
+        const bool there = r == tr && c == tc;
+        if (there) {
+            key = kKeyA;
+        } else {
+            last = false;
+            key = r != tr ? (tr > r ? kKeyDown : kKeyUp) : tc > c ? kKeyRight : kKeyLeft;
+            if (++g_type_steps > 40) {   // the hand does not get there: drop it
+                if (g_trace) std::printf("mouse: name typing gave up on %d (hand on %d)\n", target, here);
+                g_type_busy = false;
+                return true;
+            }
+        }
+    }
+    if (last) g_type_busy = false;
+    g_type_key = key;
+    g_type_from = here;
+    g_type_key_polls = kNavHold;
+    g_type_wait = key == kKeyA || key == kKeyB ? 4 : 8;
+    if (g_trace) std::printf("mouse: name typing op %d, hand on %d, key %04x\n", op, here, key);
+    *keys = static_cast<std::uint16_t>(*keys & ~key);
+    --g_type_key_polls;
+    return true;
+}
+
 
 // A number being set in a shop (the quantity to buy or sell, Hire's level):
 // its digit's arrow shown.
@@ -4750,6 +4966,23 @@ std::uint16_t filter(std::uint16_t keys) {
     const unsigned middles = g_middle_presses.load();
     const bool middle = middles != g_seen_middle;
     g_seen_middle = middles;
+    // Test: KOL_NAME_TYPE_AT="<poll>:<text>" types the text at that poll
+    // (\b Backspace, \n Enter).
+    if (static const char* t = std::getenv("KOL_NAME_TYPE_AT"); t) {
+        static long polls = 0;
+        if (++polls == std::atol(t)) {
+            for (const char* p = std::strchr(t, ':'); p && *++p;) {
+                if (p[0] == '\\' && p[1] == 'b') { type_push(kTypeB); ++p; }
+                else if (p[0] == '\\' && p[1] == 'n') { type_push(kTypeEnd); ++p; }
+                else if (const int cell = name_char_cell(*p); cell >= 0) type_push(cell);
+            }
+        }
+    }
+    if (name_typing(&keys)) {
+        nav_forget();
+        g_a_polls = 0;
+        return keys;
+    }
     if (!setting_on(Setting::MouseControl) || menu_is_open()) {
         g_a_polls = g_b_polls = g_r_polls = g_l_polls = 0;
         g_chord_polls = g_chord_rest = g_chord_queued = 0;
@@ -5168,6 +5401,29 @@ bool mouse_look(float* x, float* y) {
     return lx != 0.0f || ly != 0.0f;
 }
 
+bool name_typing_up() { return g_type_up.load(); }
+
+void name_type_text(const char* utf8) {
+    for (const char* p = utf8; *p; ++p) {
+        if (static_cast<unsigned char>(*p) >= 0x80) continue;   // no such character in the grid
+        const int cell = name_char_cell(*p);
+        if (cell >= 0) type_push(cell);
+    }
+}
+
+void name_type_key(NameKey k) {
+    switch (k) {
+        case NameKey::Backspace: type_push(kTypeB); break;
+        case NameKey::Enter: type_push(kTypeEnd); break;
+        case NameKey::Up: type_push(kTypeUp); break;
+        case NameKey::Down: type_push(kTypeDown); break;
+        case NameKey::Left: type_push(kTypeLeft); break;
+        case NameKey::Right: type_push(kTypeRight); break;
+    }
+}
+
+void name_typing_keyboard(bool (*live)()) { g_type_keyboard_live = live; }
+
 void mouse_install() {
     static bool done = false;
     if (done) return;
@@ -5183,6 +5439,12 @@ void mouse_install() {
     if (!gba_mod_register_function_entry_plugin(kGlideId, kGlideStart, 1, &on_glide) ||
         !gba_mod_set_function_hook_enabled(kGlideId, 1))
         std::fprintf(stderr, "mouse: camera hold hook NOT installed\n");
+    if (kNameHandler != 0u &&
+        (!gba_mod_register_function_entry_plugin(kNameHandlerId, kNameHandler, 1, &on_name_handler) ||
+         !gba_mod_set_function_hook_enabled(kNameHandlerId, 1) ||
+         !gba_mod_register_function_entry_plugin(kNameRedrawId, kNameRedraw, 1, &on_name_redraw) ||
+         !gba_mod_set_function_hook_enabled(kNameRedrawId, 1)))
+        std::fprintf(stderr, "mouse: name typing hooks NOT installed\n");
 }
 
 }  // namespace kol

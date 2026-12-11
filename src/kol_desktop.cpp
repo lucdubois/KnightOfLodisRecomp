@@ -325,14 +325,18 @@ int overlay_provider(gbarecomp::PresentOverlay* out, int max, int out_w, int out
 // on Start, 2026-11-18; Select is Tab, A is Enter, the D-pad the arrows).
 // Quitting is the menu's Quit Game row. With no controller the keyboard is
 // the controller, and everything is the host's as before.
+bool steamos();
+bool keyboard_is_live() { return !g_player || SDL_NumJoysticks() <= 0 || !steamos(); }
+
 int key_hook(int scancode, int down) {
     if (scancode == SDL_SCANCODE_F10) {
         if (down) menu_pad_toggle();
         return 1;
     }
-    // (With a controller, the keyboard is not a second one in player mode:
-    // the Deck's Desktop Mode types Escape from its Start button.)
-    const bool keyboard_live = !g_player || SDL_NumJoysticks() <= 0;
+    // (With a controller, the keyboard is not a second one in player mode on
+    // SteamOS: the Deck's Desktop Mode types Escape from its Start button.
+    // Elsewhere a keyboard beside a pad is the player's too, 2026-12-11.)
+    const bool keyboard_live = keyboard_is_live();
     // Alt+Enter is the host's full-screen toggle, controller or not (with one
     // connected every other key was taken here, so it did nothing: players on
     // Windows, 2026-11-20).
@@ -354,6 +358,25 @@ int key_hook(int scancode, int down) {
                 case SDL_SCANCODE_DOWN: menu_login_key(LoginKey::Down, !keyboard_live); break;
                 case SDL_SCANCODE_LEFT: menu_login_key(LoginKey::Left, !keyboard_live); break;
                 case SDL_SCANCODE_RIGHT: menu_login_key(LoginKey::Right, !keyboard_live); break;
+                default: break;
+            }
+        }
+        return 1;
+    }
+    // A name being entered (kol_mouse name_typing, the USA game's name grid,
+    // the keyboard the player's): the text comes as text (text_hook);
+    // Backspace, Enter and the arrows are the grid's; Escape and the
+    // function keys go on as always; the rest press nothing.
+    if (name_typing_up() && scancode != SDL_SCANCODE_ESCAPE && !(scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12)) {
+        if (down) {
+            switch (scancode) {
+                case SDL_SCANCODE_BACKSPACE: name_type_key(NameKey::Backspace); break;
+                case SDL_SCANCODE_RETURN:
+                case SDL_SCANCODE_KP_ENTER: name_type_key(NameKey::Enter); break;
+                case SDL_SCANCODE_UP: name_type_key(NameKey::Up); break;
+                case SDL_SCANCODE_DOWN: name_type_key(NameKey::Down); break;
+                case SDL_SCANCODE_LEFT: name_type_key(NameKey::Left); break;
+                case SDL_SCANCODE_RIGHT: name_type_key(NameKey::Right); break;
                 default: break;
             }
         }
@@ -411,7 +434,14 @@ int key_hook(int scancode, int down) {
 
 // The login form's typed text (gbarecomp g_host_text_hook) and the host's
 // text mode (MenuPlatform::text_input).
-void text_hook(const char* utf8) { menu_login_text(utf8); }
+void text_hook(const char* utf8) {
+    if (menu_login_up()) menu_login_text(utf8);
+    else if (name_typing_up()) name_type_text(utf8);
+}
+// The keyboard may type a name: always, except on SteamOS with a controller
+// in player mode, where Steam's desktop layout types the Deck's own buttons
+// as keys (the D-pad as arrows, A as Enter). A controller beside a computer's
+// keyboard does not stop it (a Mac with a pad plugged in, 2026-12-11).
 void text_input(int on) { gbarecomp::g_host_text_input = on; }
 
 // SteamOS (the Steam Deck): no keyboard in Gaming Mode, Steam's on screen
@@ -650,6 +680,7 @@ std::vector<std::string> desktop_prepare(int argc, char** argv, bool* ok) {
     platform.text_input = &text_input;
     platform.keyboard_hint = steamos() ? "Steam + X: on-screen keyboard." : nullptr;
     gbarecomp::g_host_text_hook = &text_hook;
+    name_typing_keyboard(&keyboard_is_live);
     menu_set_platform(platform);
     // Achievement popups over the game (the welcome, unlocks), as Android's.
     cheevos_set_popup(&desktop_popup);
@@ -786,8 +817,9 @@ std::vector<std::string> desktop_prepare(int argc, char** argv, bool* ok) {
 #endif
         }
     }
-    // With a controller, the keyboard is not a second one (key_hook's note).
-    gbarecomp::g_host_keyboard_yields_to_pad = 1;
+    // With a controller, the keyboard is not a second one on SteamOS (key_hook's
+    // note); on other systems both play.
+    gbarecomp::g_host_keyboard_yields_to_pad = steamos() ? 1 : 0;
 
     if (!rom_given) { args.emplace_back("--rom"); args.push_back(rom); }
     // The real BIOS when the file is one (by its SHA-1), else the built-in

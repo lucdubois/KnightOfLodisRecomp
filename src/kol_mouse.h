@@ -21,4 +21,15 @@ bool mouse_keys_pan();
 // False at rest. Called once a frame, on the guest's thread (kol_perspective).
 bool mouse_look(float* x, float* y);
 
+// Typing a name on the keyboard (desktop, USA game): true while a name grid
+// is up and the keyboard types into it (the host's text mode on; no key of
+// the keyboard is the game's). Text and keys come from kol_desktop's hooks.
+bool name_typing_up();
+void name_type_text(const char* utf8);
+enum class NameKey { Backspace, Enter, Up, Down, Left, Right };
+void name_type_key(NameKey k);
+// Whether the keyboard is the player's now (not a controller's in player
+// mode); typing is off until this is given.
+void name_typing_keyboard(bool (*live)());
+
 }  // namespace kol

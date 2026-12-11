@@ -27227,3 +27227,83 @@ click, though it moves with the cursor.
 Checked headless: hover on cell 11 from 7 (Down x1), a click on the tab at
 the top and at the bottom, both Start; Organize (states/0316_unit_list)
 unchanged (14 units, hover and click = A). Both invariants hold.
+
+## The name entry: the mouse, and typing on the keyboard (2026-12-11)
+
+State states/0332_name_entry.state (New Game, the name by the candle). Asked:
+the mouse to work there, and better still the keyboard. Later: the keyboard
+presses no game key only while a name grid is up, Escape aside; the
+Japanese game keeps the mouse and the game's keys only (its grid is kana).
+
+- **The mouse.** New Game's grid is the shop's Hire grid: the same BG1
+  frame (tiles 0x11-0x18 at columns 4-25, rows 7-18), the same hand 0x114
+  at the same places. `name_frame` asked for the shop's scene first; it no
+  longer does.
+- **The keyboard** (kol_mouse `name_typing`, run before the mouse's own
+  filter, Mouse Control on or off). While the grid is up, the host's text
+  mode is on (gbarecomp `g_host_text_input`: no keyboard key is a GBA key),
+  typed text comes through kol_desktop's text hook, and its key hook takes
+  Backspace (B), Enter (to END, then A) and the arrows (one step each);
+  Escape and F1-F12 go on as always. A character walks the hand to its
+  cell, then A. Off with a controller connected in player mode (the Deck
+  types its buttons as keys), and in the Japanese build (the addresses are
+  `usa_only`).
+- **The hand's place is the game's**, found by EWRAM dumps after known key
+  runs: column 0x02029CA4, rows scrolled 0x02029CBE, row shown 0x02029CC2.
+  The grid is 10 rows: A-J, K-T, U-Y + Z (sixth column), a-j, k-t, u-y + z,
+  0-9, `! ? . ,` blank `: & _ % '`, `( ) 〈 〉 + - * / =` and a bomb,
+  `" … 【 】` blank END. On the last row the game counts END as column 5
+  (Right from it wraps to 0). The hand is drawn some 12 pixels over the
+  character it points at, so a picture reads a row high.
+- Keys are held 2 polls; A and B are let go 4 polls (two Backspaces in a
+  row took one at first), a step waits up to 8 for the hand to move; the
+  grid may go unseen 30 polls while the hand slides (typing switched off on
+  the first Down at first). A cell the hand cannot reach in 40 steps is
+  dropped.
+
+Checked headless (`KOL_NAME_TYPE_AT="<poll>:<text>"`, `\b` Backspace, `\n`
+Enter): "Kyle", every punctuation key, a full name (9 characters, the rest
+ignored by the game), Enter to "Is the name "Kyle" OK?" with typing off for
+the Yes/No; the mouse: hover + click types the cell. Both invariants hold.
+
+### Then: the character typed straight in, the hand left where it is
+
+Asked next: no walk of the hand to each letter, the letter typed at once.
+The grid's handler 0x08147300 (block [0x0202DFF0]) adds a character on A at
+0x081475A0: `name[len] = table 0x086137FC[row * 10 + column]` (the codes
+are the cells: K = 10), row = the list's rows scrolled (+0x64+0x16) plus row
+shown (+0x64+0x1A), column +0x60; a width check (0x0801993C) refuses a name
+too wide (sound 0xB5), else sound 0xAD, length +1 (+0x34) and the name box
+redrawn by 0x08147A00. On the same A, row > 8 and column > 4 is END.
+
+Two `[[mod_function_hook]]`s, both declining every call: at 0x08147300,
+while a typed character's A is held, the hand's place is given as that
+character's cell (scrolled = its row, shown 0, column); at 0x08147A00 (the
+redraw after a character went in) the place is put back. A refused
+character has no redraw: the place goes back at the next handler call once
+the A is let go. So the game's own code adds every character, with its
+sound and its width rule, and the hand stays put. Enter is END the same way.
+`KOL_NAME_TYPE_WALK=1` keeps the walking version.
+
+Checked headless: "Kyle9!z" and Enter to the Yes/No within 150 frames, the
+hand on A throughout; a name overfilled with W (refused once too wide: 8
+characters) leaves the hand's place as it was (column 0, rows 0 / 0). Both
+invariants hold.
+
+### Then: the keyboard stays the game's under the NAVI
+
+States/0333_name_dialog.state: NAVI's "Enter name." (and its A / B button
+page) over the grid. The grid and the hand were already there, so typing
+took the keyboard while the NAVI still wanted A. Typing now also needs the
+grid's handler in its input state: [0x0202DFF0] + 0x3C == 4 (6 under the
+NAVI). Checked headless: A pages the NAVI, typing comes on after it, "Kyle"
+typed.
+
+### And the keyboard beside a controller (2026-12-11)
+
+The keyboard's game keys did nothing on the Mac whenever a controller was
+plugged in: kol_desktop set `g_host_keyboard_yields_to_pad` always, and
+key_hook swallowed Escape and the pan keys too. That rule was for the Deck,
+whose Desktop Mode types Escape from its Start button. It now holds on
+SteamOS only (`keyboard_is_live()` in key_hook, the flag `steamos() ? 1 : 0`);
+on other systems the keyboard and the pad both play.

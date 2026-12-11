@@ -5043,6 +5043,23 @@ note = "Thor miss; pointers at 0x0815D918 and four more"
 addr = 0x08027830
 mode = "thumb"
 
+# Typing a name on the keyboard (src/kol_mouse.cpp name_typing; the USA
+# game's name grid: New Game's and the shop's Hire). 0x08147300 is the grid's
+# handler (block [0x0202DFF0]: column +0x60, rows scrolled +0x7A, row shown
+# +0x7E): while a typed character's A is pressed, the hook gives it the
+# character's cell as the hand's place, so the game's own A adds it (sound,
+# width check, name box), or takes END for Enter. 0x08147A00, the name box's
+# redraw after a character went in, puts the hand's place back. Both decline
+# every call (the game's code runs). KOL_NAME_TYPE_WALK=1: the old typing,
+# the hand walked to each character.
+[[mod_function_hook]]
+addr = 0x08147300
+mode = "thumb"
+
+[[mod_function_hook]]
+addr = 0x08147A00
+mode = "thumb"
+
 # The grid cursor drawn in the widened view's margins (src/kol_obj_cull.cpp,
 # cursor_window; asked 2026-12-08 with mouse control): the screen compares of
 # the two sprite builders, widened by the margins only while the cursor's own
