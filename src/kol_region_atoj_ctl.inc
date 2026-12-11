@@ -4,6 +4,8 @@
     {0x1B93u, 0x1B91u},   // voted 11/11
     {0x1E94u, 0x1E40u},   // by hand, checked: the list's ids: 2E 52 (ARMS) and 57 (TALENT) there, the only place in the block with both
     {0x203Cu, 0x1FE8u},   // by hand, checked: the acting record: 02001B00 there, the Japanese game's copy of the USA 02001420
+    {0x2045u, 0x1FF1u},   // by hand, unchecked: ITEM / EQUIP. tab (kol_mouse kItemTab): -0x54 as 0x2047 beside it and every checked offset here; not seen in a Japanese item list
+    {0x2046u, 0x1FF2u},   // by hand, unchecked: an item's HELP box up (0x11; kol_mouse kItemState): -0x54 as 0x2047; not seen in a Japanese item list
     {0x2047u, 0x1FF3u},   // by hand, checked: the mode byte: 3 there with either list open
     {0x2052u, 0x1FFEu},   // voted 10/11
     {0x2053u, 0x1FFFu},   // range: 131 voted offsets from 0x1EA4 to 0x61DC all moved -54

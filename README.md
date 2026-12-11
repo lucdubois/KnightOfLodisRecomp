@@ -57,8 +57,8 @@ Everything below is optional; the **Original** preset plays the game as it was.
 - **VS Mode and Exchange without a link cable**: Quest Mode's VS battle
   against the computer, which fields a copy of your own army and plays it with
   the game's own AI, or VS and Exchange with another player over your local
-  network, between any of the platforms below (**Options > Enhancement
-  Options > Gameplay > VS Mode**: Computer or Network).
+  network, between any of the platforms below (**Options > Enhancements >
+  Gameplay > VS Mode**: Computer or Network).
 - **Shaders and scaling**: RetroArch's GLSL shader presets (CRT looks,
   scanlines, smoothing; the menu downloads RetroArch's collection, or add your
   own), with a separate one for the second screen on Android; Integer, Smooth
@@ -67,6 +67,9 @@ Everything below is optional; the **Original** preset plays the game as it was.
   fast forward on R2 (held or toggled, x2 to x10), numbered save states, an
   analog cursor, rumble, Swap Face Buttons, and an options menu that pauses
   the game while you try settings.
+- **Mouse and keyboard on computers**: the battle map's cursor follows the
+  pointer, the game's menus and lists take clicks, and names are typed on the
+  keyboard (Options > Enhancements > Controls > Mouse Control, on by default).
 - **Cheats** (off by default): Rewind, Shop Anywhere, No Random Battles.
 - **Mods**: IPS, UPS or BPS patches made for the game that change its data
   (text, stats, graphics) can be played over your ROM, chosen at setup or from
@@ -155,7 +158,21 @@ is added to it, and the next start says so. **Options > Technical > Logs**
 opens the folder. On Android the Files app shows a `logs` folder under
 *Knight of Lodis Recomp*. Send `previous_run.log` after a crash, or both.
 
-**Keyboard** (when no controller is connected):
+**Mouse** (Options > Enhancements > Controls > Mouse Control, on by default):
+on the battle map the cursor follows the pointer; a left click is A, a right
+click B (R on an empty cell). Click and hold, then drag, to pan the map; drag
+with the right button, or two fingers on a trackpad, to tilt the 3D view. The
+wheel scrolls lists, and on the battle map steps to the next or previous unit.
+In menus and lists a click chooses and a right click goes back; a long press
+shows an item's HELP. The pointer hides while you play with a controller or
+the arrow keys, and comes back when you move the mouse.
+
+**Naming a unit** (the hero in a new game, a new member in a shop's Hire; USA
+version): type the name. Backspace erases, Return finishes it, the arrows
+still move the hand.
+
+**Keyboard** (with or without a controller; on the Steam Deck, only when no
+controller is connected):
 
 | Key | | Key | |
 |---|---|---|---|

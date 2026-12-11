@@ -87,15 +87,17 @@ if [ "${1:-}" != "--no-build" ]; then
         [ -d "$ROOT/$d/" ] && rsync -e "$SSH" -a --delete "$ROOT/$d/" "steamdeck:kol/$TREE/$d/"
     done
     echo "==> public build on the Deck (Release, KOL_DEV_TOOLS=OFF)"
-    "$SSH" steamdeck "TREE=$TREE VERSION=$VERSION sh -s" <<'REMOTE'
+    # A program that does not build stops the package (12-11: the Japanese one
+    # failed and an old binary from the last release was packed).
+    "$SSH" steamdeck "TREE=$TREE VERSION=$VERSION sh -s" <<'REMOTE' || { echo "a Deck build failed: no package"; exit 1; }
 K=/home/deck/kol
 T=$K/$TREE
 $K/sdk.sh "cd $T && cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DKOL_DEV_TOOLS=OFF -DKOL_VERSION=$VERSION > build-release.configure.log 2>&1 && cmake --build build-release --target KnightOfLodisRecomp > build-release.log 2>&1"
-echo "BUILD_EXIT $?"
+rc=$?; echo "BUILD_EXIT $rc"; [ $rc -eq 0 ] || exit 1
 if [ -f "$T/generated_atoj/dispatch_table.cpp" ]; then
     echo "==> the Japanese game's program (KOL_REGION=ATOJ)"
     $K/sdk.sh "cd $T && cmake -S . -B build-release-atoj -G Ninja -DCMAKE_BUILD_TYPE=Release -DKOL_DEV_TOOLS=OFF -DKOL_REGION=ATOJ -DKOL_VERSION=$VERSION > build-release-atoj.configure.log 2>&1 && cmake --build build-release-atoj --target KnightOfLodisRecomp > build-release-atoj.log 2>&1"
-    echo "BUILD_EXIT $?"
+    rc=$?; echo "BUILD_EXIT $rc"; [ $rc -eq 0 ] || exit 1
 fi
 REMOTE
 fi

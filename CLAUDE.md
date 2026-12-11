@@ -1,3 +1,12 @@
+## HANDOFF — 2026-12-11: 1.4.0 PREPARED, NOT RELEASED (read this first)
+
+**Built from main (this commit's parent code), not tagged, not pushed.** `build/release/`: `KnightOfLodisRecomp-1.4.0-macos-arm64.zip`, `-1.4.0-windows-x64.zip`, `-1.4.0-x86_64.AppImage` (Deck at .62 via the scratch ssh wrapper), `KnightOfLodisRecomp.apk` (com.totkol.game 1.4.0 / 11, key 23abc386..., check_release_build.sh clean on both libraries); the 1.3.1 APK renamed `KnightOfLodisRecomp-1.3.1.apk`; `symbols-1.4.0/` has all 8 programs (xz). Notes `docs/RELEASE_1.4.0.md`; README updated (mouse, name typing, keyboard with a controller).
+
+- `generated_mods/` was moved to build/held while the packages built and is back: no program has `gm_tfunc_*`. All 8 say 1.4.0.
+- Found while packaging: the item tabs' offsets 0x2045/0x2046 were missing from the Japanese ctl table (the dev build never compiles the Japanese program): added as `ctl` lines in regionmap's overrides at -0x54, marked unchecked. `package_appimage.sh` had packed a stale Japanese binary after a failed Deck build: it now stops.
+- Not run: the old-folder/Continue-picture checks of earlier releases, the emulator install, the Wine hand-over. The packages' programs are checked by strings only.
+- **At release (on the user's word only):** tag v1.4.0, push main (never gbarecomp: its local commits are needed to build; its uncommitted runtime.cpp change, the memory-dump switch, was compiled in as before), GitHub release with the four files and RELEASE_1.4.0.md.
+
 ## HANDOFF — 2026-12-07: 1.3.1 released (read this first)
 
 **Released:** GitHub release "Knight of Lodis Recomp 1.3.1" (tag v1.3.1, main pushed; gbarecomp stays local, its commits up to 1161839 are needed to build). Files: `KnightOfLodisRecomp.apk` (com.totkol.game 1.3.1 / 10, key 23abc386...), `-1.3.1-x86_64.AppImage`, `-1.3.1-macos-arm64.zip`, `-1.3.1-windows-x64.zip`; notes `docs/RELEASE_1.3.1.md` (V-Sync, "Exp." view size, Smooth in battles, Clear Move Range after the sheets, lifted walls through the range). The 1.3 APK kept as `KnightOfLodisRecomp-1.3.apk`; `symbols-1.3.1/` has all 8 unstripped programs (xz).
