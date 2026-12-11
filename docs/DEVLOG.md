@@ -26663,3 +26663,49 @@ Checked headless from a state on the System row (`KOL_MOUSE_TEST`,
 `KOL_MOUSE_TRACE=1`), at 240x160 and at 320x200 (16:10, perspective on).
 The row reads as 4 icons and hover lights each one. A click on End
 Training opens "End training?". A click on Yes ends the training.
+
+## Map 111's fire pots stand on plinths (2026-12-11)
+
+Thor state 0317 (map 111, a VS match's battle preparation, View Mode; the
+cursor at 7,7). Reported with the map's heights freshly edited: the fire
+pot beside the cursor drawn wrong, the ground under it cut along a
+horizontal line. The Thor's file had `111 2 7 12` and `111 6 7 12`: the two
+pots' cells (record 76, byte 0x08, stored 15, the floor round them 11)
+drawn one step over the floor.
+
+The art agrees with the edit: each urn stands on a block one step tall (a
+dark +Z face, a light +X face, 8 rows each, under a top whose back corner
+is the urn's row 108 at 6,7). The art is split by tiles, not by what it
+shows: BG1 down to the top's middle row, then the 16x8 left of the cell's
+centre; the rest is BG0.
+
+With the cell at 12 the strip rule put every BG1 pixel down to the top's
+middle row on the pot's card: the urn's upper rows together with the back
+half of the plinth's top, upright and unlit. The urn's last four rows
+stayed flat on the plinth, half of them (BG0) under the lamp's full light
+and half (the BG1 16x8) lifted as a wall patch. The join was a straight
+line across the urn. Without the edit the card stood on the floor at 11
+with the plinth's BG1 half on it and its BG0 half flat: a dark band with a
+straight lower edge under the pot.
+
+Now a pot whose own cell is drawn above the floor in front of it stands
+on a plinth (src/kol_focus_cutouts.cpp `pot_plinth`, kol_focus_tables.h
+`kUrnRows`): the card is the urn alone. Above the top's back corner row it
+takes the strip's BG1 as before (the bowl; the flame has its own card).
+From that row down it takes twelve rows by the urn's outline, measured on
+the flat frame and the same on both pots, on either layer (BG1 lifted, BG0
+copied). It stands where its last row meets the top (depth 48). Everything
+else in the cell is the plinth, a block of the drawn height.
+`KOL_POT_NO_PLINTH=1`: the strip rule.
+
+Checked on the Mac at 384x216 with the Thor's settings and heights file,
+at rest and at looks 0,-1 / 0,1 / 1,0 / -1,0: both urns whole and round on
+their plinths. The focus dump's `.lift` shows the urn's rows 108-119
+claimed and nothing else in the cell. With the switch the picture is the
+old one byte for byte; GQ (map 51, four pots, none on a plinth) is
+byte-identical with and without it. Both render invariants hold (66e13ab2 /
+9054c456).
+
+The rule needs the pot's cell drawn above its floor: the two lines are in
+the Thor's file, not yet in the baked heights. The urn's rows are map 111's
+art; maps that share its tiles (109, 110) are unchecked.
