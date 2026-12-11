@@ -27307,3 +27307,16 @@ key_hook swallowed Escape and the pan keys too. That rule was for the Deck,
 whose Desktop Mode types Escape from its Start button. It now holds on
 SteamOS only (`keyboard_is_live()` in key_hook, the flag `steamos() ? 1 : 0`);
 on other systems the keyboard and the pad both play.
+
+### The pointer put away while the pad or the arrows play (2026-12-11)
+
+A controller's button, hat or stick (past 12000) or one of the keyboard's
+arrow keys hides the pointer (`g_pointer_idle` in kol_mouse's event watch);
+the mouse's next move, click or scroll brings it back. While hidden, neither
+the system cursor nor the sword drawn under a shader preset shows, and the
+world map's own sword is not hidden for the pointer.
+
+On the world map the pointer comes back on the game's sword: the mouse move
+that ends the hiding is not the sword's, it only sets the pointer on the
+sword's tip (`g_pointer_back_warp` -> the existing `warp_to_world_sword`), and
+the next moves carry the sword from there.

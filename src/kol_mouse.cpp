@@ -908,7 +908,49 @@ int pad_steps(float* rest, std::uint32_t* at, float wx, float wy) {
     return steps;
 }
 
+// The pointer put away while a controller or the keyboard's arrows play
+// (asked 2026-12-11), back at the mouse's next move, click or scroll.
+std::atomic<bool> g_pointer_idle{false};
+constexpr int kPadAxisWake = 12000;   // a stick or trigger past this: the pad is used
+
+std::atomic<bool> g_pointer_back_warp{false};   // back on the world map: to the game's sword first
+
+// True when the event is only the pointer coming back on the world map: it
+// appears on the game's sword (asked 2026-12-11), not where the mouse was
+// left, and this move is not the sword's.
+bool pointer_idle_from(const SDL_Event* e) {
+    bool idle = false, back = false;
+    switch (e->type) {
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_JOYBUTTONDOWN:
+        case SDL_JOYHATMOTION: idle = true; break;
+        case SDL_CONTROLLERAXISMOTION: idle = std::abs(static_cast<int>(e->caxis.value)) > kPadAxisWake; break;
+        case SDL_KEYDOWN:
+            switch (e->key.keysym.scancode) {
+                case SDL_SCANCODE_UP: case SDL_SCANCODE_DOWN:
+                case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT: idle = true; break;
+                default: break;
+            }
+            break;
+        case SDL_MOUSEMOTION: back = e->motion.which != SDL_TOUCH_MOUSEID && (e->motion.xrel || e->motion.yrel); break;
+        case SDL_MOUSEBUTTONDOWN: back = e->button.which != SDL_TOUCH_MOUSEID; break;
+        case SDL_MOUSEWHEEL: back = e->wheel.which != SDL_TOUCH_MOUSEID; break;
+        default: break;
+    }
+    if (idle && !g_pointer_idle.exchange(true) && g_trace) std::printf("mouse: pointer put away (pad or arrows)\n");
+    if (back && g_pointer_idle.exchange(false)) {
+        const bool world = e->type == SDL_MOUSEMOTION && g_world_live > 0 && g_world_wm != 0u;
+        if (g_trace) std::printf("mouse: pointer back%s\n", world ? " (to the world map's sword)" : "");
+        if (world) {
+            g_pointer_back_warp.store(true);
+            return true;
+        }
+    }
+    return false;
+}
+
 int on_event(void*, SDL_Event* e) {
+    if (pointer_idle_from(e)) return 0;
     switch (e->type) {
         case SDL_MOUSEMOTION: {
             if (e->motion.which == SDL_TOUCH_MOUSEID) break;
@@ -4863,22 +4905,25 @@ void pointer_tick() {
     const bool over = pointer_view(&fx, &fy);
     const std::uint64_t at = g_preset_present_at.load();
     const bool preset = at != 0u && gbarecomp::g_runtime_presented_frame < at + 3u;
-    const bool in_picture = shown == 1 && preset && !menu_is_open() && over && sword_loaded();
+    const bool idle = g_pointer_idle.load();
+    const bool in_picture = shown == 1 && preset && !menu_is_open() && over && sword_loaded() && !idle;
     if (in_picture != g_pointer_in_picture.load()) {
         g_pointer_in_picture.store(in_picture);
         if (g_trace) std::printf("mouse: pointer %s\n", in_picture ? "in the picture (a shader preset)" : "a cursor again");
     }
-    if (in_picture != g_pointer_hidden) {
-        SDL_ShowCursor(in_picture ? SDL_DISABLE : SDL_ENABLE);
-        g_pointer_hidden = in_picture;
+    const bool hide = in_picture || idle;
+    if (hide != g_pointer_hidden) {
+        SDL_ShowCursor(hide ? SDL_DISABLE : SDL_ENABLE);
+        g_pointer_hidden = hide;
     }
+    if (g_pointer_back_warp.exchange(false)) g_world_warp = true;
     if (g_world_warp) {
         g_world_warp = false;
         warp_to_world_sword();
     }
     // The world map's own sword: hidden while the mouse moves it and the
     // pointer (the sword) is over the picture.
-    const bool hide_sword = shown == 1 && g_world_mouse && over && world_map_scene();
+    const bool hide_sword = shown == 1 && g_world_mouse && over && world_map_scene() && !idle;
     if (g_trace && hide_sword != g_world_sword_hide)
         std::printf("mouse: call=%ld the world map's sword %s\n", g_calls, hide_sword ? "hidden" : "shown");
     g_world_sword_hide = hide_sword;
