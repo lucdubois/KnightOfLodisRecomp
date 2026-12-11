@@ -35,6 +35,7 @@
 
 #include "kol_crash.h"
 #include "kol_desktop.h"
+#include "kol_ram_code.h"
 #include "kol_region.h"
 #include "kol_vs_cpu.h"
 #include "kol_vs_net.h"
@@ -127,6 +128,7 @@ int main(int argc, char** argv) {
     // Debug > Tile Info or L2 Moves Sun has L2 (kol_widescreen).
     opts.rewind_history_seconds = 20;
     kol::configure_extended_view(opts);
+    kol::ram_code_install();   // the save chip's stack-copied helpers, compiled (kol_ram_code.h)
     const int result = gbarecomp::run_game(argc, argv, opts);
     if (!copy && kol::desktop_restart_requested()) {
         std::vector<std::string> again = first;

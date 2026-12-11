@@ -64,6 +64,25 @@ void menu_open_states();
 // A touch at canvas pixel (x, y). action: 0 down, 1 move, 2 up, 3 cancel.
 void menu_touch(int action, float x, float y);
 
+// The desktop's mouse (kol_mouse, with Mouse Control on, 2026-12-08). Where
+// the menu's picture is in the window's output pixels (kol_desktop, at each
+// present it draws it): set, and an output pixel as a canvas pixel (false
+// before it was ever drawn; outside the picture too, for drags).
+void menu_set_screen_rect(int x, int y, int w, int h);
+bool menu_point(int px, int py, float* x, float* y);
+// The pointer moved, no button held: the row (dialog button, login field or
+// button, save state) under it takes the hand.
+void menu_mouse_hover(float x, float y);
+// The left button, as menu_touch's actions (0 down, 1 move, 2 up): a click
+// on a row is A on it (the hover put the hand there), a drag scrolls, a
+// long press on a save state marks it; the login form's fields and buttons.
+void menu_mouse_button(int action, float x, float y);
+// The wheel, + up: the hand a row (a row of save states, a login field), no
+// wrapping round.
+void menu_mouse_wheel(int steps);
+// The right button's click: B, as the pad's, at the menu's next poll.
+void menu_mouse_back();
+
 // The pad while the menu is open (gbarecomp's g_host_keyinput_filter): up and
 // down move the hand, left and right step the value, A changes it or opens a
 // page, B leaves a page (Sound, Debug) or closes the menu. The game gets nothing

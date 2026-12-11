@@ -1,0 +1,24 @@
+#pragma once
+
+namespace kol {
+
+// The mouse (Options > Gameplay > Mouse Control, off by default): the battle
+// map's cursor follows it, and a left click is A. See kol_mouse.cpp. Install
+// after the options menu's key filter, which it wraps, and after the stick
+// cursor, whose task hook it rides.
+void mouse_install();
+
+// Whether the keys pan the map now (Mouse Control on, the map's cursor out
+// under the pad, the menu closed): A and S are then W A S D's, not next /
+// previous unit (kol_desktop's key hook).
+bool mouse_keys_pan();
+
+// The camera's look from the mouse: a drag with the right button (or two
+// fingers on a trackpad) moves it as the right stick does, x and y each -1..1 as the
+// stick's, right and down positive. Let go, it goes back to rest, except
+// while the acting unit's move or target is being chosen on the map, where
+// it stays (to reach cells hidden behind something) until that choice ends.
+// False at rest. Called once a frame, on the guest's thread (kol_perspective).
+bool mouse_look(float* x, float* y);
+
+}  // namespace kol

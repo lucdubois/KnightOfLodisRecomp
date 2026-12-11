@@ -241,6 +241,11 @@ void SceneBuild::cutouts() {
                 const int sx = 16 * (cx - cy) + kx + ox;
                 static const bool pot_from_top = std::getenv("KOL_PERSP_POT_FROM_TOP") != nullptr;
                 const int art_top = cut_rec == kPotRecord && !pot_from_top ? std::min(top, ground + kPotSteps) : top;
+                // A pot on a plinth (kUrnRows): its own cell drawn above the
+                // floor in front of it.
+                static const bool no_pot_plinth = std::getenv("KOL_POT_NO_PLINTH") != nullptr;
+                const bool pot_plinth = !no_pot_plinth && cut_rec == kPotRecord && drawn[gi(cx, cy)] >= 0 &&
+                                        ground > spire_ground(cx, cy);
                 const int y0 = std::max(0, 8 * (cx + cy) - 8 * art_top + ky + oy);
                 // (On top of its block, kTopStandRecords: down to the top's
                 // middle row only; the pedestal under it, the block's top's
@@ -372,6 +377,29 @@ void SceneBuild::cutouts() {
                                 claim_px(k, spire_depth);
                                 g_spire_v[k] = 1;
                             }
+                        }
+                    }
+                } else if (pot_plinth) {
+                    // The urn alone: its BG1 over the plinth's top (the
+                    // bowl), then its outline's rows over the top, on
+                    // either layer. It stands where its last row meets
+                    // the top.
+                    const int rows_n = static_cast<int>(std::size(kUrnRows));
+                    const int depth = std::clamp(4 * rows_n, 0, 64);
+                    for (int py = std::max(0, y0); py < std::min(h, back_row); ++py)
+                        for (int px = std::max(0, sx - 16); px < std::min(w, sx + 16); ++px) {
+                            const std::size_t k = static_cast<std::size_t>(py) * w + px;
+                            if ((layers[k] & 0x0Fu) == 1u && prop_pixel(k)) claim_px(k, depth);
+                        }
+                    for (int r = 0; r < rows_n; ++r) {
+                        const int py = back_row + r;
+                        if (py < 0 || py >= h) continue;
+                        for (int px = std::max(0, sx + kUrnRows[r].lo); px <= std::min(w - 1, sx + kUrnRows[r].hi); ++px) {
+                            const std::size_t k = static_cast<std::size_t>(py) * w + px;
+                            const unsigned lay = layers[k] & 0x0Fu;
+                            if (lay == 1u ? !prop_pixel(k) : lay != 0u) continue;
+                            claim_px(k, depth);
+                            if (lay == 0u) g_spire_v[k] = 1;   // copied, not vacated
                         }
                     }
                 } else if (statue_body && g_scene_rgb) {

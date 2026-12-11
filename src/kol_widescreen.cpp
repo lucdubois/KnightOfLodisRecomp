@@ -29,6 +29,7 @@
 #include "kol_vs_cpu.h"
 #include "kol_rumble.h"
 #include "kol_stick_cursor.h"
+#include "kol_mouse.h"
 #include "kol_auto_win.h"
 #include "kol_obj_cull.h"
 #include "kol_focus.h"
@@ -2260,6 +2261,7 @@ void kol_extended_view_frame(const gbarecomp::ExtendedViewFrameInfo* f) {
         kol::auto_win_install();
         kol::menu_install();
         kol::tile_edit_install();   // after the menu's key filter, which it wraps
+        kol::mouse_install();       // the same; and after the stick cursor's task hook
         kol::perspective_strike_install();
         kol::fast_actions_install();
         kol::scene_strip_install();

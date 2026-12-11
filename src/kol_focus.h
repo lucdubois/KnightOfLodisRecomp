@@ -696,6 +696,8 @@ void focus_set_enabled(bool on);
 // While a unit takes its action and the cursor is out choosing its move or
 // target, the record of the unit on the cursor's cell; 0 otherwise.
 std::uint32_t cursor_unit_record();
+// Whether a unit (a map object on the field) stands on cell (cx, cz).
+bool unit_on_cell(int cx, int cz);
 
 // The record of the unit whose turn it is, or 0.
 std::uint32_t acting_record();

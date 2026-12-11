@@ -40,12 +40,16 @@
 //
 // WHEN IT FALLS BACK
 //
-// A cell only has a usable shadow if we have seen it un-highlighted since the
-// battle came up or the last state load. So one case keeps the game's opaque
-// look, by design rather than by accident: a save state loaded straight into
-// an active highlight. Nothing in that battle has been observed clean yet, and
-// the originals exist in no guest memory to recover them from (README "Map
-// mirror at 0x02008440"). Cancelling the range once repairs it.
+// A cell has a recorded shadow if we have seen it un-highlighted since the
+// battle came up or the last state load. A save state loaded straight into
+// an active highlight has none for the range's cells: the originals exist in
+// no guest memory (DEVLOG "Map mirror at 0x02008440"). Since 2026-12-09 those
+// cells take the entries the game's own redraw (0x08024CA0) would write with
+// no range up, worked out from the cell records it reads (redraw_clean_entry;
+// DEVLOG "The range see-through after a state load"). Every one is compared
+// with the game's picture when the range closes. What still falls back to
+// opaque: a cell the rule cannot name (BG1 served from kol_map_source's keep,
+// an array not 96 rows).
 //
 // Both shadows are dropped on every state load (g_runtime_state_epoch) and on
 // leaving the battle map. A stale shadow would blend the WRONG scenery into
@@ -53,6 +57,7 @@
 
 #include "kol_highlight.h"
 #include "kol_map_source.h"   // the composed map the world shadow is read from
+#include "kol_region.h"       // usa(): the redraw's EWRAM tables
 #include "kol_widescreen.h"   // is_battle_scene
 
 #include <cstdio>
@@ -136,6 +141,11 @@ int g_world_lit_cells[kLayers] = {0, 0};
 // KOL_HIGHLIGHT_NO_RECHECK=1: read only when the entry changes, as before.
 std::vector<std::uint32_t> g_world_inked[kLayers];
 std::uint8_t g_world_in_list[kLayers][kWorldMaxRows][kWorldCols];
+// Cells whose shadow came from the game's redraw rule (redraw_clean_entry)
+// because they were never seen clean: a state loaded into an open range.
+// The first time the game shows one clean, the two are compared.
+std::uint8_t g_world_computed[kLayers][kWorldMaxRows][kWorldCols];
+int g_stat_computed_right = 0, g_stat_computed_wrong = 0;
 
 std::uint64_t ink_mask(std::uint16_t entry) {
     const std::uint32_t base = g_char_base + (entry & 0x3FFu) * 32u;
@@ -198,6 +208,126 @@ bool tile_has_ink(std::uint32_t tile) {
     return found;
 }
 
+// ---- The game's own redraw, for a cell never seen clean ---------------------
+//
+// 0x08024CA0 writes both composed maps, a pair of tiles at a time, from a
+// table of u16 descriptors (one per pair, the same index as the pair):
+// x = bits 0-4, y = bits 8-12 (the cell on the 32x32 grid), the part = bits
+// 5-7, a side bit 0x2000, and 0xC000 "redraw me". Each pair takes the two
+// entries v, v+1 of a tile record, chosen by the cell's tile set (byte 0 of
+// its 4-byte record), and for the walls also by the neighbour's (x, y-1) or
+// (x-1, y). The range is a remap of that byte (0x080277B4): a cell whose
+// flag byte has 0x08 and not 0x20 takes its tile set through a 32-byte table,
+// the second half of it when 0x10 is clear. Nothing else changes, and the
+// records are never rewritten, so the clean entries are the same rule with
+// the remap left out. BG1's half of the routine is the same code on its own
+// descriptor and output pointers. KOL_HIGHLIGHT_NO_REDRAW=1: none of this.
+constexpr std::uint32_t kRedrawDesc[kLayers] = {usa(0x02029CD0u), usa(0x02029CD8u)};
+constexpr std::uint32_t kRedrawOut[kLayers] = {usa(0x02029CD4u), usa(0x02029D30u)};
+constexpr std::uint32_t kCellRecords = usa(0x02029CCCu);   // u32 -> 1024 x 4 bytes
+constexpr std::uint32_t kCellFlags = usa(0x02001D50u);     // 1024 bytes, not a pointer
+constexpr std::uint32_t kRangeRemap = usa(0x02004434u);    // u32 -> 64 bytes
+constexpr std::uint32_t kTileIndex1 = usa(0x0200442Cu);    // u32 -> u16 per tile set
+constexpr std::uint32_t kTileIndex2 = usa(0x020042E0u);    // u32 -> u16 per set pair
+constexpr std::uint32_t kTileRecords = usa(0x02018440u);   // the records, in halfwords
+constexpr int kRedrawRows = 96;   // the routine's own loop: 96 rows of 64 pairs
+
+// EWRAM and the cartridge: the tile-set tables and the range's remap are ROM
+// tables reached through EWRAM pointers.
+struct Ewram {
+    const std::uint8_t* p = nullptr;
+    const std::uint8_t* rom = nullptr;
+    std::uint32_t rom_size = 0;
+    // Every address read here comes from guest memory: refuse what is not
+    // inside EWRAM or the ROM rather than read past either.
+    bool in(std::uint32_t a, std::uint32_t n) const {
+        if (a >= 0x02000000u && a <= 0x02040000u - n) return true;
+        return rom && a >= 0x08000000u && a - 0x08000000u <= rom_size - n && rom_size >= n;
+    }
+    std::uint8_t u8(std::uint32_t a) const {
+        return a >= 0x08000000u ? rom[a - 0x08000000u] : p[a - 0x02000000u];
+    }
+    std::uint16_t u16(std::uint32_t a) const {
+        return static_cast<std::uint16_t>(u8(a) | (u8(a + 1) << 8));
+    }
+    std::uint32_t u32(std::uint32_t a) const {
+        return static_cast<std::uint32_t>(u16(a)) | (static_cast<std::uint32_t>(u16(a + 2)) << 16);
+    }
+};
+
+// 0x080277B4's byte 0: the cell's tile set, remapped when it is in the range
+// and `with_range` asks for the game's own picture.
+bool redraw_cell_set(const Ewram& ew, std::uint32_t x, std::uint32_t y, bool with_range,
+                     std::uint8_t* out) {
+    const std::uint32_t idx = (x & 0xFFFFu) + ((y & 0xFFFFu) << 5);
+    const std::uint32_t rec = ew.u32(kCellRecords) + idx * 4u;
+    if (!ew.in(rec, 4) || !ew.in(kCellFlags + idx, 1)) return false;
+    std::uint8_t set = ew.u8(rec);
+    if (with_range) {
+        const std::uint8_t f = ew.u8(kCellFlags + idx);
+        if ((f & 0x08u) && !(f & 0x20u)) {
+            const std::uint32_t t = ew.u32(kRangeRemap) + ((f & 0x10u) ? 0u : 0x20u) + set;
+            if (!ew.in(t, 1)) return false;
+            set = ew.u8(t);
+        }
+    }
+    *out = set;
+    return true;
+}
+
+// The two entries 0x08024CA0 writes for one pair of a layer. False where it
+// writes none: a pair it does not own, part 0x40, or a wall at the grid's
+// edge (no neighbour).
+bool redraw_pair(const Ewram& ew, int layer, std::uint32_t pair, bool with_range,
+                 std::uint16_t* v0) {
+    const std::uint32_t da = ew.u32(kRedrawDesc[layer]) + pair * 2u;
+    if (!ew.in(da, 2)) return false;
+    const std::uint16_t d = ew.u16(da);
+    // 0x8000 marks a pair the routine owns (it redraws those with 0x4000 too
+    // and clears 0x4000 after); the rest of the array is not its to draw.
+    if (!(d & 0x8000u)) return false;
+    const std::uint32_t x = d & 0x1Fu, y = (d & 0x1F00u) >> 8, part = d & 0xE0u;
+    const bool side = (d & 0x2000u) != 0;
+    std::uint8_t a = 0, b = 0;
+    if (!redraw_cell_set(ew, x, y, with_range, &a)) return false;
+    std::uint32_t rec = 0, off = 0;
+    if (part == 0x00u || part == 0x20u) {                   // 0x080286AC
+        const std::uint32_t ia = ew.u32(kTileIndex1) + a * 2u;
+        if (!ew.in(ia, 2)) return false;
+        rec = kTileRecords + ew.u16(ia) * 2u;
+        off = (part == 0x00u ? 2u : 6u) + (side ? 2u : 0u);
+    } else if (part != 0x40u) {                             // 0x080286C8
+        if (side ? y == 0 : x == 0) return false;
+        if (!redraw_cell_set(ew, side ? x : x - 1u, side ? y - 1u : y, with_range, &b))
+            return false;
+        const std::uint32_t ia = ew.u32(kTileIndex2) + (a * 32u + b) * 2u;
+        if (!ew.in(ia, 2)) return false;
+        rec = kTileRecords + ew.u16(ia) * 2u;
+        off = ((part - 0x60u) >> 5) * 4u + (side ? 2u : 0u);  // 0x60 -> 0, ... 0xE0 -> 0x10
+    } else {
+        return false;
+    }
+    if (!ew.in(rec + off, 2)) return false;
+    *v0 = ew.u16(rec + off);
+    return true;
+}
+
+// The clean entry of composed-map cell (row, col) of a layer, as the game
+// draws it with no range up. Only while the routine's output pointer is the
+// array the world shadow reads (BG1 served from kol_map_source's keep is not).
+bool redraw_clean_entry(const Ewram& ew, int layer, const std::uint8_t* arr, int rows,
+                        int row, int col, std::uint16_t* out) {
+    if (!ew.p || rows != kRedrawRows || row < 0 || row >= rows || col < 0 || col >= 128)
+        return false;
+    const std::uint32_t o = ew.u32(kRedrawOut[layer]);
+    if (!ew.in(o, kRedrawRows * 0x100u) || ew.p + (o - 0x02000000u) != arr) return false;
+    std::uint16_t v = 0;
+    if (!redraw_pair(ew, layer, static_cast<std::uint32_t>(row * 64 + col / 2), false, &v))
+        return false;
+    *out = static_cast<std::uint16_t>(v + (col & 1));
+    return true;
+}
+
 int g_stat_calls = 0;
 int g_stat_inked = 0;
 
@@ -220,6 +350,7 @@ void reset_world(int b) {
     std::memset(g_world_lit[b], 0, sizeof g_world_lit[b]);
     g_world_inked[b].clear();
     std::memset(g_world_in_list[b], 0, sizeof g_world_in_list[b]);
+    std::memset(g_world_computed[b], 0, sizeof g_world_computed[b]);
     g_world_lit_cells[b] = 0;
     g_world_array[b] = nullptr;
     g_world_rows[b] = 0;
@@ -460,6 +591,70 @@ void highlight_tick() {
     }
 }
 
+// A cell seen clean. If its shadow was computed, the game's own picture now
+// says whether the rule was right.
+void record_clean(int b, int r, int c, std::uint16_t v) {
+    if (g_world_computed[b][r][c]) {
+        g_world_computed[b][r][c] = 0;
+        if (g_world[b][r][c] == v) {
+            ++g_stat_computed_right;
+        } else {
+            ++g_stat_computed_wrong;
+            std::fprintf(stderr, "[hl-redraw] WRONG bg%d row %d col %d: computed %04X, the game drew %04X\n",
+                         b, r, c, g_world[b][r][c], v);
+        }
+    }
+    g_world[b][r][c] = v;
+}
+
+// KOL_HIGHLIGHT_REDRAW_CHECK=1: the redraw rule WITH the range must give every
+// pair the game's routine writes exactly as the composed map holds it, and
+// WITHOUT it every cell seen clean as it was seen.
+void redraw_check(const Ewram& ew) {
+    static int frame = 0;
+    if ((frame++ % 60) != 0) return;
+    for (int b = 0; b < kLayers; ++b) {
+        const std::uint8_t* arr = g_world_array[b];
+        const int rows = g_world_rows[b];
+        if (!arr || rows != kRedrawRows) continue;
+        const std::uint32_t o = ew.u32(kRedrawOut[b]);
+        if (!ew.in(o, kRedrawRows * 0x100u) || ew.p + (o - 0x02000000u) != arr) {
+            std::fprintf(stderr, "[hl-redraw] bg%d: the routine's output %08X is not the array read\n", b, o);
+            continue;
+        }
+        int match = 0, mismatch = 0, none = 0, clean_ok = 0, clean_bad = 0, printed = 0;
+        for (int pair = 0; pair < kRedrawRows * 64; ++pair) {
+            const int r = pair / 64, c = (pair % 64) * 2;
+            const std::uint16_t a0 = static_cast<std::uint16_t>(arr[r * 0x100 + c * 2] | (arr[r * 0x100 + c * 2 + 1] << 8));
+            const std::uint16_t a1 = static_cast<std::uint16_t>(arr[r * 0x100 + c * 2 + 2] | (arr[r * 0x100 + c * 2 + 3] << 8));
+            // A pair still waiting for the routine (0x4000) holds its old picture.
+            if (ew.u16(ew.u32(kRedrawDesc[b]) + pair * 2u) & 0x4000u) { ++none; continue; }
+            std::uint16_t v = 0;
+            if (!redraw_pair(ew, b, static_cast<std::uint32_t>(pair), true, &v)) { ++none; continue; }
+            const std::uint16_t v1 = static_cast<std::uint16_t>(v + 1);
+            if (v == a0 && v1 == a1) {
+                ++match;
+            } else {
+                ++mismatch;
+                if (printed++ < 12)
+                    std::fprintf(stderr, "[hl-redraw] bg%d pair %d (row %d col %d) desc %04X: rule %04X %04X, array %04X %04X\n",
+                                 b, pair, r, c, ew.u16(ew.u32(kRedrawDesc[b]) + pair * 2u), v, v1, a0, a1);
+            }
+            std::uint16_t cl = 0;
+            if (!redraw_pair(ew, b, static_cast<std::uint32_t>(pair), false, &cl)) continue;
+            for (int k = 0; k < 2; ++k) {
+                const std::uint16_t w = g_world[b][r][c + k];
+                if (w == kNoShadow || g_world_computed[b][r][c + k]) continue;
+                if (w == static_cast<std::uint16_t>(cl + k)) ++clean_ok; else ++clean_bad;
+            }
+        }
+        std::fprintf(stderr, "[hl-redraw] bg%d: rule = array on %d pairs, differs on %d, writes none on %d; "
+                     "clean rule = seen clean on %d cells, differs on %d; computed later seen right %d wrong %d\n",
+                     b, match, mismatch, none, clean_ok, clean_bad, g_stat_computed_right, g_stat_computed_wrong);
+    }
+    std::fflush(stderr);
+}
+
 void highlight_world_tick() {
     if (!g_installed || !g_enabled || !g_world_on || !g_vram || !g_io) return;
     if (!is_battle_scene()) return;   // highlight_tick has already reset
@@ -475,7 +670,14 @@ void highlight_world_tick() {
     // rest of the scene.
     if (map_source_rearmed()) return;
 
-    int changed = 0, recorded = 0, polluted = 0, shadowed = 0;
+    int changed = 0, recorded = 0, polluted = 0, shadowed = 0, computed = 0;
+    Ewram ew;
+    if (gba::GbaBus* bus = gbarecomp::active_bus()) {
+        ew.p = bus->ewram_ptr();
+        ew.rom = bus->rom_ptr();
+        ew.rom_size = static_cast<std::uint32_t>(bus->rom_size());
+    }
+    static const bool redraw_on = std::getenv("KOL_HIGHLIGHT_NO_REDRAW") == nullptr;
     for (int b = 0; b < kLayers; ++b) {
         int rows = 0;
         const std::uint8_t* arr = map_source_array(b, &rows);
@@ -510,7 +712,7 @@ void highlight_world_tick() {
                 g_world_lit_cells[b] += (lit != 0) - (g_world_lit[b][r][c] != 0);
                 g_world_lit[b][r][c] = lit;
                 if (!ink) {
-                    g_world[b][r][c] = v;
+                    record_clean(b, r, c, v);
                     ++recorded;
                 } else if (!g_world_in_list[b][r][c]) {
                     g_world_in_list[b][r][c] = 1;
@@ -529,11 +731,27 @@ void highlight_world_tick() {
             g_world_lit_cells[b] += (lit != 0) - (g_world_lit[b][r][c] != 0);
             g_world_lit[b][r][c] = lit;
             if (ink) { ++i; continue; }
-            g_world[b][r][c] = v;
+            record_clean(b, r, c, v);
             ++recorded;
             g_world_in_list[b][r][c] = 0;
             inked[i] = inked.back();
             inked.pop_back();
+        }
+        // Inked cells never seen clean (a state loaded into an open range):
+        // the game's own redraw rule without the range. A result carrying the
+        // highlight's colour itself is not taken (it would blend the range
+        // with itself).
+        if (redraw_on && ew.p) {
+            for (const std::uint32_t at : inked) {
+                const int r = static_cast<int>(at / kWorldCols), c = static_cast<int>(at % kWorldCols);
+                if (g_world[b][r][c] != kNoShadow) continue;
+                std::uint16_t v = 0;
+                if (!redraw_clean_entry(ew, b, arr, rows, r, c, &v)) continue;
+                if (tile_has_ink(v & 0x3FFu)) continue;
+                g_world[b][r][c] = v;
+                g_world_computed[b][r][c] = 1;
+                ++computed;
+            }
         }
     }
 
@@ -554,14 +772,16 @@ void highlight_world_tick() {
                         if (tile_has_ink(w & 0x3FFu)) ++polluted;
                     }
             std::fprintf(stderr,
-                "[hl-world] rows=%d,%d changed=%d recorded=%d shadowed=%d "
+                "[hl-world] rows=%d,%d changed=%d recorded=%d computed=%d shadowed=%d "
                 "polluted=%d world_fallback=%d\n",
-                g_world_rows[0], g_world_rows[1], changed, recorded, shadowed,
+                g_world_rows[0], g_world_rows[1], changed, recorded, computed, shadowed,
                 polluted, g_stat_world_fallback);
             std::fflush(stderr);
         }
     }
     if (check) world_check(g_io);
+    static const bool redraw_check_on = std::getenv("KOL_HIGHLIGHT_REDRAW_CHECK") != nullptr;
+    if (redraw_check_on && ew.p) redraw_check(ew);
 }
 
 const std::uint64_t* highlight_world_lit(int bg, int* out_rows) {

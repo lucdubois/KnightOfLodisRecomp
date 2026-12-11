@@ -5031,3 +5031,1280 @@ note = "Thor miss; pointers at 0x0860FCD8 and four more"
 addr = 0x08002E74
 mode = "thumb"
 note = "Thor miss; pointers at 0x0815D918 and four more"
+
+# Mouse control (src/kol_mouse.cpp, Options > Gameplay > Mouse Control): the
+# camera's glide starter 0x08027830 (camera 0x02026C70: target +0x10, speed
+# +0x14, velocity +0x18; sets cursor +0x95 when it moves). From the follow
+# routine only (its bl at 0x08057612, LR 0x08057615), while the mouse placed
+# the cursor, the hook sets the target to where the camera is (or where a
+# pan took it), the velocity to 0, and returns to the caller without the
+# glide. Declines every other call (the turn's centring at 0x08057712 too).
+[[mod_function_hook]]
+addr = 0x08027830
+mode = "thumb"
+
+# The grid cursor drawn in the widened view's margins (src/kol_obj_cull.cpp,
+# cursor_window; asked 2026-12-08 with mouse control): the screen compares of
+# the two sprite builders, widened by the margins only while the cursor's own
+# routines build (read off the guest's stack), as 0x08076874-0x0807688C are
+# for units. 0x0800195C (the hand, through 0x08002394):
+[[thumb_alu_immediate_override]]
+addr = 0x080019FC
+note = "Sprite builder: end left of column 0 (cmp r0,#0). Cursor: -extra_left."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A00
+note = "Sprite builder: start right of column 239 (cmp r5,#0xEF). Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A10
+note = "Sprite builder: and its end (cmp r0,#0xEF). Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A4E
+note = "Sprite builder: end above row 0 (cmp r0,#0). Cursor: -extra_top."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A52
+note = "Sprite builder: start below row 159 (cmp r1,#0x9F). Cursor: 159 + extra_bottom."
+
+[[thumb_alu_immediate_override]]
+addr = 0x08001A62
+note = "Sprite builder: and its end (cmp r0,#0x9F). Cursor: 159 + extra_bottom."
+
+# The IWRAM sprite builder 0x03006328 (from 0x087D5E40; the slot list's
+# routines call it through a pointer): the cursor's corner pieces.
+[[thumb_alu_immediate_override]]
+addr = 0x03006458
+note = "IWRAM sprite builder: end left of column 0. Cursor: -extra_left."
+
+[[thumb_alu_immediate_override]]
+addr = 0x0300645E
+note = "IWRAM sprite builder: start right of column 239. Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x03006474
+note = "IWRAM sprite builder: and its end. Cursor: 239 + extra_right."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064D2
+note = "IWRAM sprite builder: end above row 0. Cursor: -extra_top."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064D8
+note = "IWRAM sprite builder: start below row 159. Cursor: 159 + extra_bottom."
+
+[[thumb_alu_immediate_override]]
+addr = 0x030064EE
+note = "IWRAM sprite builder: and its end. Cursor: 159 + extra_bottom."
+
+# Coverage, 2026-12-09: a battle table of 30 records {routine, size, 0} at
+# 0x086111E0. The function finder does not read data tables, and 14 of its
+# routines had never been compiled: the Mac's misses from state 0314 (a battle)
+# were 0x080C8ED0 (record 10) and two routines below it in its subtree
+# (0x080AA490, task routine; 0x080AB6B4), all interpreted. Each entry starts
+# with push {..., lr} and is named by the table only.
+[[extra_func]]
+addr = 0x080B5930
+mode = "thumb"
+note = "battle table 0x086111E0, record 5"
+
+[[extra_func]]
+addr = 0x080B6294
+mode = "thumb"
+note = "battle table 0x086111E0, record 6"
+
+[[extra_func]]
+addr = 0x080B6554
+mode = "thumb"
+note = "battle table 0x086111E0, record 7"
+
+[[extra_func]]
+addr = 0x080B6B40
+mode = "thumb"
+note = "battle table 0x086111E0, record 9"
+
+[[extra_func]]
+addr = 0x080B7584
+mode = "thumb"
+note = "battle table 0x086111E0, record 11"
+
+[[extra_func]]
+addr = 0x080BB588
+mode = "thumb"
+note = "battle table 0x086111E0, record 15"
+
+[[extra_func]]
+addr = 0x080BCAF4
+mode = "thumb"
+note = "battle table 0x086111E0, record 20"
+
+[[extra_func]]
+addr = 0x080BD1B8
+mode = "thumb"
+note = "battle table 0x086111E0, record 21"
+
+[[extra_func]]
+addr = 0x080C7C40
+mode = "thumb"
+note = "battle table 0x086111E0, record 12"
+
+[[extra_func]]
+addr = 0x080C8668
+mode = "thumb"
+note = "battle table 0x086111E0, record 13"
+
+[[extra_func]]
+addr = 0x080C8ED0
+mode = "thumb"
+note = "battle table 0x086111E0, record 14"
+
+[[extra_func]]
+addr = 0x080C9EB4
+mode = "thumb"
+note = "battle table 0x086111E0, record 16"
+
+[[extra_func]]
+addr = 0x080D00D4
+mode = "thumb"
+note = "battle table 0x086111E0, record 24,25,26,27"
+
+[[extra_func]]
+addr = 0x080D6144
+mode = "thumb"
+note = "battle table 0x086111E0, record 28"
+
+# Coverage sweep, 2026-12-09: every other function start the ROM points at
+# (a word t|1 anywhere in the ROM) that was still not compiled after the
+# table above. Reviewed by rule: each target starts with push {..., lr} and
+# sits right after a function end (bx / pop {pc}), alignment padding or a
+# literal pool. The pointers are task routines passed in literal pools (the
+# finder follows code, not values handed to the task creator), and handler
+# tables in data (0x0860F000-0x08612FFF, 0x085F7ED0, 0x08626300, 0x08164xxx,
+# the flash library's per-chip tables at 0x0824DDA4). 192 entries, after a
+# disassembly of each (a clean decode to a return or a literal pool): one
+# more the rule took, 0x081B07A2 (named by 0x085D5514), is graphics data,
+# left out.
+[[extra_func]]
+addr = 0x0800C528
+mode = "thumb"
+note = "sweep: pointer at 0x0815dd3c"
+
+[[extra_func]]
+addr = 0x0800D890
+mode = "thumb"
+note = "sweep: pointer at 0x0815dd50"
+
+[[extra_func]]
+addr = 0x0800D8F0
+mode = "thumb"
+note = "sweep: pointer at 0x0815dd54"
+
+[[extra_func]]
+addr = 0x0800ED98
+mode = "thumb"
+note = "sweep: pointer at 0x085f7ed0"
+
+[[extra_func]]
+addr = 0x0800EF30
+mode = "thumb"
+note = "sweep: pointer at 0x085f7ef0"
+
+[[extra_func]]
+addr = 0x0800F0AC
+mode = "thumb"
+note = "sweep: pointer at 0x085f7ef4"
+
+[[extra_func]]
+addr = 0x0800F1DC
+mode = "thumb"
+note = "sweep: pointer at 0x085f7ef8"
+
+[[extra_func]]
+addr = 0x0800F5C0
+mode = "thumb"
+note = "sweep: pointer at 0x085f7efc"
+
+[[extra_func]]
+addr = 0x0800F748
+mode = "thumb"
+note = "sweep: pointer at 0x085f7f00"
+
+[[extra_func]]
+addr = 0x0800F818
+mode = "thumb"
+note = "sweep: pointer at 0x085f7f04"
+
+[[extra_func]]
+addr = 0x08010FE4
+mode = "thumb"
+note = "sweep: pointer at 0x085f7ee8"
+
+[[extra_func]]
+addr = 0x08011038
+mode = "thumb"
+note = "sweep: pointer at 0x085f7eec"
+
+[[extra_func]]
+addr = 0x080687D4
+mode = "thumb"
+note = "sweep: pointer at 0x0860fed0 and 1 more"
+
+[[extra_func]]
+addr = 0x0806CBF4
+mode = "thumb"
+note = "sweep: pointer at 0x08610074 and 2 more"
+
+[[extra_func]]
+addr = 0x0806CC74
+mode = "thumb"
+note = "sweep: pointer at 0x08610138 and 1 more"
+
+[[extra_func]]
+addr = 0x080A515C
+mode = "thumb"
+note = "sweep: pointer at 0x080a80f4 and 2 more"
+
+[[extra_func]]
+addr = 0x080A557C
+mode = "thumb"
+note = "sweep: pointer at 0x080a8184"
+
+[[extra_func]]
+addr = 0x080A5D24
+mode = "thumb"
+note = "sweep: pointer at 0x080a8500"
+
+[[extra_func]]
+addr = 0x080A5DE4
+mode = "thumb"
+note = "sweep: pointer at 0x080a852c"
+
+[[extra_func]]
+addr = 0x080A60AC
+mode = "thumb"
+note = "sweep: pointer at 0x080a85a8"
+
+[[extra_func]]
+addr = 0x080A616C
+mode = "thumb"
+note = "sweep: pointer at 0x080a85d4"
+
+[[extra_func]]
+addr = 0x080AD1D4
+mode = "thumb"
+note = "sweep: pointer at 0x080adc4c"
+
+[[extra_func]]
+addr = 0x080AD5A4
+mode = "thumb"
+note = "sweep: pointer at 0x080adca0"
+
+[[extra_func]]
+addr = 0x080B1A3C
+mode = "thumb"
+note = "sweep: pointer at 0x080b2514"
+
+[[extra_func]]
+addr = 0x080B213C
+mode = "thumb"
+note = "sweep: pointer at 0x086115f4"
+
+[[extra_func]]
+addr = 0x080B25E0
+mode = "thumb"
+note = "sweep: pointer at 0x08611660"
+
+[[extra_func]]
+addr = 0x080B2ED4
+mode = "thumb"
+note = "sweep: pointer at 0x080b3bd0 and 1 more"
+
+[[extra_func]]
+addr = 0x080B31F8
+mode = "thumb"
+note = "sweep: pointer at 0x080b3c38"
+
+[[extra_func]]
+addr = 0x080B3924
+mode = "thumb"
+note = "sweep: pointer at 0x080b40ec"
+
+[[extra_func]]
+addr = 0x080B3D48
+mode = "thumb"
+note = "sweep: pointer at 0x086110a8 and 1 more"
+
+[[extra_func]]
+addr = 0x080B41A4
+mode = "thumb"
+note = "sweep: pointer at 0x086110cc"
+
+[[extra_func]]
+addr = 0x080B7AD0
+mode = "thumb"
+note = "sweep: pointer at 0x080b81dc"
+
+[[extra_func]]
+addr = 0x080B7CE0
+mode = "thumb"
+note = "sweep: pointer at 0x080b7fd0"
+
+[[extra_func]]
+addr = 0x080B7E50
+mode = "thumb"
+note = "sweep: pointer at 0x080b84c0"
+
+[[extra_func]]
+addr = 0x080B8074
+mode = "thumb"
+note = "sweep: pointer at 0x08610fd0 and 1 more"
+
+[[extra_func]]
+addr = 0x080B8DFC
+mode = "thumb"
+note = "sweep: pointer at 0x08610fb8"
+
+[[extra_func]]
+addr = 0x080BA064
+mode = "thumb"
+note = "sweep: pointer at 0x080ba740 and 1 more"
+
+[[extra_func]]
+addr = 0x080BA1C0
+mode = "thumb"
+note = "sweep: pointer at 0x08611024"
+
+[[extra_func]]
+addr = 0x080BABC4
+mode = "thumb"
+note = "sweep: pointer at 0x08611030"
+
+[[extra_func]]
+addr = 0x080BAEE0
+mode = "thumb"
+note = "sweep: pointer at 0x08611084"
+
+[[extra_func]]
+addr = 0x080BD9DC
+mode = "thumb"
+note = "sweep: pointer at 0x080bdec0"
+
+[[extra_func]]
+addr = 0x080BDCC4
+mode = "thumb"
+note = "sweep: pointer at 0x08610fc4"
+
+[[extra_func]]
+addr = 0x080BE134
+mode = "thumb"
+note = "sweep: pointer at 0x08611090"
+
+[[extra_func]]
+addr = 0x080BF8B4
+mode = "thumb"
+note = "sweep: pointer at 0x080bfe98"
+
+[[extra_func]]
+addr = 0x080BFCA4
+mode = "thumb"
+note = "sweep: pointer at 0x08611048"
+
+[[extra_func]]
+addr = 0x080C0000
+mode = "thumb"
+note = "sweep: pointer at 0x08611000"
+
+[[extra_func]]
+addr = 0x080C04E4
+mode = "thumb"
+note = "sweep: pointer at 0x080c10b0"
+
+[[extra_func]]
+addr = 0x080C0A74
+mode = "thumb"
+note = "sweep: pointer at 0x0861100c"
+
+[[extra_func]]
+addr = 0x080C2AC8
+mode = "thumb"
+note = "sweep: pointer at 0x080c394c"
+
+[[extra_func]]
+addr = 0x080C2E6C
+mode = "thumb"
+note = "sweep: pointer at 0x080c398c"
+
+[[extra_func]]
+addr = 0x080C34E8
+mode = "thumb"
+note = "sweep: pointer at 0x080c3950"
+
+[[extra_func]]
+addr = 0x080C3780
+mode = "thumb"
+note = "sweep: pointer at 0x086110f0"
+
+[[extra_func]]
+addr = 0x080C3A58
+mode = "thumb"
+note = "sweep: pointer at 0x080c4268"
+
+[[extra_func]]
+addr = 0x080C3CC0
+mode = "thumb"
+note = "sweep: pointer at 0x080c42fc"
+
+[[extra_func]]
+addr = 0x080C3EA0
+mode = "thumb"
+note = "sweep: pointer at 0x08611108"
+
+[[extra_func]]
+addr = 0x080C506C
+mode = "thumb"
+note = "sweep: pointer at 0x080c5d34"
+
+[[extra_func]]
+addr = 0x080C5500
+mode = "thumb"
+note = "sweep: pointer at 0x080c5c84"
+
+[[extra_func]]
+addr = 0x080C5808
+mode = "thumb"
+note = "sweep: pointer at 0x08611138 and 1 more"
+
+[[extra_func]]
+addr = 0x080CBD30
+mode = "thumb"
+note = "sweep: pointer at 0x080cc73c"
+
+[[extra_func]]
+addr = 0x080CBE98
+mode = "thumb"
+note = "sweep: pointer at 0x08611174"
+
+[[extra_func]]
+addr = 0x080CC890
+mode = "thumb"
+note = "sweep: pointer at 0x08611168"
+
+[[extra_func]]
+addr = 0x080CDA18
+mode = "thumb"
+note = "sweep: pointer at 0x080ce9a8"
+
+[[extra_func]]
+addr = 0x080CDEC0
+mode = "thumb"
+note = "sweep: pointer at 0x080ceb9c"
+
+[[extra_func]]
+addr = 0x080CE190
+mode = "thumb"
+note = "sweep: pointer at 0x08611180"
+
+[[extra_func]]
+addr = 0x080D14B8
+mode = "thumb"
+note = "sweep: pointer at 0x080d22cc"
+
+[[extra_func]]
+addr = 0x080D16FC
+mode = "thumb"
+note = "sweep: pointer at 0x080d236c"
+
+[[extra_func]]
+addr = 0x080D1914
+mode = "thumb"
+note = "sweep: pointer at 0x080d23c0"
+
+[[extra_func]]
+addr = 0x080D1B40
+mode = "thumb"
+note = "sweep: pointer at 0x080d2444"
+
+[[extra_func]]
+addr = 0x080D1E58
+mode = "thumb"
+note = "sweep: pointer at 0x086111d4"
+
+[[extra_func]]
+addr = 0x080D24A4
+mode = "thumb"
+note = "sweep: pointer at 0x080d347c"
+
+[[extra_func]]
+addr = 0x080D25FC
+mode = "thumb"
+note = "sweep: pointer at 0x080d3564"
+
+[[extra_func]]
+addr = 0x080D2924
+mode = "thumb"
+note = "sweep: pointer at 0x080d2db8"
+
+[[extra_func]]
+addr = 0x080D2A48
+mode = "thumb"
+note = "sweep: pointer at 0x080d2f04"
+
+[[extra_func]]
+addr = 0x080D2BE0
+mode = "thumb"
+note = "sweep: pointer at 0x080d35ac"
+
+[[extra_func]]
+addr = 0x080D3014
+mode = "thumb"
+note = "sweep: pointer at 0x080d35f0"
+
+[[extra_func]]
+addr = 0x080D3320
+mode = "thumb"
+note = "sweep: pointer at 0x086110d8"
+
+[[extra_func]]
+addr = 0x080D3650
+mode = "thumb"
+note = "sweep: pointer at 0x080d470c"
+
+[[extra_func]]
+addr = 0x080D3AF0
+mode = "thumb"
+note = "sweep: pointer at 0x080d4808"
+
+[[extra_func]]
+addr = 0x080D3CE4
+mode = "thumb"
+note = "sweep: pointer at 0x080d4500"
+
+[[extra_func]]
+addr = 0x080D3EF0
+mode = "thumb"
+note = "sweep: pointer at 0x080d480c"
+
+[[extra_func]]
+addr = 0x080D40AC
+mode = "thumb"
+note = "sweep: pointer at 0x080d488c"
+
+[[extra_func]]
+addr = 0x080D42E8
+mode = "thumb"
+note = "sweep: pointer at 0x080d48d0"
+
+[[extra_func]]
+addr = 0x080D43CC
+mode = "thumb"
+note = "sweep: pointer at 0x086110fc"
+
+[[extra_func]]
+addr = 0x080D4924
+mode = "thumb"
+note = "sweep: pointer at 0x086115e8"
+
+[[extra_func]]
+addr = 0x080D6A98
+mode = "thumb"
+note = "sweep: pointer at 0x086113e4 and 3 more"
+
+[[extra_func]]
+addr = 0x080D72D0
+mode = "thumb"
+note = "sweep: pointer at 0x080d7e70"
+
+[[extra_func]]
+addr = 0x080D7498
+mode = "thumb"
+note = "sweep: pointer at 0x080d8200"
+
+[[extra_func]]
+addr = 0x080D7524
+mode = "thumb"
+note = "sweep: pointer at 0x080d821c"
+
+[[extra_func]]
+addr = 0x080D75C8
+mode = "thumb"
+note = "sweep: pointer at 0x0861142c and 1 more"
+
+[[extra_func]]
+addr = 0x080D825C
+mode = "thumb"
+note = "sweep: pointer at 0x080d87ac and 1 more"
+
+[[extra_func]]
+addr = 0x080D862C
+mode = "thumb"
+note = "sweep: pointer at 0x086113d8"
+
+[[extra_func]]
+addr = 0x080D89A8
+mode = "thumb"
+note = "sweep: pointer at 0x086113f0"
+
+[[extra_func]]
+addr = 0x080D8D78
+mode = "thumb"
+note = "sweep: pointer at 0x080d95e8"
+
+[[extra_func]]
+addr = 0x080D8E50
+mode = "thumb"
+note = "sweep: pointer at 0x080d95ec"
+
+[[extra_func]]
+addr = 0x080D919C
+mode = "thumb"
+note = "sweep: pointer at 0x08611420"
+
+[[extra_func]]
+addr = 0x080D9D78
+mode = "thumb"
+note = "sweep: pointer at 0x08610e68"
+
+[[extra_func]]
+addr = 0x080DCCF0
+mode = "thumb"
+note = "sweep: pointer at 0x08610eb0"
+
+[[extra_func]]
+addr = 0x080DD580
+mode = "thumb"
+note = "sweep: pointer at 0x080de258 and 1 more"
+
+[[extra_func]]
+addr = 0x080DD704
+mode = "thumb"
+note = "sweep: pointer at 0x080de2dc and 1 more"
+
+[[extra_func]]
+addr = 0x080DDA24
+mode = "thumb"
+note = "sweep: pointer at 0x080ddc4c"
+
+[[extra_func]]
+addr = 0x080DDAD4
+mode = "thumb"
+note = "sweep: pointer at 0x080ddcac"
+
+[[extra_func]]
+addr = 0x080DDB8C
+mode = "thumb"
+note = "sweep: pointer at 0x080de3fc and 1 more"
+
+[[extra_func]]
+addr = 0x080DDCFC
+mode = "thumb"
+note = "sweep: pointer at 0x080de400 and 1 more"
+
+[[extra_func]]
+addr = 0x080DDFE4
+mode = "thumb"
+note = "sweep: pointer at 0x08610ed4"
+
+[[extra_func]]
+addr = 0x080DE468
+mode = "thumb"
+note = "sweep: pointer at 0x08610ee0"
+
+[[extra_func]]
+addr = 0x080DE990
+mode = "thumb"
+note = "sweep: pointer at 0x080def34"
+
+[[extra_func]]
+addr = 0x080DEC7C
+mode = "thumb"
+note = "sweep: pointer at 0x08610ef8"
+
+[[extra_func]]
+addr = 0x080E0434
+mode = "thumb"
+note = "sweep: pointer at 0x08610f04"
+
+[[extra_func]]
+addr = 0x080E4920
+mode = "thumb"
+note = "sweep: pointer at 0x08610f58"
+
+[[extra_func]]
+addr = 0x080E4DF8
+mode = "thumb"
+note = "sweep: pointer at 0x08610f94"
+
+[[extra_func]]
+addr = 0x080E5F4C
+mode = "thumb"
+note = "sweep: pointer at 0x080e78b8"
+
+[[extra_func]]
+addr = 0x080E6048
+mode = "thumb"
+note = "sweep: pointer at 0x080e7a10"
+
+[[extra_func]]
+addr = 0x080E6388
+mode = "thumb"
+note = "sweep: pointer at 0x080e67bc"
+
+[[extra_func]]
+addr = 0x080E64E4
+mode = "thumb"
+note = "sweep: pointer at 0x080e7a64"
+
+[[extra_func]]
+addr = 0x080E6FBC
+mode = "thumb"
+note = "sweep: pointer at 0x080e7aa0"
+
+[[extra_func]]
+addr = 0x080E7144
+mode = "thumb"
+note = "sweep: pointer at 0x080e7b08"
+
+[[extra_func]]
+addr = 0x080E7358
+mode = "thumb"
+note = "sweep: pointer at 0x080e75d4"
+
+[[extra_func]]
+addr = 0x080E750C
+mode = "thumb"
+note = "sweep: pointer at 0x080e7c10"
+
+[[extra_func]]
+addr = 0x080E76B0
+mode = "thumb"
+note = "sweep: pointer at 0x08610f7c"
+
+[[extra_func]]
+addr = 0x080E9F74
+mode = "thumb"
+note = "sweep: pointer at 0x080eb054"
+
+[[extra_func]]
+addr = 0x080EA1DC
+mode = "thumb"
+note = "sweep: pointer at 0x080eb098"
+
+[[extra_func]]
+addr = 0x080EA994
+mode = "thumb"
+note = "sweep: pointer at 0x080eb12c"
+
+[[extra_func]]
+addr = 0x080EADA4
+mode = "thumb"
+note = "sweep: pointer at 0x08611384"
+
+[[extra_func]]
+addr = 0x080EB6A4
+mode = "thumb"
+note = "sweep: pointer at 0x08611468"
+
+[[extra_func]]
+addr = 0x080EB924
+mode = "thumb"
+note = "sweep: pointer at 0x08611474"
+
+[[extra_func]]
+addr = 0x080EBBCC
+mode = "thumb"
+note = "sweep: pointer at 0x08611480"
+
+[[extra_func]]
+addr = 0x080EC0F4
+mode = "thumb"
+note = "sweep: pointer at 0x08611498"
+
+[[extra_func]]
+addr = 0x080EC374
+mode = "thumb"
+note = "sweep: pointer at 0x086114a4"
+
+[[extra_func]]
+addr = 0x080ED204
+mode = "thumb"
+note = "sweep: pointer at 0x086114c8"
+
+[[extra_func]]
+addr = 0x080EDE3C
+mode = "thumb"
+note = "sweep: pointer at 0x080ee660"
+
+[[extra_func]]
+addr = 0x080EE450
+mode = "thumb"
+note = "sweep: pointer at 0x086114e0"
+
+[[extra_func]]
+addr = 0x080EF2AC
+mode = "thumb"
+note = "sweep: pointer at 0x086115b8"
+
+[[extra_func]]
+addr = 0x080F1118
+mode = "thumb"
+note = "sweep: pointer at 0x080f1c60"
+
+[[extra_func]]
+addr = 0x080F1344
+mode = "thumb"
+note = "sweep: pointer at 0x080f17b0"
+
+[[extra_func]]
+addr = 0x080F13E8
+mode = "thumb"
+note = "sweep: pointer at 0x080f1ec8"
+
+[[extra_func]]
+addr = 0x080F1AA8
+mode = "thumb"
+note = "sweep: pointer at 0x08610d78"
+
+[[extra_func]]
+addr = 0x080F1FBC
+mode = "thumb"
+note = "sweep: pointer at 0x080f2c20"
+
+[[extra_func]]
+addr = 0x080F268C
+mode = "thumb"
+note = "sweep: pointer at 0x08610d84"
+
+[[extra_func]]
+addr = 0x080F3CA8
+mode = "thumb"
+note = "sweep: pointer at 0x080f48dc"
+
+[[extra_func]]
+addr = 0x080F3DFC
+mode = "thumb"
+note = "sweep: pointer at 0x080f49e8"
+
+[[extra_func]]
+addr = 0x080F448C
+mode = "thumb"
+note = "sweep: pointer at 0x08610d9c"
+
+[[extra_func]]
+addr = 0x080F4BB4
+mode = "thumb"
+note = "sweep: pointer at 0x080f55ec"
+
+[[extra_func]]
+addr = 0x080F4D10
+mode = "thumb"
+note = "sweep: pointer at 0x080f575c"
+
+[[extra_func]]
+addr = 0x080F5324
+mode = "thumb"
+note = "sweep: pointer at 0x08610da8"
+
+[[extra_func]]
+addr = 0x080FC4BC
+mode = "thumb"
+note = "sweep: pointer at 0x080fcc58"
+
+[[extra_func]]
+addr = 0x080FC68C
+mode = "thumb"
+note = "sweep: pointer at 0x08611528"
+
+[[extra_func]]
+addr = 0x080FF900
+mode = "thumb"
+note = "sweep: pointer at 0x081005c8"
+
+[[extra_func]]
+addr = 0x080FFE0C
+mode = "thumb"
+note = "sweep: pointer at 0x08100450"
+
+[[extra_func]]
+addr = 0x08100264
+mode = "thumb"
+note = "sweep: pointer at 0x08100610"
+
+[[extra_func]]
+addr = 0x08100370
+mode = "thumb"
+note = "sweep: pointer at 0x086115a0"
+
+[[extra_func]]
+addr = 0x081007C8
+mode = "thumb"
+note = "sweep: pointer at 0x08101164"
+
+[[extra_func]]
+addr = 0x08100A94
+mode = "thumb"
+note = "sweep: pointer at 0x08100f78"
+
+[[extra_func]]
+addr = 0x08100D94
+mode = "thumb"
+note = "sweep: pointer at 0x081011a8"
+
+[[extra_func]]
+addr = 0x08100EA4
+mode = "thumb"
+note = "sweep: pointer at 0x086115ac"
+
+[[extra_func]]
+addr = 0x08102C58
+mode = "thumb"
+note = "sweep: pointer at 0x081647b4"
+
+[[extra_func]]
+addr = 0x08102D5C
+mode = "thumb"
+note = "sweep: pointer at 0x081647b8"
+
+[[extra_func]]
+addr = 0x08102E68
+mode = "thumb"
+note = "sweep: pointer at 0x081647bc"
+
+[[extra_func]]
+addr = 0x08102FE4
+mode = "thumb"
+note = "sweep: pointer at 0x081647c0"
+
+[[extra_func]]
+addr = 0x081030E8
+mode = "thumb"
+note = "sweep: pointer at 0x081647c4"
+
+[[extra_func]]
+addr = 0x081031B4
+mode = "thumb"
+note = "sweep: pointer at 0x081647c8"
+
+[[extra_func]]
+addr = 0x08108C8C
+mode = "thumb"
+note = "sweep: pointer at 0x08108dfc and 3 more"
+
+[[extra_func]]
+addr = 0x08108D28
+mode = "thumb"
+note = "sweep: pointer at 0x0810930c"
+
+[[extra_func]]
+addr = 0x08108EEC
+mode = "thumb"
+note = "sweep: pointer at 0x08109358"
+
+[[extra_func]]
+addr = 0x08109100
+mode = "thumb"
+note = "sweep: pointer at 0x08610df0"
+
+[[extra_func]]
+addr = 0x0810B84C
+mode = "thumb"
+note = "sweep: pointer at 0x0810bfe0 and 1 more"
+
+[[extra_func]]
+addr = 0x0810B928
+mode = "thumb"
+note = "sweep: pointer at 0x0810c1dc"
+
+[[extra_func]]
+addr = 0x0810BD78
+mode = "thumb"
+note = "sweep: pointer at 0x0810c300"
+
+[[extra_func]]
+addr = 0x0810C02C
+mode = "thumb"
+note = "sweep: pointer at 0x08610e08"
+
+[[extra_func]]
+addr = 0x0810F4A8
+mode = "thumb"
+note = "sweep: pointer at 0x0810f89c"
+
+[[extra_func]]
+addr = 0x08110C98
+mode = "thumb"
+note = "sweep: pointer at 0x08111230"
+
+[[extra_func]]
+addr = 0x0811116C
+mode = "thumb"
+note = "sweep: pointer at 0x08612610"
+
+[[extra_func]]
+addr = 0x08116970
+mode = "thumb"
+note = "sweep: pointer at 0x08116db4"
+
+[[extra_func]]
+addr = 0x08116ABC
+mode = "thumb"
+note = "sweep: pointer at 0x08116e10"
+
+[[extra_func]]
+addr = 0x08116C50
+mode = "thumb"
+note = "sweep: pointer at 0x086126a0"
+
+[[extra_func]]
+addr = 0x08116E8C
+mode = "thumb"
+note = "sweep: pointer at 0x0811731c"
+
+[[extra_func]]
+addr = 0x081171E8
+mode = "thumb"
+note = "sweep: pointer at 0x086126ac"
+
+[[extra_func]]
+addr = 0x081447F4
+mode = "thumb"
+note = "sweep: pointer at 0x0862632c"
+
+[[extra_func]]
+addr = 0x081449E4
+mode = "thumb"
+note = "sweep: pointer at 0x086262f4"
+
+[[extra_func]]
+addr = 0x08144A10
+mode = "thumb"
+note = "sweep: pointer at 0x086262f8"
+
+[[extra_func]]
+addr = 0x08144A3C
+mode = "thumb"
+note = "sweep: pointer at 0x086262fc"
+
+[[extra_func]]
+addr = 0x08144AA0
+mode = "thumb"
+note = "sweep: pointer at 0x08626308"
+
+[[extra_func]]
+addr = 0x08144B04
+mode = "thumb"
+note = "sweep: pointer at 0x08626314"
+
+[[extra_func]]
+addr = 0x08144B84
+mode = "thumb"
+note = "sweep: pointer at 0x08626330"
+
+[[extra_func]]
+addr = 0x08144C44
+mode = "thumb"
+note = "sweep: pointer at 0x0862636c"
+
+[[extra_func]]
+addr = 0x081594A4
+mode = "thumb"
+note = "sweep: pointer at 0x0824dda4 and 3 more"
+
+[[extra_func]]
+addr = 0x081597F0
+mode = "thumb"
+note = "sweep: pointer at 0x0824decc and 1 more"
+
+[[extra_func]]
+addr = 0x08159860
+mode = "thumb"
+note = "sweep: pointer at 0x0824defc"
+
+[[extra_func]]
+addr = 0x081598E4
+mode = "thumb"
+note = "sweep: pointer at 0x0824ded0"
+
+[[extra_func]]
+addr = 0x08159970
+mode = "thumb"
+note = "sweep: pointer at 0x0824def4"
+
+[[extra_func]]
+addr = 0x081599E8
+mode = "thumb"
+note = "sweep: pointer at 0x0824dec8"
+
+[[extra_func]]
+addr = 0x0815D80C
+mode = "thumb"
+note = "sweep: pointer at 0x0824e1f0 and 1 more"
+
+[[extra_func]]
+addr = 0x0815D820
+mode = "thumb"
+note = "sweep: pointer at 0x0824e1f4"
+
+# Leaf sweep, 2026-12-09: the same for function starts with no push (leaf
+# routines), which the rule above cannot see. Taken only right after a function
+# end (bx / pop {pc}, or one halfword of padding after one), decoding cleanly
+# to a return within 0x40 bytes, and not shaped like a literal pool word (one
+# was: 0x080B1918, left out). Mostly handler tables: 0x08626300 (one-line
+# handlers), the flash library's per-chip table 0x0824DF88, 0x0824E200, and
+# 0x085F5EB0. The Japanese game's twin of this kind was one of the Thor's
+# misses there (0x0802179C).
+
+[[extra_func]]
+addr = 0x080079FC
+mode = "thumb"
+note = "leaf sweep: pointer at 0x085f5eb0"
+
+[[extra_func]]
+addr = 0x08007A08
+mode = "thumb"
+note = "leaf sweep: pointer at 0x085f5eb4"
+
+[[extra_func]]
+addr = 0x08010FE0
+mode = "thumb"
+note = "leaf sweep: pointer at 0x085f7ee4"
+
+[[extra_func]]
+addr = 0x081449E0
+mode = "thumb"
+note = "leaf sweep: pointer at 0x086262f0"
+
+[[extra_func]]
+addr = 0x08144A6C
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626300"
+
+[[extra_func]]
+addr = 0x08144B00
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626310"
+
+[[extra_func]]
+addr = 0x08144BA0
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626334"
+
+[[extra_func]]
+addr = 0x08144BA4
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626338"
+
+[[extra_func]]
+addr = 0x08144BA8
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0862633c"
+
+[[extra_func]]
+addr = 0x08144BAC
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626340"
+
+[[extra_func]]
+addr = 0x08144BE0
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626350"
+
+[[extra_func]]
+addr = 0x08144C10
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626358"
+
+[[extra_func]]
+addr = 0x08144C14
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0862635c"
+
+[[extra_func]]
+addr = 0x08144C18
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626360"
+
+[[extra_func]]
+addr = 0x08144C1C
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626364"
+
+[[extra_func]]
+addr = 0x08144C74
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626374"
+
+[[extra_func]]
+addr = 0x08144C78
+mode = "thumb"
+note = "leaf sweep: pointer at 0x08626378"
+
+[[extra_func]]
+addr = 0x0815BDB4
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824df88"
+
+[[extra_func]]
+addr = 0x0815BDC8
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824df90"
+
+[[extra_func]]
+addr = 0x0815BDD4
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824df98"
+
+[[extra_func]]
+addr = 0x0815BDEC
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824dfa4"
+
+[[extra_func]]
+addr = 0x0815BE00
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824dfb4"
+
+[[extra_func]]
+addr = 0x0815D87C
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e200"
+
+[[extra_func]]
+addr = 0x0815D890
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e204"
+
+[[extra_func]]
+addr = 0x0815D8A4
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e208"
+
+[[extra_func]]
+addr = 0x0815D8B8
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e20c"
+
+[[extra_func]]
+addr = 0x0815D8CC
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e210"
+
+[[extra_func]]
+addr = 0x0815D8D8
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e214"
+
+[[extra_func]]
+addr = 0x0815D8E4
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e218"
+
+[[extra_func]]
+addr = 0x0815D8F8
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0824e21c"
+
+[[extra_func]]
+addr = 0x0815D90C
+mode = "thumb"
+note = "leaf sweep: pointer at 0x0815c924"

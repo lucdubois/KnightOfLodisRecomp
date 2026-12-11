@@ -29,6 +29,7 @@
 #include "kol_cheevos.h"
 #include "kol_dev.h"
 #include "kol_menu.h"
+#include "kol_mouse.h"
 #include "kol_settings.h"
 #include "kol_setup.h"
 #include "kol_sheet.h"
@@ -294,6 +295,7 @@ int overlay_provider(gbarecomp::PresentOverlay* out, int max, int out_w, int out
             m.x = (out_w - m.dw) / 2;
             m.y = (out_h - m.dh) / 2;
             m.version = ++g_overlay_version;
+            menu_set_screen_rect(m.x, m.y, m.dw, m.dh);   // where the mouse finds it (kol_mouse)
             ++n;
         }
     }
@@ -390,9 +392,16 @@ int key_hook(int scancode, int down) {
             return 1;
         }
         if (scancode == SDL_SCANCODE_A || scancode == SDL_SCANCODE_S) {
-            if (gbarecomp::g_host_pad_button_hook)
+            // Where the mouse's map pans (kol_mouse), A and S pan it with W
+            // and D; a release goes where its press went.
+            static bool held[2] = {false, false}, to_pad[2] = {false, false};
+            const int i = scancode == SDL_SCANCODE_S ? 1 : 0;
+            if (down && !held[i]) to_pad[i] = !mouse_keys_pan();   // not a key's repeat
+            held[i] = down != 0;
+            if (to_pad[i] && gbarecomp::g_host_pad_button_hook)
                 gbarecomp::g_host_pad_button_hook(scancode == SDL_SCANCODE_S ? SDL_CONTROLLER_BUTTON_X : SDL_CONTROLLER_BUTTON_Y,
                                                   down);
+            if (!down) to_pad[i] = false;
             return 1;
         }
         return 0;

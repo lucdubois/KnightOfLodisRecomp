@@ -1,4 +1,4 @@
-Addresses in usa(): 394. In the table: 394. {'exact': 332, 'checked': 6, 'derived': 32, 'guess': 1, 'near': 8, 'heap': 2, 'aligned': 13}
+Addresses in usa(): 415. In the table: 415. {'exact': 346, 'checked': 6, 'derived': 39, 'guess': 1, 'near': 8, 'heap': 2, 'aligned': 13}
 
 NOT PLACED (0): every use is a compile error in the Japanese build.
 
@@ -14,6 +14,6 @@ WEAK (7): in the table, but on evidence that has not been confirmed.
   02037B40 -> 02038520  heap / conflict  by hand: the unit list (kol_vs_bot), read in the preparation: 02038520 there (VS's deployment list, phase 2 sub 5: the same bytes as the USA list at 02037B40, roster order 00-12, +2C cursor, +2E scroll, +2F 13; 2026-11-26) and on the Training setup screen (2); 02038574 in battle (11 moments)
       kol_states.cpp:614, kol_vs_bot.cpp:93
   0203C734 -> 0203D07C  near / unverified  02039FF0+0x2744 (+948); next none
-      kol_focus_queries.cpp:281, kol_unit_data.cpp:2345
+      kol_focus_queries.cpp:289, kol_unit_data.cpp:2345
   0203C738 -> 0203D080  near / unverified  02039FF0+0x2748 (+948); next none
       kol_unit_data.cpp:2346

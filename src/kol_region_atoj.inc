@@ -23,14 +23,19 @@
     {0x02001420u, 0x02001B00u},   // exact; memory: region
     {0x02001AA0u, 0x02002180u},   // exact; memory: tracks
     {0x02001C60u, 0x02002340u},   // derived; memory: unverified
+    {0x02001D50u, 0x02002430u},   // exact
     {0x020021BCu, 0x0200289Cu},   // checked; memory: tracks
     {0x020021CCu, 0x020028ACu},   // derived; memory: tracks
     {0x02002400u, 0x02000010u},   // exact; memory: confirmed
     {0x02002830u, 0x02000440u},   // guess; memory: unverified
     {0x0200283Cu, 0x020297B0u},   // checked; memory: unverified
     {0x02002B1Cu, 0x02026C40u},   // exact; memory: tracks
+    {0x020042E0u, 0x02004260u},   // exact
     {0x020042E4u, 0x02004264u},   // exact; memory: confirmed
+    {0x0200442Cu, 0x020043ACu},   // exact
+    {0x02004434u, 0x020043B4u},   // exact
     {0x02016440u, 0x020163C0u},   // checked; memory: corrected
+    {0x02018440u, 0x020183C0u},   // exact
     {0x02026C78u, 0x02026BF8u},   // exact; memory: confirmed
     {0x02026C7Au, 0x02026BFAu},   // derived; memory: confirmed
     {0x02026CA8u, 0x02026C28u},   // near; memory: confirmed
@@ -47,6 +52,10 @@
     {0x02029CACu, 0x0202A64Cu},   // exact; memory: unverified
     {0x02029CC0u, 0x0202A660u},   // exact; memory: tracks
     {0x02029CCCu, 0x0202A684u},   // exact; memory: unverified
+    {0x02029CD0u, 0x0202A68Cu},   // exact
+    {0x02029CD4u, 0x0202A690u},   // exact
+    {0x02029CD8u, 0x0202A694u},   // exact
+    {0x02029D30u, 0x0202A6F0u},   // exact
     {0x02029D40u, 0x0202A700u},   // exact; memory: tracks
     {0x02029D80u, 0x0202A750u},   // exact; memory: unverified
     {0x02029D84u, 0x0202A754u},   // near; memory: unverified
@@ -61,6 +70,7 @@
     {0x0202A238u, 0x0202AC08u},   // exact; memory: tracks
     {0x0202A5B0u, 0x0202AF80u},   // exact; memory: region
     {0x0202A5F0u, 0x0202AFC0u},   // derived; memory: tracks
+    {0x0202A815u, 0x0202B1E5u},   // derived
     {0x0202A81Au, 0x0202B1EAu},   // derived; memory: confirmed
     {0x0202A81Cu, 0x0202B1ECu},   // derived; memory: confirmed
     {0x0202A82Eu, 0x0202B1FEu},   // derived; memory: confirmed
@@ -98,10 +108,23 @@
     {0x030032B8u, 0x03002E48u},   // exact; memory: confirmed
     {0x03004150u, 0x03003CE0u},   // exact; memory: confirmed
     {0x03005DE0u, 0x03005970u},   // derived; memory: confirmed
+    {0x03006458u, 0x03005FE8u},   // derived
+    {0x0300645Eu, 0x03005FEEu},   // derived
+    {0x03006474u, 0x03006004u},   // derived
+    {0x030064D2u, 0x03006062u},   // derived
+    {0x030064D8u, 0x03006068u},   // derived
+    {0x030064EEu, 0x0300607Eu},   // derived
     {0x08000618u, 0x08000618u},   // exact
     {0x08000A04u, 0x08000A18u},   // exact
+    {0x080019FCu, 0x08001A34u},   // exact
+    {0x08001A00u, 0x08001A38u},   // exact
+    {0x08001A10u, 0x08001A48u},   // exact
+    {0x08001A4Eu, 0x08001A86u},   // exact
+    {0x08001A52u, 0x08001A8Au},   // exact
+    {0x08001A62u, 0x08001A9Au},   // exact
     {0x080020B8u, 0x080020F0u},   // exact
     {0x08002394u, 0x080023CCu},   // exact
+    {0x080023D3u, 0x0800240Bu},   // exact
     {0x08002D38u, 0x08002D8Cu},   // exact
     {0x08002E7Cu, 0x08002ED0u},   // exact
     {0x08002F92u, 0x08002FE6u},   // exact
@@ -122,6 +145,7 @@
     {0x0802411Cu, 0x08024154u},   // exact
     {0x08024CA0u, 0x08024CD8u},   // exact
     {0x0802714Cu, 0x08027184u},   // exact
+    {0x08027830u, 0x08027868u},   // exact
     {0x080286ECu, 0x08028724u},   // exact
     {0x0802A7A0u, 0x0802A7D8u},   // exact
     {0x0802BEACu, 0x0802BC8Cu},   // exact
@@ -155,9 +179,14 @@
     {0x0804D58Cu, 0x0804CF70u},   // exact
     {0x0804DD3Au, 0x0804D71Au},   // exact
     {0x08056E90u, 0x08056870u},   // exact
+    {0x08057615u, 0x08056FF5u},   // exact
     {0x08057875u, 0x08057255u},   // exact
     {0x08057901u, 0x080572E1u},   // exact
+    {0x0805799Bu, 0x0805737Bu},   // exact
+    {0x08057A4Fu, 0x0805742Fu},   // exact
     {0x08057AD5u, 0x080574B5u},   // exact
+    {0x08057B1Bu, 0x080574FBu},   // exact
+    {0x08057B75u, 0x08057555u},   // exact
     {0x08058620u, 0x08058000u},   // exact
     {0x08058C4Cu, 0x0805862Cu},   // exact
     {0x080598DCu, 0x080592BCu},   // exact
@@ -278,6 +307,10 @@
     {0x0814506Cu, 0x08145F94u},   // exact
     {0x0814D8F8u, 0x08150734u},   // exact
     {0x0814FB2Cu, 0x08152A38u},   // exact
+    {0x08159198u, 0x0815BE98u},   // exact
+    {0x08159260u, 0x0815BF60u},   // exact
+    {0x08159300u, 0x0815C000u},   // exact
+    {0x08159710u, 0x0815C368u},   // exact
     {0x0815B838u, 0x0815E45Cu},   // exact
     {0x0815BC94u, 0x0815E8B8u},   // exact
     {0x0815BE18u, 0x0815EA3Cu},   // exact
@@ -377,6 +410,7 @@
     {0x086DA2E4u, 0x086CAFE4u},   // exact
     {0x086DB348u, 0x086CC048u},   // exact
     {0x086DCE04u, 0x086CDB04u},   // exact
+    {0x086DE118u, 0x086CED88u},   // exact
     {0x086E3F3Cu, 0x086D5330u},   // exact
     {0x086FCD38u, 0x086EE12Cu},   // exact
     {0x086FCD51u, 0x086EE145u},   // exact

@@ -52,6 +52,7 @@
 #include "kol_actions.h"
 #include "kol_auto_win.h"
 #include "kol_edit_panel.h"
+#include "kol_ram_code.h"
 
 namespace {
 
@@ -839,6 +840,7 @@ void* guest_thread(void* p) {
     // Debug > Tile Info or L2 Moves Sun has L2 (kol_widescreen).
     opts.rewind_history_seconds = 20;
     kol::configure_extended_view(opts);
+    kol::ram_code_install();   // the save chip's stack-copied helpers, compiled (kol_ram_code.h)
     a->result = gbarecomp::run_game(a->argc, a->argv, opts);
     return nullptr;
 }

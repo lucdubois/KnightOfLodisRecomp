@@ -792,6 +792,12 @@ const Row kGameplay[] = {
      "A and B trade places,\nand X and Y."},
     {Kind::Setting, static_cast<int>(Setting::AnalogCursor), "Analog Cursor",
      "The left stick moves the hand\nfreely; it settles on a tile."},
+#if !defined(__ANDROID__)
+    // Desktop only, for now (2026-12-08, asked: Gameplay until the options
+    // are reorganized). kol_mouse.
+    {Kind::Setting, static_cast<int>(Setting::MouseControl), "Mouse Control",
+     "Cursor and menus follow the\nmouse; clicks are A and B."},
+#endif
     {Kind::Rumble, 0, "Rumble", "The handheld shakes with the\ngame's thunder, this strongly."},
     {Kind::FastForward, 0, "Fast Forward", "R2 (2 on a keyboard): held,\nor a press turns it on or off."},
     {Kind::FastForwardSpeed, 0, "Fast Forward Speed", "How fast the game runs while\nfast forward is on."},
@@ -2750,6 +2756,8 @@ void move_selection(int dir) {
     g_value_help = false;
     follow_selection();
 }
+
+std::atomic<bool> g_mouse_back{false};   // a right click, for the next poll (menu_mouse_back)
 }  // namespace
 
 std::uint16_t menu_filter_keys(std::uint16_t keyinput) {
@@ -2765,6 +2773,8 @@ std::uint16_t menu_filter_keys(std::uint16_t keyinput) {
     static clock::time_point next_repeat[10];
     const Art& a = art();
     std::unique_lock<std::mutex> lock(g_mu);
+    // The mouse's right click (menu_mouse_back): B for this poll, as the pad's.
+    if (g_mouse_back.exchange(false) && g_open && a.ok) keyinput = static_cast<std::uint16_t>(keyinput & ~0x0002u);
     const std::uint16_t held = static_cast<std::uint16_t>(~keyinput & 0x03FFu);
     if (!g_open || !a.ok) {
         swallowed &= held;
@@ -2896,6 +2906,167 @@ std::uint16_t menu_filter_keys(std::uint16_t keyinput) {
     if (changed) g_dirty.store(true, std::memory_order_release);
     return 0x03FFu;
 }
+
+// ── The mouse (kol_mouse; the desktop, Mouse Control on) ────────────────
+// Asked 2026-12-08: "Make our own custom options menu compatible with mouse
+// control". The pointer is the hand: the row under it takes it (no scroll:
+// the rows rest on whole rows), and a click is then Android's tap on the
+// selected row, which is A on it (menu_touch: a page opens, a value steps
+// forward, wrapping); a drag scrolls as a finger does, and a long press on a
+// save state marks it for deleting. The wheel moves the hand a row and
+// stops at the ends. The right button is B, through the pad's own handling
+// (menu_filter_keys), so every page goes back as it does with the pad.
+namespace {
+std::atomic<int> g_scr_x{0}, g_scr_y{0}, g_scr_w{0}, g_scr_h{0};
+int g_login_down = -1;   // the login item the left button went down on
+
+// The login form's item under (x, y): 0, 1 the fields, 2 Log In, 3 Cancel; -1 none.
+int login_item_at(float x, float y) {
+    if (x < 8 || x >= kSheetW - 8) return -1;
+    for (int f = 0; f < 2; ++f)
+        if (y >= kLoginFieldY[f] - 3 && y < kLoginFieldY[f] - 1 + kLoginBoxH + 2) return f;
+    Canvas m(art(), nullptr, 0, 0);
+    int bx[2], bw[2];
+    login_buttons(m, bx, bw);
+    for (int i = 0; i < 2; ++i)
+        if (x >= bx[i] && x < bx[i] + bw[i] && y >= kLoginButtonsY && y < kLoginButtonsY + kDlgButtonH) return 2 + i;
+    return -1;
+}
+
+// The save state under (x, y) on page 7, or -1.
+int states_cell_at(float x, float y, int count) {
+    if (y < kStTop || y >= kStBottom || x < kStLeft || x >= kStLeft + kStCols * kStCellW) return -1;
+    const int i = static_cast<int>((y - kStTop + g_st_scroll) / kStCellH) * kStCols +
+                  static_cast<int>((x - kStLeft) / kStCellW);
+    return i < count ? i : -1;
+}
+
+bool platform_page_up() { return g_platform.page_up && g_platform.page_up(); }
+}  // namespace
+
+void menu_set_screen_rect(int x, int y, int w, int h) {
+    g_scr_x.store(x);
+    g_scr_y.store(y);
+    g_scr_h.store(h);
+    g_scr_w.store(w);
+}
+
+bool menu_point(int px, int py, float* x, float* y) {
+    const int w = g_scr_w.load(), h = g_scr_h.load();
+    if (w <= 0 || h <= 0) return false;
+    *x = (static_cast<float>(px - g_scr_x.load()) + 0.5f) * static_cast<float>(kSheetW) / static_cast<float>(w);
+    *y = (static_cast<float>(py - g_scr_y.load()) + 0.5f) * static_cast<float>(kSheetH) / static_cast<float>(h);
+    return true;
+}
+
+void menu_mouse_hover(float x, float y) {
+    if (!art().ok) return;
+    std::lock_guard<std::mutex> lock(g_mu);
+    if (!g_open || platform_page_up() || x < 0 || x >= kSheetW || y < 0 || y >= kSheetH) return;
+    bool changed = false;
+    if (g_dlg.up) {
+        if (g_dlg.busy) return;
+        Canvas m(art(), nullptr, 0, 0);
+        const int at = dialog_button_at(m, x, y);
+        if (at >= 0 && at != g_dlg.sel) {
+            g_dlg.sel = at;
+            changed = true;
+        }
+    } else if (g_login.up) {
+        const int at = login_item_at(x, y);
+        if (at >= 0 && at != g_login.sel && !g_login.busy) {
+            g_login.sel = at;
+            if (at < 2) g_login.field = at;
+            changed = true;
+        }
+    } else if (g_page == 7) {
+        const int at = states_cell_at(x, y, static_cast<int>(states_list().size()));
+        if (at >= 0 && at != g_st_sel) {
+            g_st_sel = at;
+            changed = true;
+        }
+    } else if (y >= kListTop && y < kListBottom) {
+        int n = 0;
+        const Row* r = rows(&n);
+        const int i = static_cast<int>((y - kListTop + g_scroll) / kRowH);
+        if (i >= 0 && i < n && i != g_sel && selectable(r[i])) {
+            g_sel = i;
+            g_value_help = false;
+            changed = true;
+        }
+    }
+    if (changed) g_dirty.store(true, std::memory_order_release);
+}
+
+void menu_mouse_button(int action, float x, float y) {
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!g_open || !art().ok || platform_page_up()) return;   // the licenses: B, Escape, the wheel
+        if (g_dlg.up && g_dlg.busy) return;                       // nothing to press until the work answers
+        if (g_login.up && !g_dlg.up) {
+            const int at = login_item_at(x, y);
+            if (action == 0) {
+                g_login_down = at;
+                return;
+            }
+            if (action != 2) return;
+            const int down = g_login_down;
+            g_login_down = -1;
+            if (at < 0 || at != down) return;
+            g_login.sel = at;
+            if (at < 2) {
+                if (!g_login.busy) g_login.field = at;   // the keyboard types there
+            } else if (at == 2) {
+                login_submit();
+            } else {
+                menu_cancel_sound();
+                login_close();
+            }
+            g_dirty.store(true, std::memory_order_release);
+            return;
+        }
+    }
+    menu_touch(action, x, y);
+    g_dirty.store(true, std::memory_order_release);
+}
+
+void menu_mouse_wheel(int steps) {
+    if (steps == 0 || !art().ok) return;
+    std::lock_guard<std::mutex> lock(g_mu);
+    if (!g_open || platform_page_up()) return;   // the licenses take the wheel themselves
+    const int dir = steps > 0 ? -1 : 1;          // + is up: toward the first
+    const int count = std::abs(steps);
+    if (g_dlg.up) {   // the buttons, left to right
+        if (g_dlg.busy) return;
+        const int n = static_cast<int>(g_dlg.buttons.size());
+        g_dlg.sel = std::clamp(g_dlg.sel + dir * count, 0, std::max(0, n - 1));
+    } else if (g_login.up) {
+        for (int k = 0; k < count; ++k) login_nav(dir < 0 ? LoginKey::Up : LoginKey::Down);
+    } else if (g_page == 7) {
+        const int n = static_cast<int>(states_list().size());
+        if (n <= 0) return;
+        const int sel = std::clamp(g_st_sel + dir * count * kStCols, 0, n - 1);
+        if (sel != g_st_sel) {
+            g_st_sel = sel;
+            g_st_armed = -1;
+            states_follow(n);
+        }
+    } else {
+        int n = 0;
+        const Row* r = rows(&n);
+        for (int k = 0; k < count; ++k) {
+            int i = g_sel + dir;
+            while (i >= 0 && i < n && !selectable(r[i])) i += dir;
+            if (i < 0 || i >= n) break;
+            g_sel = i;
+        }
+        g_value_help = false;
+        follow_selection();
+    }
+    g_dirty.store(true, std::memory_order_release);
+}
+
+void menu_mouse_back() { g_mouse_back.store(true); }
 
 void menu_open_states() {
     {

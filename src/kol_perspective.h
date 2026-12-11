@@ -29,6 +29,20 @@ bool perspective_enabled();
 void perspective_set_flat(bool on);
 bool perspective_flat_enabled();
 
+// The camera the last warped picture was drawn with, to turn a world point
+// into a pixel of the presented view (kol_mouse: the cell under the mouse).
+// perspective_pick_camera is false when the last picture was not warped
+// (the perspective off, or a picture it declined). Any thread.
+struct PerspectivePick {
+    float base = 0, dref = 0, yref = 0, K = 1, pitch = 1, zoom = 1;   // (WarpCam's)
+    float cx = 0, cy = 0, cxp = 0;
+    float col0 = 0;                  // the scene column of X - Z = 0 (ox + kx)
+    float shift_x = 0, shift_y = 0;  // a scene pixel less these is the view's (its place, less the pan)
+};
+bool perspective_pick_camera(PerspectivePick* out);
+// World point (X, Y, Z) -> view pixel (*vx, *vy) through that camera.
+void perspective_pick_project(const PerspectivePick& p, float X, float Y, float Z, float* vx, float* vy);
+
 // How far past a view_w x view_h view the scene must be composed (left,
 // right, top, bottom) for the shrunken far side to reach the view's edges.
 // The near side grows, so the bottom needs none.

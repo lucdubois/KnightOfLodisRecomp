@@ -480,6 +480,27 @@ constexpr int kTopStandRecords[] = {83, 84};
 // top 8 rows took the round urn beside it, which floated with the pot under
 // the stick (state GQ). KOL_PERSP_POT_FROM_TOP=1: from the stored top.
 constexpr int kPotRecord = 76, kPotSteps = 3;
+// A fire pot on a plinth: one whose own cell is drawn above the floor in
+// front of it. Map 111's two (2,7 and 6,7, stored 15 over a floor of 11;
+// Thor state 0317): their art is the urn on a block one step tall, and the
+// user, 2026-12-11, drew their cells at 12 and found the ground under the
+// pot cut along a horizontal line. The strip rule took every BG1 pixel down
+// to the top's middle row: the urn's upper rows with the back half of the
+// plinth's top, upright on the card and unlit, while the urn's last rows
+// lay flat on the plinth under the lamp's light. (The art is split by
+// tiles, not by what it shows: BG1 down to the top's middle row and the
+// 16x8 left of the centre under it, BG0 the rest.)
+// Now the card is the urn alone, by its own outline, measured on the flat
+// frame (the same on both pots): BG1 over the plinth's top as before (the
+// bowl; the flame has its own card), then these twelve rows, from the row
+// of the top's back corner down, each from `lo` to `hi` columns off the
+// cell's centre, on either layer (BG1 lifted, BG0 copied). It stands where
+// its last row meets the plinth's top. The rest of the cell's art is the
+// plinth, a block of the drawn height.
+// KOL_POT_NO_PLINTH=1: by the strip, as before.
+struct UrnRow { int lo, hi; };
+constexpr UrnRow kUrnRows[] = {{-7, 6}, {-8, 7}, {-8, 8}, {-9, 8}, {-10, 9}, {-10, 9},
+                               {-10, 9}, {-9, 8}, {-9, 8}, {-8, 7}, {-6, 5}, {-4, 3}};
 // Torch light from places with no torch drawn (a cell and its flame's height in steps): a
 // blue fire pot's light, flicker and lean. Map 56's hall has torch stands up its left stair
 // only (cells 2, 9 / 13 / 17); the user, 2026-11-16, asked for blue torch light from an

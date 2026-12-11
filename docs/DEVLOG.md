@@ -598,6 +598,7 @@ opening the range changed 138 cells and all 138 classified as highlight.
 - **Fallback, still, by design:** a state loaded INTO an open range stays
   opaque until the range is cancelled once. Only the tile generator
   (route 1) could fix that.
+  (Done 2026-12-09: "The range see-through after a state load".)
 
 Verified: `KOL_HIGHLIGHT_WORLD_CHECK=1` compares ring and world shadows over
 the authentic 240x160 wherever both exist — 356,866 cells agree, 0 differ,
@@ -24956,6 +24957,1636 @@ probe's target and lower card are the same, frame for frame, as before.
 Every other read through a guest pointer in kol_focus_queries.cpp is
 already range-checked.
 
+## Mouse control, step one: the cursor follows the mouse (2026-12-08)
+
+Asked: an option for mouse control in Gameplay ("for now, we'll reorganize
+later"), off by default; first, the map cursor follows the mouse on the
+battle map, and a left click is A.
+
+- Options > Gameplay > Mouse Control (`mouse_control`, off; the row on
+  computers only). `src/kol_mouse.cpp`, no game.toml change, nothing in
+  gbarecomp.
+- The mouse: an SDL event watch (as the licenses' wheel) keeps its place in
+  the window's output pixels, a count of its moves and of left presses.
+  Mouse events SDL makes from a finger are left out.
+- The cell under it, from the cursor's task 0x08056E90 (the stick's hook
+  calls `g_cursor_task_first` before it looks at the cell), once the mouse
+  has moved. The pointer is turned into a pixel of the view through
+  gbarecomp's `g_present_picture_rect` and `g_present_frame_view`. Each
+  cell's top and its two near sides (+X, +Z, down to the neighbour) are
+  placed as the picture drew them, and cells are tried from the front: the
+  first one hit is the cell.
+  - Perspective: through the last warped picture's camera, kept by
+    `warp_output` after the smoothed pan (`kol::perspective_pick_camera`,
+    `perspective_pick_project`: WarpCam's scale and rows, the zoom, the
+    view's place). A picture the warp declines clears it.
+  - Otherwise: the game's own projection, with the camera read off the
+    cursor's sprite slot (0x03004150, routine 0x08057AD5) and KoL's even
+    margins.
+- The cursor is written as the pad's step writes it (prev cell, cell), on a
+  cell the step would enter (flag 0x20), in the task's ordinary state with
+  the cursor out (mode 1, not locked, no key held, the stick's conditions).
+  While the camera pans to the cursor (+0x95) the move waits for the pan's
+  end. Only the mouse moving moves it: a pan under a still pointer does not
+  chase it.
+- A left click over the picture is A: a key filter installed after the
+  menu's and the tile editor's (it wraps them; VS's still wrap it) holds A
+  while the button is down, and for two input polls at least per press.
+  Not while the options menu is open. Everywhere in the game, not only on
+  the map.
+
+Checked headless (`KOL_MOUSE_TEST="a-b:x,y;n:click"` = the pointer at a
+view pixel over task calls a..b, a click at call n; `KOL_MOUSE_TRACE=1`),
+state CK (map with steps, the cursor on 12,9): at 240x160 a pointer on the
+middle of cell 10,9 at height 4 picked 10,10 (height 5, in front): the
+point is exactly the corner of 10,10's top, which covers 10,9 there; a
+pointer on 12,12's middle picked 12,12. At 384 wide with the perspective,
+and flat, the cursor's corner pieces in the dumped picture are around the
+pointer each time (one hit was the front side of 11,11 over 11,12, a step
+lower). A click with the pointer on 12,9's unit showed its red range, the
+game's answer to A; the same run with no click showed nothing. Both
+invariants unchanged (66e13ab2 / 9054c456). Not tried in a real window.
+
+Not yet (later steps): a unit's body under the pointer picks the cell
+behind it (the cells' tops and sides only); the drawn-height overrides are
+not used (the game's heights, where the cursor itself is drawn); no
+right click, wheel, menus or world map.
+
+## Mouse control, step two: the camera stays; pan with keys or a drag (2026-12-08)
+
+Asked after step one, tried in a window: "would it be possible to prevent
+the camera panning with mouse control? We could pan by using WASD or the
+arrow keys or by holding the left mouse button and moving the mouse."
+
+How the game pans to the cursor (traced with the write watch on the camera
+at 0x02026C70: x, y at +8, target +0x10, speed +0x14, velocity +0x18):
+
+- The follow routine 0x0805748C runs every frame (from 0x08048BEC, after
+  the cursor's task). With the cursor out (mode 1) it places the cursor in
+  the camera's pixels and, outside the box x cam+0x30..cam+0xA0, y
+  cam+0x38..cam+0x70, writes a target and a speed and calls 0x08027830
+  (bl at 0x08057612, LR 0x08057615) every frame until the cursor is back
+  in the box.
+- 0x08027830 starts the glide: speed 0 or target = position -> velocity 0;
+  otherwise velocities from the distance, and cursor +0x95 = 1 (the
+  cursor's task waits while it is set). The camera's step 0x08021E58 moves
+  the camera by the velocity, or sets it at the target when the velocity is
+  0; a jump over 15 pixels redraws the whole map.
+- The turn's centring (0x08057644, call at 0x08057712) and the game's other
+  moves of the camera do not go through the follow.
+
+What was built (`src/kol_mouse.cpp`, a `[[mod_function_hook]]` on
+0x08027830 in `game.toml`: regenerate `generated/`, then
+`tools/build_code_mods.sh`):
+
+- The hook acts only on the follow's call (LR 0x08057615), with Mouse
+  Control on, while the mouse placed the cursor: it sets the target to
+  where the camera is (or where a pan put it this frame), the velocity to
+  0, and returns to the follow without the glide (so no +0x95). Every other
+  call runs as before.
+- "The mouse placed the cursor": set when the mouse writes the cursor's
+  cell, finds the cursor already under it, or pans; cleared when the cell
+  changes otherwise (the pad's step, the stick, the game), seen by the
+  cursor's task or, the same frame, by the hook (the pad's step runs after
+  the task's hook). Then the follow runs and the camera comes back to the
+  cursor, as before.
+- Panning where the cursor is out under the pad (mode 1, not locked) and
+  the options menu is closed: the camera's target is moved, clamped to the
+  bounds the game computes for its own camera scroll (cursor +0x5C min,
+  +0x58 max, from 0x080278D0) and stopped there (velocity 0), so the game's
+  step sets the camera and streams the map in as usual.
+  - Keys: the arrows (as bound to the D-pad) or W A S D, 4 pixels a frame,
+    8 with Shift. Their D-pad bits are let go in KoL's key filter, so the
+    arrows no longer move the cursor there; A and S are not next /
+    previous unit there (`kol::mouse_keys_pan`, read by kol_desktop's key
+    hook at a key's press; its release goes where the press went). No key
+    pans when a controller is attached and the keyboard yields to it
+    (gbarecomp `g_host_keyboard_yields_to_pad`), nor while text is typed.
+  - A drag with the left button: a press there is a drag once the pointer
+    has gone 4 window points, and the map follows the pointer: the view
+    pixels dragged are turned into the camera's through the picture's own
+    scale at the cursor's cell (three points projected through the warp's
+    camera; 1 to 1 flat). No look for the cell while dragging.
+  - A click there is A at its release (two polls), when it did not drag.
+    Elsewhere a press is A at once, held while the button is, as in step
+    one.
+
+Checked headless (state AV_pre_range, 384x270; `KOL_MOUSE_TEST` gained
+`a-b:pan,dx,dy` (view pixels a call), `a-b:keys,kx,ky`, and `n:down,x,y` /
+`n:move,x,y` / `n:up,x,y`, which push SDL's own mouse events through the
+event watch; `KOL_MOUSE_NO_HOLD=1` lets the follow run):
+
+- The pointer at (300,140) put the cursor on 12,1 near the view's right:
+  with the hold the camera stayed at (424,784) (the follow called the
+  glide every frame and was held); with `KOL_MOUSE_NO_HOLD=1` it panned to
+  472. Then Down on the pad (an input replay) moved the cursor to 12,2:
+  the hold stopped and the camera came to (456,784); a mouse move later
+  held it again.
+- Keys right for 50 frames then up-left: the camera went 4 a frame to the
+  bound 536 and back; the picture dumps show the map streaming in with
+  nothing torn, flat and with the perspective (to y 888 with the cursor
+  far off the view).
+- A drag of SDL events from (203,151) to (250,175) moved the camera
+  (47,24) and the cell grabbed, 10,4, was still under the pointer after; a
+  synthetic drag of (40,20) view pixels did the same in perspective (the
+  scale from the warp's camera). A press and release without moving
+  opened the unit's menu (mode 0) at the release; a press not released
+  did nothing.
+- Both invariants unchanged (66e13ab2 / 9054c456), and the 240 dump is
+  the same with Mouse Control on.
+
+Not done: the keys (arrows, W A S D, A/S not next unit, Shift) only run on
+a real keyboard: not tried yet. The Japanese program compiles (the two
+routine addresses are in its table, exact) but its recompiled code
+(regionmap/atoj) has no hook site until its game.toml is translated again
+and recompiled: there the camera still follows. Bindings changed in
+keybinds.ini are not seen (the default arrows are read). The APK was not
+rebuilt (the feature is desktop only; `generated/` changed).
+
+## The cursor beyond the original frame (2026-12-08)
+
+Asked, with mouse control on: "Could we make it also work beyond the
+original game frame?" With the camera held, the mouse puts the cursor on
+cells in the wide view's margins, and there the hand and the four corner
+pieces vanished: the cursor's draw ran (the hand placed at 259,7 with the
+cursor on 15,4), but neither sprite reached OAM.
+
+Cause: both sprite builders drop a sprite that starts right of column 239
+or below row 159, or ends left of column 0 or above row 0 (the native
+screen). The hand goes through 0x0800195C (called by 0x08002394 from the
+cursor's draw 0x08057768); the corner pieces through the IWRAM builder
+0x03006328 (copied from 0x087D5E40, reached through the pointer
+[0x0860FC68] by the cursor's slot routines 0x08057AD4 and 0x08057B2C).
+The units' emitter 0x08076810 was already widened at its own compares
+(0x08076874-0x0807688C); these builders are shared by every other sprite,
+and the game parks sprites past the screen, so widening them for all
+would draw what it hides.
+
+Change (src/kol_obj_cull.cpp `cursor_window`, game.toml 12
+`[[thumb_alu_immediate_override]]`s, 6 per builder): the compares take the
+margins only while the cursor is the one building, read off the guest's
+stack. 0x0800195C and 0x08002394 push 5 + 3 registers and take 0x14, so
+the builder's return is at sp + 0x30 (0x080023D3) and 0x08002394's at
+sp + 0x64 (one of the cursor draw's three calls, 0x08057875, 0x0805799B,
+0x08057A4F); the IWRAM builder takes 0x70 and its return is at sp + 0x8C
+(0x08057B1B or 0x08057B75). Every other sprite keeps the native window.
+
+OAM's Y has 8 bits: a piece below the native screen (rows 160 and on)
+reads back as 256 less, above the view. `on_obj_y_now` now takes the
+reading on the cursor's place (its slot, `grid_cursor_sprite`) when only
+that one is: the units' slot rule found no slot for the cursor's sprites.
+`KOL_NO_CURSOR_MARGINS=1` = the old way.
+
+Checked headless (CK_chevrons_ice; `KOL_MOUSE_TEST` pointer in each
+margin, present dumps zoomed, with and without the switch): right margin
+(hand and pieces, flat and with the perspective), left (both), top (the
+pieces; the hand stands above the view there, as at any edge), bottom at
+384x216 and 384x270 (pieces at native rows 167-197, placed by the Y rule;
+the hand still within the native rows there). With the switch: nothing
+drawn in the margins, as before. Both invariants unchanged (66e13ab2 /
+9054c456).
+
+Japanese build: the 17 new addresses are in its table (11 exact, the six
+IWRAM compares derived at -0x470; the instruction bytes at every Japanese
+site equal the USA ones). Its game.toml was translated again (only the
+new hook and overrides changed) and recompiled (60 hooks of 60 matched,
+the 12 compare sites present). From regionmap's battle0 state at 384x216
+the mouse put the cursor on 13,7 in the right margin, the camera held, and
+the hand and pieces drew there (not with the switch). That is also the
+first run of mouse control in the Japanese game. The test traps: its
+player-mode program ignores `KOL_VIEW_SIZE` (a scratch data folder with
+`width=384 height=216 ratio=16:9` in enhancements.cfg instead), its log
+goes to `<data>/logs/last_run.log`, and without `--data-dir` it uses the
+real player folder (two runs rotated its last_run.log / previous_run.log).
+The trace's "no pointer, map or camera" line now names which one.
+
+## Mouse control: the battle's menus (2026-12-08)
+
+Asked: "Make it so the mouse also controls the attack, item, etc menu".
+
+The menu a unit's turn opens is a row of icons over the unit (Attack, a
+spell, Item, Persuade, Wait, ...), the lit one's name under it and the
+game's hand over it; Left / Right step the light, round at the ends. Found
+with the TCP rig (Right x3, Left in CL_menu_embedded): the lit slot is
+EWRAM 0x02029D66 (0, 1, 2, 3, 2), the move task's state byte is 0x02 while
+the row is up. In HY only three of the five slots show and Right goes 0,
+2, 4: the index counts slots, hidden ones skipped. A press must be held
+two frames (one is not seen); one step every three frames. Writing the
+index alone moved the light but left the label ("Attack" under
+Persuade), so the mouse goes through the game's own keys.
+
+The row as drawn: the icons are the 16x16 sprites of tiles 0x1D7-0x1F2 on
+one row (y 104 in every state seen; the label's pieces, 0x1F3 on, under
+it), the hand the 16x16 sprite 8-24 rows above an icon at its x (tile
+0x114, bobbing). The same tiles in the Japanese game (b_cmd).
+
+The lists after it (ARMS after Attack, TALENT after a spell, ITEM after
+Item), from the battle's work block [0x0202B26C]: mode +0x2047 is 3 for
+ARMS and TALENT (window object +0x206C) and 4 for ITEM (the next one,
++0x208C). A window object: u16 +0x0C rows shown << 8 | width in tiles,
++0x10 tile row << 8 | column where the rows start, +0x14 its rows, +0x16
+the first shown, +0x1A the lit one among those shown, +0x1C rows shown.
+Rows are 16 pixels apart; the list's hand (tile 0x118, 16x8) is at the lit
+row's top + 4. Down past the last shown row scrolls; R / L page ITEM by 4.
+The Japanese windows have the same fields (b_arms, b_talent).
+
+src/kol_mouse.cpp, in the key filter:
+
+- The row: the icon under the pointer becomes the target; Left or Right
+  (the shorter way round) is held 2 polls, then the filter waits (8 polls
+  at most) for the hand to move, then the next. A click on an icon is A
+  once the hand is on it; a click elsewhere does nothing (it was A).
+- A list: the row under the pointer (the window's columns, from 24
+  pixels left of them for the hand, and its shown rows) the same way with
+  Up / Down; the wheel steps the light (as the system reports it, natural
+  scrolling and all; one row a step, 8 waiting at most). The box's shift
+  when the wide view anchors it to an edge is the hand's
+  (`kol::ui_sprite_shift`).
+- The right button is B anywhere.
+- Once the light is where the mouse chose, the pad is free again (the
+  target is dropped). A row or list seen gone for 6 polls in a row is
+  forgotten: the hand slides between rows, and requiring it on the lit
+  row lost the target for ~30 frames.
+- The Attack / Cancel box (BV) keeps its row in a heap byte (0x0203995A
+  there): not done; a left click there is A (the lit row), right B.
+  (Done since: "Mouse control: the confirmation box" below.)
+
+Checked headless: CL (5 icons) hover on the fourth: two Lefts round the
+end, "Persuade" under it; a click on the bag mid-way: two Rights then A,
+ITEM opens; hover row 3 and click: Antidote lit, A, the item's target
+choice; the wheel 6 down: the list scrolls to start at Revive Stone; a
+right click in the list: back to the row with Item lit; a right click on
+the row: back to the move range. HY (3 icons): Attack, ARMS, hover Tower
+Shield and click: the attack's range. The same with the perspective, and
+at 384x270. The target choice after Attack already follows the mouse
+(CN). Japanese build (b_cmd, 4 icons): the bag by a click, a 15-item
+list, hover row 2 and click: A. Both invariants unchanged (66e13ab2 /
+9054c456); the map cursor and its hold as before.
+
+Tests: `KOL_MOUSE_TEST` gained `n:right` and `n:wheel,dy`; where the
+cursor's task does not run (a list is open) the input polls go on
+counting the test's calls.
+
+## Mouse control: the confirmation box (2026-12-08)
+
+Asked: "Now make it work for the "Execute, cancel" window as well". The box
+after a target: "Attack / Cancel" (BV_attack_confirm), "Cast / Cancel" for
+a spell (BW_spell_confirm), "攻撃する / キャンセル" in the Japanese game.
+
+What the game keeps (TCP rig, BV and BW): the work block's mode +0x2047 is
+5 and IWRAM 0x03000FF1 (`kol::target_confirming`) is 1; the lit row is a
+byte of the window control block ([0x0200283C] + 0x1BA6, 0 then 1 on Down
+in both), but the box itself is no window object. It is BG3's frame tiles
+(0x19-0x20, the dialog box's: tiles 11..18 x 11..16 in both states), two
+rows 16 pixels apart inside, the game's hand (tile 0x118, 16x8) left of
+the lit row, 6 down from its top. Up and Down wrap; the hand jumps to the
+next row the frame after (no slide). So the box is read from what is
+drawn, and the hand gives the lit row: no new address, the same in the
+Japanese game.
+
+src/kol_mouse.cpp: `confirm_box` (mode 5, the flag at 1, a 16x8 hand of
+tile 0x118, then from the tile its tip points into out to the frame's
+left, right, top and bottom tiles, all four corners checked) turns the box
+into a list of its rows and hands it to the lists' code: the row under the
+pointer is lit by Up / Down, a click on it is A once lit, a click outside
+the box does nothing (it was A), right is B. The flag is required because
+the mode byte is never cleared.
+
+The wheel stepped the box's two rows at first; the user, after trying it in
+a window: not in this menu (in the item list it is right). `list_keys`
+takes the wheel only for the lists; in the box it is dropped. Checked:
+BV with the wheel turned 3 down and 2 up, no step; CL's item list, 6 down,
+six steps as before.
+
+Items here are used straight from the target choice, with no box.
+
+The Japanese game: the battle2 state has the game's option 3 off (byte 3
+of 0x02001A0C is 0xFE; the USA save has 0xFF), and there the forecast
+comes first and A brings the box; with the unit moved beside its target
+the box is at the USA's place (hand 85,102).
+
+Checked headless: BV hover Cancel and click: the light goes down, A, back
+to the target choice; a right click: the same. BW hover Cancel, then
+Cast, click: the spell. Japanese battle2 (384x216, the whole turn by
+mouse: the unit, its move, Attack, the weapon, the target, the forecast)
+hover キャンセル, then 攻撃する, click: the attack. The CL item route and the
+lists as before. Both invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the middle button moves the camera (2026-12-08)
+
+Asked: holding the wheel's button and dragging moves the camera like the
+right stick; "to make it easier for players to select hidden tiles, make
+it stay in its position when in the movement or attack tile selection
+state".
+
+src/kol_mouse.cpp: the event watch keeps the middle button and the
+pointer's motion while it is held (in the window's output pixels; the
+map's cursor does not follow the pointer then). `kol::mouse_look` turns
+the drag into a stick's value: 0.4 of the picture's height is full tilt,
+right and down as the stick's, held at -1..1. kol_perspective's look
+takes it where the pad's right stick is at rest (dead zone), so the
+reach, the upward extra in a battle, the small look of story events and
+`no_look` maps all apply as to the stick, and the look eases to it.
+
+Let go, it goes back to rest as a stick let go, except while a tile is
+being chosen for the acting unit: the map's cursor out (IWRAM 0x03000FD5
+= 1) and the move task's state one of 0x0B (move, S_move_highlight),
+0x07 (attack target, CN, CO), 0x17 (spell target, BW after B), 0x18 (item
+target, CL by the bag and Antidote), 0x2E (persuasion, CL by its icon).
+Browsing is 0x05 (B_rictor, AV, BU) and springs back. The kept look stays
+until that state ends (the unit walks, the confirmation box comes up, B),
+then eases back. The pointer picks cells through the warped picture, so a
+cell uncovered by the look is picked where it is drawn.
+
+Checked headless with the perspective at 384x216 (`KOL_MOUSE_TEST`
+gained `a-b:look,dx,dy`, the middle button held over calls a..b): B_rictor
+dragged up and left, let go: back at rest; S_move_highlight the same:
+kept (the picture settles once the ease is done, ~15 frames), a right
+click: back to browsing and at rest; CN kept; BW (the confirmation box)
+back at rest; Mouse Control off: nothing. Japanese b_move: kept, then
+back after B. Both invariants unchanged (66e13ab2 / 9054c456).
+
+Then, asked after trying it: two fingers moving on the touchpad should do
+the same. A Mac trackpad's two-finger movement is a scroll, not a drag.
+SDL (2.32's Cocoa code; the Mac build runs sdl2-compat over SDL3) reports
+the trackpad's touches as fingers with no window and touch id
+SDL_MOUSE_TOUCHID, and a precise scroll in fractions, a tenth of the
+scroll in points; momentum is off. So: the event watch counts that
+device's fingers (down / up; focus lost clears them); while two or more
+rest on it the look is held, as with the button, and each scroll moves it
+as the pointer would have moved that far (points to output pixels), the
+natural scrolling undone (SDL's x is the scroll's right with the sign of
+the fingers flipped when natural, its y the scroll's up): the camera goes
+the way the fingers go. Lifted: let go, kept while a tile is chosen.
+Where no trackpad touch ever came (other systems), a scroll with
+fractions holds the look 250 ms; a mouse's whole-step wheel never moves
+the camera. While an ARMS / TALENT / ITEM list is up the scroll steps the
+list only (the filter notes a list at each poll; the look drops the
+scroll then).
+
+Checked headless with SDL events pushed (`a-b:pad,sx,sy`: two fingers
+down at a, a scroll each call, lifted after b; the test sets SDL's whole
+fields too, which sdl2-compat reads from a pushed event): S_move_highlight
+held then kept, back at rest after a right click; B_rictor back at rest
+when lifted; CL's item list: three steps down, the camera still. The real
+trackpad's units are unmeasured: KOL_MOUSE_TRACE logs each scroll (a few a
+second) and the finger count, to set the scale from the user's try.
+Invariants unchanged.
+
+Then (the user): the drag moved from the middle button to the right one.
+The right button was B at its press; now a press is held until it is
+known: past 4 window points from the press it is a drag (the look; the
+cursor does not follow the pointer then) and no B; let go without that, B
+at the release. The middle button does nothing again. Checked with SDL's
+own button events (`n:rdown,x,y`, `n:rup,x,y`): BV a right click, B (the
+box closes); S_move_highlight a right drag, the look held then kept, the
+move range still up; B_rictor a right drag, back at rest and no B (a B
+there opens the unit's status). Invariants unchanged.
+
+## Mouse control: the confirmation box takes the wheel again (2026-12-08)
+
+Asked: "bring back the scroll wheel selection of attack/cast, cancel, but
+make it so if you click anywhere, it acts as if you pressed A on the
+currently selected option". In the box the wheel steps the light again
+(Up / Down, one step per notch), and a left click anywhere is A on the
+row lit, once any step under way has landed (`g_list_a_lit`): a click no
+longer picks the row under the pointer there. The pointer moved over a row
+still lights it, so a click there is A on that row as before. The lists
+(ARMS, TALENT, ITEM) are unchanged: a click outside their rows does
+nothing. With the box up, a trackpad's two fingers step the light and do
+not move the camera (`g_list_shown`, as in the lists).
+
+Checked headless on BV: the pointer on the map, the wheel one down (the
+hand on Cancel), a click on the map: A on Cancel, back to the target
+choice. The pointer resting on Cancel (lit), the wheel one up (Attack
+lit), a click without moving: A on Attack, the attack plays. Invariants
+unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the facing at a turn's end (2026-12-08)
+
+Asked, from a state saved while a unit chose its facing (`states/0314_direction`,
+map 9): "the position of the mouse relative to the character changes the
+selected direction".
+
+What the game does there: four 8x8 chevrons over the acting unit, two over
+two, 24 pixels apart (OAM tiles 0x132 top, 0x136 bottom; the lit one 0x135
+or 0x137, and it blinks: every few frames only three are drawn; the right
+two flipped). The D-pad sets the facing outright, kept in the unit's map
+object ([0x0202A5F0]) +0x48: 0 Right = +X (down-right on screen), 1 Down =
++Z, 2 Left = -X, 3 Up = -Z (up-right). A ends the turn, B goes back. The
+move task's state byte is not one value there: 0x18 in 0314, 0x27 after the
+command row's last icon and its Wait box (CL_menu_embedded: Left, A, A).
+After an attack the turn ends with no choice. So the chevrons say it (three
+of the four in place at least).
+
+Now: while they are up, the unit turns toward the pointer as it moves.
+The unit's feet (object +0x10 X, Y, Z) and a step along each of the four
+grid ways are put through the picture's projection (the warp's camera, or
+the game's flat one), and the way nearest in angle on the screen to the
+pointer wins (the plain view: the quarter of the screen round the feet).
+Within 4 view pixels of the feet nothing changes. The turn goes in as the
+game's own D-pad (held 2 polls, the next once the facing changed). A click
+anywhere turns the unit toward the click, then is A. The flat projection
+took its camera from the cursor's sprite slot, and there is no cursor
+there: it now falls back to the acting unit's own slot (slot +4 = the
+object).
+
+Checked headless: 0314 flat and with the perspective (look 0.6,-0.5): the
+pointer down-left, down-right, up-left of the unit: facings 1, 0, 2; a
+click up-right: facing 3, then A. The CL route (task 0x27): the same four.
+The confirmation box and a move choice as before. Invariants unchanged
+(66e13ab2 / 9054c456).
+
+Not checked in the Japanese game: there (b_cmd: Left, A, then A on
+待機する) the turn ended with no facing choice at all (tasks 2C, 43, 04, 08,
+the next unit), so its chevron tiles are unknown; if they differ, the
+mouse does nothing new there and a click stays A.
+
+## Mouse control: a right click on an empty cell is R (2026-12-08)
+
+Asked: "if you right click on a tile with no unit, it presses R". While
+the map is browsed (move task state 0x05, the cursor free) and none of the
+boxes the mouse knows is up, a right click (released without a drag) on a
+cell of the field no unit stands on is R: the game's battle menu (the row
+with End of Turn). On a unit it stays B (its status window), and off the
+field, in the menus and boxes, and while a move or a target is chosen it
+stays B (there B cancels). The cell is the one under the pointer as the
+picture shows it (the same pick as the left click's); a unit = a map object
+on the field standing in the cell's middle (`kol::unit_on_cell`, the
+query the second screen's sheet uses).
+
+Checked headless on B_rictor: the pointer on cell (6,6), empty: R, the
+battle menu opens; on Rictor (3,8): B, his status window; S_move_highlight
+with the pointer on an empty cell: B (no R). The Japanese battle0 and
+battle2: cell (13,13), empty: R. Invariants unchanged (66e13ab2 /
+9054c456).
+
+Then (asked: "In the menu that opens, I need the mouse to work"): the
+battle menu R opens is the command menu's kind of row (16x16 icons, tiles
+0x1D7-0x1EF, at one height, the label under them, the game's hand 0x114
+over the lit one; Left / Right step it), with the move task in state 0x01
+in place of 0x02. `command_menu` takes both: the pointer over an icon
+lights it, a click on it is A, right is B. System's own row (Pumpkin Tip,
+Option) is the same and works too. Checked on B_rictor: R by a right
+click, hover icon 2 (Expendables), icon 4 (System), click: System's row;
+hover its second icon: Option. Not done: what icons 1-3 open are other
+windows (the winning condition, the SUPPLY list, the army's grid of
+units), left to the buttons for now. Invariants unchanged.
+
+## Mouse control: the SUPPLY list and the Switch / Quantity box (2026-12-08)
+
+Asked, from a state with the box open over the battle menu's SUPPLY list
+(`states/0315_supply_sort`, map 56): "I have a window open to switch or
+sort by quantity. This also needs to work with the mouse".
+
+- The SUPPLY list is the battle work block's first list window (as ARMS
+  and TALENT: +0x206C; 18 rows, 6 shown, the first shown at +0x16, the lit
+  one at +0x1A; it scrolls at the ends) with the mode byte at 0. A second,
+  still hand stays on the row marked for a Switch, so the lit row is read
+  from the window. `battle_list` takes mode 0 when the hand is 8 to 28
+  pixels left of the rows (the byte is 0 in much else) and no hand is
+  among the rows (that one is a box's over the list).
+- The box over it is framed on BG3 with the windows' frame (0x11 top left
+  ... 0x18 right; the confirmation's is 0x19 ... 0x20), its hand the same
+  16x8 tile 0x118, 16 pixels a row. Its mode byte is 5 the first time, 2
+  the next: no use. So `framed_box`: the innermost box of either frame
+  round a hand, accepted when that hand is the only one in it. The frame
+  walk is the confirmation's, now shared (`box_round_hand`).
+- In the list: hover lights a row, a click on a row is A, the wheel steps
+  (and scrolls). In a box: hover, the wheel, and a click anywhere is A on
+  the row lit (as in the confirmation, and as a click anywhere was A in
+  such boxes before they took the pointer).
+- A light that does not follow three steps in a row drops the choice (a
+  box read wrong must not have Up / Down pressed forever).
+
+Checked headless: 0315 hover Quantity, Switch, Quantity, a click on it: the
+list sorted by quantity; hover Quantity and a click off the box: the same.
+A right click: back to the list; hover its third row: two steps up; the
+wheel three down: three steps; a click on its first row: A (the item's
+help). The Japanese 待機する / キャンセル box after Wait (b_cmd, Left, A) takes
+the wheel. BV unchanged. In the USA game Wait shows a NAVI message, no
+box. Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the army's grid of units (2026-12-08)
+
+Asked, from a state on the grid of the army's units
+(`states/0316_unit_list`, 14 units): "I have a new state with a list of
+units. I need the mouse to work in this interface".
+
+- The grid is the window control block's screen 0 (+0x61A4; the block at
+  [0x02002B1C], as kol_actions reads it): the cursor's place in the list
+  at +0x5ECB (row * 4 + column), the list of units at +0x58FC (0xFF ends).
+  Four columns 48 pixels apart from x 46, three rows shown 48 apart from
+  y 6; the cursor's frame is 8x8 sprites (tiles 0x3F5 / 0x3F6) with its
+  top left at the cell's.
+- The rows are not scrolled: they are drawn again a row on when the
+  cursor passes the bottom (BG scroll stays 0). The first row shown is a
+  byte at +0x5846: it stays when the cursor goes back up inside the rows
+  shown, so it cannot be worked out from the cursor (found by diffing
+  memory between pos 8 before and after a scroll; Japanese +0x57F2, the
+  block's usual -0x54, checked on its 20-unit `org` state, added to the
+  ctl table as a checked line).
+- The frame reaches the new cell a frame or more after the position
+  changes. A press sent before is lost: the grid waits until the frame
+  sits on the cursor's cell (it read the old row for a frame and a wheel
+  step was lost before that).
+- Hover moves the cursor to the unit under the pointer (D-pad steps:
+  columns first going down, so the shorter last row is never stepped past
+  its end; rows first going up); a click on a unit is A once the cursor is
+  there (the unit's window); the wheel steps a row and scrolls. A choice
+  the cursor does not follow in three steps is dropped.
+
+Checked headless: hover on the second row's third cell: the cursor walks
+there (Lethe); a click on unit 11: Right x3, Down x2, A, Honey's window;
+the wheel three down: pos 12, the rows a row on, then hover on the last
+row's second cell: 13. The Japanese program (`org`, presented at 240x160
+there): the same steps, unit 11's window. Invariants unchanged (66e13ab2 /
+9054c456).
+
+## Mouse control: our own options menu (2026-12-08)
+
+Asked: "Make our own custom options menu compatible with mouse control".
+
+- While the menu is open (Mouse Control on) it takes the mouse
+  (kol_mouse routes to kol_menu's `menu_mouse_*`), and the game gets
+  nothing of it: no press, no release after the menu closed, no pointer
+  moves counted. kol_desktop records where the menu's picture is in the
+  window at each present (`menu_set_screen_rect`; output pixels, as
+  kol_mouse's pointer), so a pointer maps to the menu's own canvas.
+- The pointer is the hand: the row under it (a dialog's button, the login
+  form's field or button, a save state) takes it. A click is then
+  Android's tap on the selected row (`menu_touch`), which is A on it: a
+  page opens, a value steps forward and wraps. A drag scrolls as a finger
+  does; a long press on a save state marks it for deleting, as on the
+  second screen. The login form (desktop only, no touch path before) takes
+  clicks on its fields (the keyboard then types there) and Log In / Cancel.
+- The wheel moves the hand a row (a row of save states, a dialog's button,
+  a login field), stopping at the ends rather than wrapping as the pad's Up
+  / Down do. The Licenses page keeps its own wheel.
+- The right button is B through the pad's own handling (a press for one
+  poll in `menu_filter_keys`), so every page goes back exactly as with the
+  pad, and the B that closes the menu stays swallowed. The game is paused
+  while the menu is open, but the host pumps input then, so the filter
+  still runs.
+- Tests: `KOL_DESKTOP_MENU_AT` + `KOL_DESKTOP_MENU_CLOSE_AT` (the paused
+  game never reaches `--frames` with the menu open), `n:swheel,dy` pushes
+  a real wheel event; SDL-event test steps now fire once (a setting change
+  loads the menu's held state again, which counts the calls from 0 and
+  replayed the clicks).
+
+Checked headless on B_rictor: hover Save States, the wheel one down:
+Achievements; a click on Enhancements: its page, hover Graphics; a right
+click: back, the hand on Enhancements; the wheel 20 down: Technical, the
+last row; Debug > Perspective Mesh clicked: ON; Quit Game > hover Cancel,
+click: the dialog closed; Achievements > Log In: the form, hover Password,
+click Cancel: closed. Both programs build; invariants unchanged (66e13ab2 /
+9054c456).
+
+## Mouse control: the title's menu and the save slots (2026-12-08)
+
+Asked: "The main menu should work with mouse control. Same for the save
+selection".
+
+- The title's menu (NEW GAME, CONTINUE, QUEST MODE, SOUND; EV): its
+  cursor is a byte (USA 0x02031E90, Japanese 0x02032838, found by
+  stepping it); the sword beside the lit row is two sprites, a 16x16 (tile
+  0x70) at x 64 and an 8x8 (tile 0x74) at x 80, 8 pixels lower a row from
+  y 102 (Japanese 110: the menu sits lower there). Both sprites in place
+  and the byte under 4 make the menu; it is a list of four rows 8 apart
+  (`ListView::row_h`). A click anywhere is A on the row lit once the light
+  is on the row the pointer chose (a click there was A before too).
+- Rows the game skips (CONTINUE and QUEST MODE are greyed with no save:
+  Down from NEW GAME goes to SOUND): a step that takes the light past the
+  row chosen marks that row; the light goes back where it was, the
+  pointer no longer chooses it and a click on it does nothing. Without
+  that the light went to and fro under a pointer resting on CONTINUE.
+- The save slots (CONTINUE > Continue from save, and saving): three boxes
+  on one row of BG3 in the dialog frame (tiles 0x19-0x20, 10 x 11 tiles
+  from columns 0, 10, 20 at row 8), the lit one in its own palette (4, the
+  others 0xD), no sprite at all. The slot byte is at [0x0200283C] + 0x1C52
+  on both the load and the save screen, but that block is many boxes'
+  work area, so the screen is read from the picture: three equal framed
+  boxes in a row, one of them in a palette the other two do not have. The
+  pointer lights the slot under it (Right / Left; an empty slot can be
+  lit), a click on a slot is A once it is lit, a click elsewhere is A on
+  the slot lit (after "Data has been loaded." the game waits for A with
+  the slots still up), the wheel steps.
+- New states: `states/T_continue_box` (the Resume / Continue box),
+  `states/T_load_slots` (the slots, the third lit); Japanese
+  `regionmap/atoj/states/title_menu` (no save: CONTINUE greyed) and
+  `save_slots` (from wm_menu: A, A).
+
+Checked headless: the title, hover CONTINUE and a click: the load box; the
+wheel three down then a hover on NEW GAME: back up. The slots, hover the
+first: Left x2, a click: "Data has been loaded.", a click off the slots: the
+world map at Scabellum. The save screen (AH), hover the third: Right x2.
+Japanese: hover the greyed CONTINUE: Down went to SOUND, back to NEW GAME,
+a click on CONTINUE did nothing; hover SOUND and a click: the setting
+changed; the save slots, hover the third: Right x2. The Resume / Continue
+box still lights its greyed row (the game lets it). Invariants unchanged
+(66e13ab2 / 9054c456).
+
+## Mouse control: quest mode (2026-12-08)
+
+Asked, from a state on quest mode's first menu (`states/0318_quest_mode`):
+"Same in quest mode (look at new state)". Its screens run on an event
+script (its place at EWRAM 0x020071B8 changes with each screen: 0x0876127A
+the menu, 0x087617AA choosing a book, 0x0876191E "Explore this stage?"),
+so they are read from what is drawn, as the boxes before.
+
+- Quest / VS / Exchange: a list in a third frame on BG3 (0x09 top left,
+  0x0A top right, 0x0B bottom left, 0x0C bottom right, 0x0D top, 0x0E
+  bottom, 0x0F left, 0x10 right), the hand left of the lit row as in the
+  others. `framed_box` now takes that frame too (`kMenuFrame`); the frame
+  walk is `frame_round`, shared.
+- "Explore this stage?" and "Start exploring?": Yes and No side by side on
+  the CHECK box's second line. A box object (here EWRAM 0x020071C8; the VS
+  preparation's at 0x020376A0 is the same kind) has its place in tiles at
+  +0x0A / +0x0B (the frame's top left) and the hand at +0x1E; poking its
+  bytes showed the hand drawn at x = 8 column + 13 + 40 hand (21 there in
+  the Japanese game), y = 8 row + 30, bobbing 0..3 to the right. Any
+  direction flips it. `yes_no_box` finds a hand at one of those two places
+  in a framed box and makes a two-row list side by side (`ListView::col_w`:
+  Right / Left step): the pointer over a choice lights it, a click on one
+  is A on it, a click elsewhere is A on the one lit, the wheel steps.
+- Choosing a book: Left / Right page through them (IWRAM 0x03000EC2,
+  wrapping), A takes it. The game's two arrows (tile 0x11A, 8x8, the left
+  one flipped; 32 and 200, y 112) blink 17 frames on, 15 off, so they
+  count as up for 30 polls after they were last seen. The wheel and a
+  click on an arrow (12 pixels round it) page, a click elsewhere is A. A
+  page turned hides the arrows; the game drops a press 12 frames after
+  the last and takes one at 16, and the arrows come back at 17: the next
+  step waits for them (40 polls at most). Without that, two wheel steps
+  turned one page.
+- The winning condition: two fields side by side in dialog frames (the
+  turn count, the condition); the focused one has the game's yellow
+  arrows inside its right edge (tile 0x11B, 8x8, the down one flipped
+  vertically; only the ways it can go). Left / Right move between the
+  fields, Up / Down change the focused one. `fields`: the box round the
+  arrows and its neighbours of the same frame on the same rows. The
+  pointer over a field focuses it, a click on the focused one's right 16
+  pixels is Up (upper half) or Down (lower half), the wheel is Up / Down,
+  a click anywhere else is A.
+- After "Start exploring?" comes the battle preparation (the unit list
+  two a row, `states/T_quest_deploy`), shared with every battle: not
+  taken yet.
+- New states: `states/T_quest_book` (Epic of Tinea), `T_quest_yes_no`
+  (Explore this stage?), `T_quest_condition`, `T_quest_deploy`; Japanese
+  `regionmap/atoj/states/quest_yes_no`.
+
+Checked headless: the menu, hover VS and a click: VS's text and A; Yes /
+No, hover No then Yes and a click: Yes; the books, the wheel two down: two
+pages (Batraal Chronology), a click on the left arrow: back one (Cave
+Exploration), a click on the book: "Explore this stage?" for it; the
+fields, hover the condition, the wheel down (it stays), two clicks on the
+count's up arrow: 22, hover the condition, the wheel three up: Defeat
+All. Japanese (vs_qmenu): hover 探索モード and a click, the wheel a page
+(ヌーミダ風土記 to ティネア伝承覚書), はい / いいえ both ways, the fields. The
+attack confirmation (BV) unchanged. Invariants unchanged (66e13ab2 /
+9054c456).
+
+### A trackpad's scrolling, calmer
+
+Asked, in the window on 0318: "On my trackpad, scrolling goes a bit crazy
+with any kind of movement". The log: on the winning condition, one small
+scroll of two fingers (events of 0.1 to 0.5) was 9 Up presses. Every
+precise unit (10 points) was a step, the rest added up with no end (a
+stray hundredth here and there made steps later), and up to 8 steps
+waited after the fingers stopped. A trackpad's scroll (fingers on it where
+its touches come, or fractions, or 250 ms after them) now steps every 3
+units (30 points) up or down, counted again after a pause of 250 ms or a
+turn, none from a scroll mostly sideways (x over twice y), and at most one
+step waits. Our options menu the same. A mouse's wheel is a step a notch
+as before.
+
+Checked headless: on the winning condition, 6 units up over 6 polls: two
+steps (20 to 22); 31 sideways scrolls: none; two notches of a real wheel
+event on the books: two pages. (A test's pushed scroll loses its fractions
+through SDL2 over SDL3: whole units with fingers down stand in.)
+Invariants unchanged (66e13ab2 / 9054c456).
+
+### A sideways swipe turns a book's page
+
+Asked: "For the book selection, could a sideway two-finger swipe work as
+well?" A trackpad's scroll mostly sideways (x over twice y) is a swipe:
+once the fingers went 3 units (30 points) one way it turns one page, the
+fingers to the left the next book (as pages are turned on a Mac), and no
+more until the scroll pauses 250 ms (the momentum after the fingers lift
+is the same swipe). The fingers' way is read as the two-finger look reads
+it (natural scrolling undone). Only the book picker takes it; elsewhere a
+swipe is dropped.
+
+Checked headless: a swipe left of 21 events on Epic of Tinea: one page
+(Cave Exploration); a swipe right later: back to Epic of Tinea.
+Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the world map (2026-12-08)
+
+Asked: "Now let's work on the world map". What the game does there
+(DO_overworld): the roaming task (0x08128D9C, in state 4 while it reads the
+pad; kol_stick_cursor's fourth hook already sits on it) moves the sword,
+its control block [0x02029C5C] +0x1E x and +0x1F y in screen pixels (kept
+8..232 and 8..152), 3 px a frame a direction, then pulls it a pixel a frame
+on each axis toward the middle of a town within 24 px. A on a town starts
+the march there at once (the route turns red); A elsewhere, B, L and Start
+do nothing; R opens the world's menu (Organize, ..., System) above the
+sword.
+
+With the mouse:
+- **The pointer moving over the map puts the sword under it.** kol_stick_
+  cursor's world hook now asks a callback first (`g_world_task_first`,
+  set by kol_mouse) and leaves the sword alone when it placed it. Stopped
+  near a town, the game's own pull takes the sword onto it. Off the
+  original 240x160 picture nothing moves; held arrows (the pad) win.
+- **A click** puts the sword at the click, waits until it stops moving (the
+  pull done: the same place two calls running) and is A: a click on a
+  town marches there.
+- **A right click** while roaming is R: the world's menu.
+- **The world's menus** (that one, System's row of five, the town's main
+  menu) are the battle's kind of row: the same hand, tile 0x114, over one
+  row of 16x16 icons, here tiles 0x269-0x28C, one of them drawn as two 8x16
+  halves (the left one stands for it). The hand wraps and skips nothing,
+  as in battle, so the battle's icon code drives them (hover lights an
+  icon, a click on it is A once the hand is over it, a right click is B).
+  It is asked only on the world map's layers (`kol::world_map_scene`): the
+  battle's task byte keeps its last value there, and the control block's
+  +0x14 (4 roaming) stays 4 under the menu R opens.
+- Back from a menu (or a state load) the sword stays where it was: the
+  pointer's moves made meanwhile are not the sword's.
+
+Not done: Organize's own R menu (EC: other tiles, 0x30D on, hand 0x2F4).
+
+Checked headless (384x270, DO_overworld): the pointer at native (28, 45)
+then over Scabellum (147, 115): the sword under it each time; a click there:
+the red route; a right click: the menu, Organize lit; the pointer over the
+last icon: System lit; a click: System's row, Load lit under the pointer;
+a right click: back to System; another: the menu gone, the sword still at
+Scabellum. Japanese (worldmap, test points native): the same hover, click
+and march, and System lit in the menu. Invariants unchanged (66e13ab2 /
+9054c456).
+
+### The pointer holds the sword by its tip
+
+Asked, in the window: "The pointer should follow the top-left of the
+sword". The sword's point (+0x1E/+0x1F) is the middle of its 16x16 sprite
+(the sprite at the point less 8, every frame), and its art, in all four
+frames of its animation (tiles 0x1C7-0x1D6), starts at the sprite's
+(1, 1): the blade's tip. The point is now put 7 right of and 7 below the
+pointer (a click the same), so the tip is under the pointer. Near a town
+the game's pull still moves the sword off it, as before.
+
+Checked headless: the pointer at view (296, 180), over the dragon art far
+from any town: the tip's first pixels at (296, 180) and (297, 180).
+
+### A town keeps the sword while the pointer stays in its zone
+
+Asked: "When the cursor magnets to a spot, don't make the sword try to
+force out when the cursor moves within the magnet zone. Only when the
+cursor leaves the zone should the sword go back to the cursor". Each move
+of the pointer put the sword at the pointer again and the game pulled it
+back: a tug of war inside every town.
+
+The game's pull (0x0812A268, every frame while roaming): of the 24 places
+(ROM records 0x08621228, 0x2C bytes apart, +0x11 / +0x12 the tile x / y),
+those whose box, tile * 8 to tile * 8 + 22 on both axes, holds the
+sword's point are candidates; the one nearest its middle (tile * 8 + 11)
+by dx + dy, the first of equals, pulls the sword a pixel an axis a frame
+toward the middle, if that place is known (0x08144214: its byte at
+0x0200119E + place nonzero; both calls in the routine go there). At the
+middle the control block's +0x12 takes the place's number (0xFF
+otherwise).
+
+Now a move of the pointer first asks which place pulls the sword where it
+is now (the same choice, kol_mouse `pulling_place`); when that place's box
+holds the pointer's new point too, the sword is left with it. Out of the
+box, the sword goes to the pointer again (and into another town's box,
+that town takes it). A click inside the box leaves the sword with the
+place too, and is A once it rests: on the town.
+
+Checked headless (DO_overworld, Scabellum = place 2, middle 147, 115):
+the tip put on the middle, then the pointer 8 right and 9 down and 6 left
+and 7 up of it: kept; 18 right: the sword to the pointer (165, 124); back
+to 10 right: the sword to the pointer, pulled home; a click 3 right of
+the middle: kept, A at (147, 115). The picture at the third move: the
+sword on the town, the pointer up and left of it. Japanese (worldmap):
+the same lines. Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: a status window's pages (2026-12-08)
+
+Asked, with a new state on a unit's status window (0319, Alphonse on map
+9; states/0319_character_sheet): "Make it so you can swipe left or right
+on a trackpad with two fingers (or scroll on the wheel) to change to the
+medals". The window has two pages, the stats and the EMBLEM page; Right
+and Left both turn to the other one (R opens a row of icons over it, L and
+Up do nothing here).
+
+What the game keeps, in the window control block ([0x02002B1C], the one
+the army's grid uses): the screen at +0x61A4 is 1 on this window (27 with
+R's row over it, 0 in the grid), +0x61A6 the HELP mode, +0x61D6 the page
+(0 the stats, 1 the emblems), and +0x61A7 is 1 from a turn until the new
+page is drawn, 33 frames, during which the game drops a press (a second
+Right 30 frames after the first was lost, 32 after it was taken). The
+Japanese table had all four offsets.
+
+With the mouse, on that window (kol::is_status_scene, screen 1, no HELP):
+the wheel down or a swipe to the left (the next page, as with the books)
+asks for the EMBLEM page, the wheel up or a swipe to the right for the
+stats. Two pages, so a direction is a page: more of the same asks nothing
+more. The turn goes in as the game's own Right (to the emblems) or Left,
+held two polls, once +0x61A7 is back to 0; a wish made during a turn waits
+for its end.
+
+Checked headless (384x270): on 0319, the wheel down: emblems; down again:
+nothing; up during the turn: the stats once it ended (poll 55); down:
+emblems; a swipe left then right: emblems, stats. The same on EH (a
+unit's profile from the world map) and in the Japanese build (b_status:
+its EMBLEM page). Not done: R's row of icons over the window (the same
+row as Organize's, EC). Invariants unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: a long press shows the HELP (2026-12-08)
+
+Asked: "Can a long click and hold on a weapon (or any other interface zone
+that supports help text) show the help text as if we pressed select and
+went to that part?" On a unit's status window (0319_character_sheet),
+Select brings up the game's HELP: a hand (drawn on a layer, no sprite) on
+one of the window's rows, the D-pad moving it from row to row, A opening
+the row's box, A or B turning its pages (the last one closes it), B with
+the hand up leaving. The window control block keeps it: +0x61A6 is 1 with
+the hand up and 3 with a box, the rows are at [+0x6188] (in ROM for the
+stats page, 0x0860E568; built in EWRAM for the EMBLEM page), the hand's
+row is u16 +0x618E. A row is 12 bytes: the help id, its kind, x and y
+(u16 each), then the rows the hand goes to with Left, Right, Up and Down.
+x, y is the subject's left and top: the hand is drawn from x - 16 to
+x - 2 and from y to y + 7 (measured on all 27 rows of the stats page). On
+the EMBLEM page, rows 19 on are the emblems, 24 apart from x 24, a line
+every 16 from y 92. The Japanese table had both offsets.
+
+Written, +0x618E puts the hand on that row at once, and A then opens that
+row's box (Kaukown's four pages, Ice Javelin's one). So a long press (the
+left button held 27 polls, about 0.45 s, the pointer within 3 pixels) on
+the window finds the row under it and goes there as the player would:
+Select if the HELP is not up, the hand put on the row, A. A row's zone
+runs from 4 left of its x to 4 left of the next row's on its line (or the
+screen's edge), from 4 over its y to 4 over the next row's below it (12
+under its y at most); of the zones holding the point, the one starting
+furthest right; the portrait (96..144, 7..57) is nobody's, though the
+lines of the name, the level and the experience run across it. The rows
+are the ones the hand can reach from the first (the stats table in ROM is
+followed by another).
+
+While the box is up a click is A (the next page; the last closes it), as
+the right button is B. When it closes, B again if the long press brought
+the HELP up (the window as it was); if the player had the HELP up, it
+stays. A HELP box changes the screen's layers (kol::is_status_scene says
+no while it is up): while the long press's HELP is under way, the window
+block alone says the window is there (the first try lost its place there
+and left the hand up after the box). The wheel and swipes turn no page
+while the HELP is up. (A quick click did nothing on the window at first;
+since the next section it opens R's row.)
+
+Checked headless (384x270, 0319): a long press on Kaukown: its box, four
+clicks through its four pages, then the window as before; Ice Javelin:
+its box, a click: closed, B, the window as before ("START DATA" back in
+the corner); the wheel to the EMBLEM page, a long press on the first
+emblem: "Emblem: Blood Reign. Awarded for killing 25 foes."; a long press
+on the portrait: nothing. Japanese (b_status): the first and the third
+equipment rows' boxes. Invariants unchanged (66e13ab2 / 9054c456).
+
+Test trap: in the Japanese player build a test's `down` event moves the
+pointer to its window point (the picture's 240 sit 72 in): give it the
+window point, not the picture's.
+
+## Mouse control: a click opens R's row (2026-12-08)
+
+Asked: "Can we make it so a click opens the R menu?" On a unit's status
+window a click (the left button let go before a long press, the pointer
+within 3 pixels of where it went down) is R: the game opens its row of
+icons over the window (Item, Spell, Class, ...; window block +0x61A4 goes
+from 1 to 27). Only with no HELP up (+0x61A6 0) and none of ours under way;
+a drag is neither a click nor a long press.
+
+The row was not one the mouse knew: it is drawn with other tiles than the
+battle's and the world's. Its hand is 0x2F4 (16x16, priority 0 or 1,
+bobbing), its icons 0x30D..0x354, the name under the lit one 0x355 on. On
+the status window: four icons, x 88..136, y 96 (screen 27). Organize's
+own R row (screen 3, over the grid; state EC) uses the same tiles: six
+icons, x 72..152, and one of them (x 136) is not a 16x16 but a 16x8
+(0x31D) over two 8x8s (0x31F, 0x320) at y 104. `icon_row` takes a
+`pieces` flag for these: 16x8 and 8x8 pieces count, the row is the line
+the icons' tops share, a piece under that line or inside another icon's
+16 pixels on it is part of that icon, and the hand is the one square
+sprite of the hand's tile that is no icon. Both rows wrap at their ends
+and skip nothing, so the battle's Left / Right stepping works as it is:
+the pointer over an icon lights it, a click on one is A, a right click B
+(the row closes). Gate: the window block's screen byte is 27 or 3.
+
+Checked headless (384x270): 0319_character_sheet: a click, the row;
+the pointer over the second icon: "Class" lit; a right click: closed; a
+click on Item: the equipment screen with its NAVI ("To change
+equipment..."). EC: the pointer over the sixth icon, "Expendables" lit.
+Japanese (org_status, window points +72): a click, the row; the pointer
+over the third icon, クラスチェンジ lit. The Japanese battle states
+b_status / b2_status open nothing on R in the game itself. Invariants
+unchanged (66e13ab2 / 9054c456).
+
+## Mouse control: the equipment screen and the stock (2026-12-08)
+
+Asked: "Make the equipment menu work with the mouse. When you hover on an
+equipment slot, you can click to go to the item menu and make everything
+work as expect. You can also click on Power type, Ideal type, Release all
+and Release." The screen is R's Item on a unit's status window: the window
+block's screen byte (+0x61A4) is 28 there, 29 in the item list it opens.
+
+**The equipment screen (28).** The hand's place is u16 +0x618E (the field
+the HELP's hand uses on the status page): 0..3 the four slots, lines at y
+88 + 16 r, 4..6 POWER TYPE, IDEAL TYPE and RELEASE ALL (x 152..199, on the
+first three lines). Up and Down wrap in a column; Left and Right both go
+across (a slot to the button on its line, the fourth slot to RELEASE ALL,
+a button to the slot on its line). A on a button does it at once (no
+confirmation). A on a slot picks it (a second hand stays beside it); A on
+another slot then swaps the two, A on the same slot opens the item list,
+in a battle as in Organize. L empties the slot under the hand; the L
+RELEASE button (x 184..231, y 136..151) is drawn only with the hand on a
+slot and no pick, and L does nothing otherwise (checked: on a button, and
+during a pick). The NAVI box the screen opens with ("To change
+equipment, select the item you want to replace.") is +0x61A6 3, as a HELP
+box. The table at [+0x6188] is the HELP's (help ids, no places): the moves
+are the game's code, so the zones were measured on the picture.
+
+**The item list (29).** Five tabs at y 72, x 64 + 16 t (t = u8 +0x5746,
+Right the next and Left the one before, both wrapping; the lit tab when it
+opens from a weapon is 1, the second icon), four rows shown (y 88 + 16 k,
+x 56 on), the tab's count u8 +0x573F. Each tab keeps its own hand and
+first row shown: u8 +0x574C + t and +0x5754 + t (my first probe was on tab
+1 and read +0x574D / +0x5755 as fixed: on the boots tab the hand moved and
+the mouse waited for it at the wrong byte). Up and Down scroll past the
+rows shown and stop at the ends; L and R page four rows; arrows (tile
+0x2FB, x 232, y 88 and 144) show there is more. A on an item with a free
+copy equips it into the picked slot and goes back to 28; on one with none
+free (its name in red) a WARNING box, +0x61A6 3 again. This list reads the
+keys twice a frame: a direction held 2 input polls was one frame and not
+seen, so it is held 4 polls there.
+
+**What the mouse does.**
+- 28: the pointer over a slot or a button brings the hand there (the
+  shortest way in its column, across first). A click on one is A once the
+  hand is on it, the game's way: a slot is picked; a click on the slot
+  picked opens the item list, on another swaps the two. A double click on
+  a slot is the item list (the second A waits for the pick to show: the
+  second hand, y 96 + 16 s, where the moving one is at 92 + 16 r). A slot
+  dragged onto another is A on each: swapped too. A click on RELEASE is L
+  with the hand on a slot. The wheel steps the hand.
+
+  The first build made one click A twice (the pick, then the item list),
+  for "click to go to the item menu", and left the swap to a drag. Asked:
+  "Why did you make it so I can't swap two items?" Now a click is one A.
+- 29: the pointer over a row brings the hand there, a click on it is A
+  once it is; a click on a tab turns to it (Right or Left, the short way
+  round), on an arrow pages (R or L); the wheel steps the hand (the list
+  scrolls past the rows shown, nothing past the ends).
+- A box over either (NAVI, WARNING): a click is A. The right button is B
+  everywhere (29 back to 28, 28 back to R's row).
+- Gate: the screen byte and the hand's tile (0x2F8) drawn, so a block left
+  behind does nothing.
+
+Checked headless (384x270): 0319 (battle; states T_equip with the NAVI,
+T_equip_nonavi): the click closing the NAVI; the pointer over slot 2,
+IDEAL TYPE, slot 3; RELEASE (the slot emptied); a drag from slot 0 onto
+slot 2 (swapped); the wheel; a right click (R's row). After the change: a
+click on slot 0, then on slot 2 (swapped); slot 1 twice (the item list);
+a double click on slot 3, 3 polls apart (the item list). Organize (T_org_equip, made
+from EH): POWER TYPE, IDEAL TYPE, RELEASE ALL from clicks; a click on slot
+0 opening the list; a click on the down arrow (a page) and the up arrow;
+tabs 4, 0 and 1 by clicks; a click on Scipplay's Staff (equipped, back to
+the slots); a click on a red item (WARNING) and a click closing it.
+Japanese (org_status, natively 240x160 there): the same flow from the
+status window's click to a tab click, a page and Greasy Boots equipped;
+the four new offsets came from regionmap's stretch (-0x54) and read right.
+Invariants unchanged (66e13ab2 / 9054c456); no equipment trace on the
+battle map, the status window or Organize's grid.
+
+### The spells the same way
+
+Asked: "same thing for the spell selection". R's Spell (the second icon of
+the status window's row: Item, Spell, Class, Dismiss) opens screen 30, the
+spell list screen 31: the equipment screen and its stock again. Four
+TALENT slots on the same lines; two buttons, IDEAL TYPE and RELEASE ALL,
+on the first two lines at the same x (hand rows 4 and 5, Up and Down wrap
+between them); L RELEASE as before; A on a slot picks it, A again the
+spell list. The list has six tabs (element icons, x 64 + 16 t, the tab's
+id its place), the same count, hand and first-row bytes; the window block
+keeps the tab count at u8 +0x5747 (5 in the item list, 6 here), so the
+mouse reads it rather than assuming five. A slot a unit cannot use (the
+crossed ones) gets the game's WARNING ("You can't equip the spellbook in
+this space."), closed by a click as any box. Spell names in red have no
+free book, grey ones are the class's no-go.
+
+Checked headless (T_org_spell from EH, Alphonse): the pointer on IDEAL
+TYPE and RELEASE ALL (the third line, no button there, does nothing); a
+click on a crossed slot (WARNING) and a click closing it; slot 0 clicked
+twice (the list on the water tab); tabs 5, 0 and 3 by clicks (Right the
+short way round six); a click on a row (A). No book in this save is free,
+so no spell was equipped. The item screen still steps to its three
+buttons. Japanese: no unit of that save has a usable spell slot (Soldier,
+Beast Tamer, Cerberus): the WARNING and its click checked; the tab count
+(+0x56F3 there, by the stretch) checked on the item list, where a click on
+the fifth tab went Left twice (with six tabs it would have gone Right).
+Invariants unchanged (66e13ab2 / 9054c456).
+
+### Clicks on the release, a long press for the HELP
+
+Asked: "Can you make everything in both of those menus (equipment and
+spells) work on click release? That way we can have the click hold for
+the help info". On screens 28 to 31 the press now only holds (`eq_hold`):
+let go within 27 polls (0.45 s) without moving more than 3 native pixels,
+a click on the place pressed; held still that long, a long press (its
+release does nothing); moved past that, a drag, from its start to its
+release.
+
+- A long press on a slot or a button (28, 30), or on a row of the list
+  (29, 31): the hand goes there, then Select. The game's own HELP box
+  comes up for the hand's row: +0x61A6 131 for a slot, 3 for a button or
+  a list row. A click is A on it (the next page; the last closes it).
+- A drag from a slot picks it as it starts (A); let go over another slot,
+  A there (swapped); let go anywhere else, B once the pick shows (the pick
+  undone, the screen stays). The hand follows the pointer meanwhile, as
+  it does on a hover.
+- A press let go off the place pressed does nothing (a drag on the list,
+  or from a button).
+
+One trap met: the stock holds a key 4 polls, and the box opened by the
+Select came up before the hold ended. `equip_box` returned early while
+the box was up, so the rest of the hold waited and pressed Select again
+the moment the box closed: it reopened on its first page. A box coming up
+now ends any held key.
+
+Checked headless (real button events): T_equip_nonavi: IDEAL TYPE's HELP
+by a long press, two clicks closing it; slot 0 dragged onto slot 3
+(swapped); slot 1 dragged off the slots (picked, then unpicked); a click
+on RELEASE (slot 1 emptied); POWER TYPE on the release. T_org_equip_pick:
+the HELP of a list row (two pages, then closed), a tab by a click, a
+press dragged off the rows (nothing), a click on a row (A: the game's
+"already being worn" WARNING for those boots). T_org_spell: a slot's HELP
+(box 131), a double click opening the list, a list row's HELP. Japanese
+(org_status): a slot's HELP (the tower shield's two pages) by a long
+press. Invariants unchanged (66e13ab2 / 9054c456).
+
+### The class change
+
+Asked: "New state is on class change. Make it work there too" (state
+0322: Organize, Alphonse, R's Class). The window block's screen byte is
+33: the classes the unit may take as pictures in columns of two (index =
+column * 2 + row; count u8 +0x573F, 14 here), four columns shown (pictures
+x 16 + 56 c, 40 wide; rows y 88 and 128), the first column shown u8
++0x5754 and the hand's place among the shown u8 +0x574C (column * 2 +
+row): the stock's bytes, with its tab byte +0x5746 set to 0 as the grid
+opens (so the tab-0 bytes, whatever tab the item list was left on). Right
+past the fourth column scrolls; Up and Down stay in the column; L and R do
+nothing. The hand is the frame's four corners (tile 0x2FF); two small
+arrows (tile 0x2FA, y 152, x 0 and 232) blink while there is more that
+way. Select is the class's HELP box (+0x61A6 3); A is a CHECK box, "Change
+character's class?", Yes / No in a small box beside the picture (screen
+byte 18): a class the unit cannot take gets the game's WARNING
+("Requirements have not yet been met to change to this class."). After
+Yes the class changes and the screen waits, no hand, for B (back to the
+status window).
+
+The grid's own timing:
+- It runs every second frame. A key held 2 frames is seen, 1 is not;
+  Right past the fourth column scrolls only when held 3 frames.
+- After a step the corners slide to the new picture over ~9 frames, and
+  a scroll slides the pictures 8 px a frame for ~7 (the column byte
+  changes at its end; +0x61D0 counts the slide down). No key is taken
+  meanwhile: a Down 8 frames after a Right was lost, 10 frames after
+  taken. So the mouse waits until the corners rest on the hand's picture
+  (17 + 56 c, 89 + 40 r, a pixel either way as they bob), no picture is
+  mid-slide (x 28 + 56 c), and that for 6 polls, and holds each key 8
+  polls. Before that every second step was lost and retried, and the long
+  press's Select and a click's A were lost outright.
+
+**What the mouse does there.** The pointer over a class brings the hand
+(the gaps between pictures go to the nearer one); a click (on the
+release) is A once it is there; a long press, the hand there and Select;
+the wheel a column (the hand along); a click on a small arrow, the column
+past the view (it scrolls one). The CHECK box: its frame (BG3 tiles 0x19
+to 0x20) and the block's 16x8 hand (0x2F8) were nobody's, so the plain
+fallback's click was A on the row lit: a click on "No" said Yes and
+changed the class. `window_box` now takes it as a list: the pointer over
+Yes or No moves the hand (held 4 polls: the same every-second-frame
+screen), a click on one is A once it is lit, a click elsewhere does
+nothing. The right button is B as everywhere (out of the box; after a
+change, back to the status window).
+
+Checked headless (0322, 384x270): hover across two columns; a long press
+on Soldier (its three HELP pages, three clicks closing it); the wheel two
+columns; the right arrow (scrolled one, the hand on the fifth column); a
+click on Priest (the WARNING); a click on Archer: a click outside the box
+(nothing), "No" (still a Dragoon), the box again, "Yes" (an Archer), the
+right button (the status window, Archer). No step lost. Japanese
+(org_status, its present 384x160 there: window x = native + 72, y =
+native): R, Class, Soldier's HELP by a long press, Archer's CHECK box,
+いいえ (unchanged). That run showed my earlier Japanese slot test only
+passed by chance (move events after a scripted pointer range did not move
+the pointer there); redone with real events on slot 2: its HELP. The
+status window's long press traces as with the commit before. Invariants
+unchanged (66e13ab2 / 9054c456).
+
+**Then: a sideways swipe.** Asked: "In the class change, swipe left and
+right should also work". A trackpad's two-finger sideways swipe (the books'
+`g_swipe`, one a swipe) is a click on the small arrow the fingers go
+toward: the view one column that way, the hand to the column
+past it (from the far side of the view that is a walk of up to four
+columns, the game's own slide each). A swipe that comes while the grid
+slides waits for it to rest (the class screen keeps it, as the books'
+arrows do); one waits at most. Checked headless (0322, `pad` lines of
+`KOL_MOUSE_TEST`): two swipes to the right, the view one column then two
+(the hand on the fifth, then the sixth column), one to the left, the hand
+back to the second column and the view with it. First built the books' way
+round (the fingers to the left, the next columns): the user found it
+inverted, so here the grid goes the fingers' way. Invariants unchanged
+(66e13ab2 / 9054c456); the Japanese program builds (no Japanese state on
+the grid to run it on).
+
+
+### The pointer: the world map's sword
+
+Asked: "Can you make it so outside of battle and of the world map, the
+cursor is the world map sword?" On the battle map and the world map the
+game's own cursor (the hand, the sword) follows the pointer, and the
+system's arrow stays there. Everywhere else with mouse control on (the
+title, Organize and its screens, shops, status windows, story scenes, our
+options menu) the pointer is the sword (`pointer_tick`, run from the key
+filter: the window's event pump calls it on the main thread, where SDL's
+cursors belong).
+
+- **The picture is the cartridge's.** On the world map the sword is OAM 0,
+  16x16, tiles 0x1C7-0x1D6 (four frames), OBJ palette 0. The tiles are not
+  raw in the ROM: they are entries 82-90 of the A7 archive 0x086DE118 (64
+  bytes each, two tiles, loaded from tile 0x1C6 on), so the four frames
+  are bytes 32..544 of them; the palette is raw at 0x0861E288. Checked
+  against the VRAM of DO_overworld. The Japanese ROM has the archive at
+  0x086CED88 (now in the table: one line, exact) and the palette at
+  0x08627414, the same bytes. A ROM where they are not readable keeps the
+  system's arrow.
+- **It turns as the game turns it.** OAM 0 read frame by frame on
+  DO_overworld: the frames show 13, 7, 13, 7 frames of every 40 (tilted,
+  turning, edge on, turning back), so the pointer changes frame at 222,
+  333, 556 and 667 ms of a 2/3 s turn (SDL's clock).
+- **Its size is the game's pixel**: the presented picture's width over the
+  view's, in the window's units (points on a Mac, as cursors are made),
+  rounded, 1 to 8; the cursors are made again when it changes. Held by the
+  blade's tip, the art's pixel (1, 1), as the world map holds the sword.
+- **Where it is the arrow.** The battle map is kol_widescreen's verdict (its
+  layers; spells and the BATTLE START banner included), the world map its
+  own layers. A story event on the battle map's layers (0x020013D0 == 1) is
+  not a battle: battle_preparation() could not say which (0x0202A81A is 0 in
+  the opening's scenes too), so a story event counts as the battle only once
+  the map's cursor is out in it (0x03000FD5 == 1: preparation's NAVI
+  script, then deployment, BN; 0 in the scenes EW and HJ), latched until the
+  layers change or a story event starts (the battle's menus put the cursor
+  away). A change waits 6 polls (a fade between screens); our menu's opening
+  does not.
+
+Checked headless (384x270, `KOL_MOUSE_TRACE=1`, `KOL_MOUSE_POINTER_DUMP=<prefix>`
+writes the four frames as BMPs when made): the sword on the title (EV), the
+opening's dialogue (EW), the boat scene (HJ), Organize (DX), a unit's status
+(EH), the class grid (0322); the arrow in preparation (AB, BN), the enemy's
+turn (BL), a spell (GD), the battle map (B_rictor) and the world map (DO).
+Mouse control off: no change. Japanese (player build, own data folder):
+the sword on org_status, title_menu and dlg0, the arrow on battle0 and
+worldmap, its frames byte-identical to the USA's. Invariants unchanged
+(66e13ab2 / 9054c456). The cursor's look in a real window, at the game's
+size, is for the user to judge.
+
+#### Through the shader
+
+Asked next: "the cursor should be affected by the shader". A system cursor
+is drawn by the system over the window, and our overlays come after the
+preset, so under a shader preset the sword is now drawn INTO the picture the
+preset runs on, through a new gbarecomp hook (`g_present_pointer_provider`,
+ENHANCEMENTS "A game's pointer through the shader preset"): after the picture
+and before the preset's passes, at the view's pixel the pointer is over
+(its tip there), a view pixel a pixel, so the CRT's mask and curve fall on it
+as on the game's own sprites. Meanwhile the system's pointer is hidden over
+the picture (`SDL_ShowCursor`). It stays a system cursor off the picture,
+over our options menu (an overlay, drawn after the preset), and with no
+preset (no difference to show, and a system cursor answers sooner). KoL
+knows a preset ran from the hook's call (within the last 3 presents).
+
+Checked in a real window on the dev folder's crt-royale (1280x800, 0322 with
+`KOL_MOUSE_TEST` putting the pointer at view 150,90, `GBARECOMP_PRESENT_DUMP`
+at present 300): the sword in the picture with the preset's mask over it;
+B_rictor: never in the picture (the arrow). Invariants unchanged
+(66e13ab2 / 9054c456). The Japanese program builds; not run under a preset.
+
+#### The world map: our sword, the game's hidden
+
+Asked: "when on the world map, when the menu opens, show the sword cursor.
+But when it's closed, hide the cursor entirely (keep only the sword)", then,
+before it was shown: "Or, better yet, keep the sword cursor that replaces
+the real cursor, and hide the in-game cursor. That way we don't see the
+magntism", and "There should still be the ingame cursor if mouse control is
+off". (A first build hid the system cursor while roaming; dropped.)
+
+So the world map is no longer one of the arrow's places: the pointer is our
+sword there too, roaming and over its menus. The game's own sword still goes
+where the pointer puts it and is pulled onto a town's middle within its box,
+so a click still picks the town as before, but it is not drawn while the
+mouse moves it (OAM 0, 16x16, palette 0, one of tiles 0x1C7 / 0x1CB / 0x1CF
+/ 0x1D3, on the world map's layers, the pointer over the picture). The
+D-pad (keys held as the roaming task reads them) or the left stick moving it
+hands it back, drawn, until the pointer moves again. Mouse control off: never
+hidden (our sword is never shown then).
+
+Not hidden by kol_obj_cull's OBJ Y provider: the widened renderer alone asks
+it, and the world map is often drawn by the native one (the Japanese
+build's run showed the sword still there; Original's 240x160 would too). A
+new gbarecomp hook, `g_ppu_obj_hidden` (ENHANCEMENTS "A sprite a game leaves
+undrawn"), asked by every renderer's OBJ loop, null by default.
+
+Checked: DO (384x270, the widened renderer) and the Japanese worldmap (the
+native one), the pointer moved: the game's sword gone, the picture otherwise
+as with mouse control off; DO with Right held after the move: shown again at
+the first press. Invariants unchanged (66e13ab2 / 9054c456).
+
+**Back on the map, the pointer to the current location.** Asked: "When
+returning to the world map, can the cursor go back to the current
+location?" Coming back (from a town's or the R menu, a march, a battle or
+another screen, a state load), the game puts its sword on the army's place;
+the pointer stayed where it was, and its first move took the sword there.
+Now the roaming task's first call after a gap (the same `back` that already
+dropped the pointer's moves made meanwhile; it does not run under the game's
+menus) has pointer_tick move the system's pointer (`SDL_WarpMouseInWindow`)
+to the sword's tip, a native pixel's middle, so the move SDL reports puts the
+sword where it is (inside its place's box: kept). Only while the pointer is in
+the window and the window has the keyboard (never pulled in from another
+application); test runs (no focus headless, events naming no window) skip
+that check.
+
+Checked headless: EB (Solea's menu) closed by a right click: the pointer to
+(108,116), the sword kept in Solea's box; DO, a click on Aquila: the march,
+then the pointer to the sword on Aquila; DO, 80 moves of the pointer across
+towns: no return but the load's (the pointer not yet in the window: no move);
+the Japanese wm_menu closed: the pointer to its sword. Invariants unchanged.
+
+## Mouse control: the army roster in battle preparation (2026-12-08)
+
+Asked, on state 0324 (the army selection before a battle): "Cursor should
+select units, scroll wheel scrolls through units. Right click opens R menu.
+Middle click goes to free look (L)".
+
+The roster (src/kol_mouse.cpp `roster_view`, `roster_keys`): in battle
+preparation (`kol::battle_preparation()`), a panel at the screen's left,
+two columns of four units 40 pixels apart. Found from OAM: the lit unit's
+frame is four 8x8 priority-0 corners (tile 0x11F; the top left at 9 + 40 c,
+5 + 40 r, the other three flipped 22 pixels off), bobbing a pixel or two and
+sliding over ~4 frames to a new cell; each portrait two 16x16 sprites at
+16 + 40 c, 4 + 40 r and 20 + 40 r. The lit unit's place in the whole list is
+the move task's byte 0x0202A815 (row * 2 + column: 0, then 1 after Right,
+2 after Down, 8 after four Downs, when the list has scrolled a row). The
+panel is anchored to the wide view's left edge: its shift comes from
+`kol::ui_sprite_shift` on the frame's corner (-72 at 384 wide).
+
+- The pointer over a unit (a cell with a portrait, its 40 x 40 box) moves
+  the frame there through the game's D-pad, from the cell the frame stands
+  on: up the rows first going up, across first then down the column going
+  down (so the last, shorter row is never stepped past its end). Each key
+  held 4 polls (the roster misses a key held one frame), then a wait for
+  the lit byte to change and the frame to stand still on a cell for 2 polls.
+  Only cells shown are targets, so pointing never scrolls the list.
+- A click on a unit: A once the frame is on it (DISPATCH: the panel closes,
+  the map's cursor on the blue cells, which already follows the pointer; a
+  click there places the unit and the facing choice follows). A click
+  elsewhere does nothing.
+- The wheel: Up / Down a notch, the list scrolling past the panel's ends.
+- A right click: R while the roster is up (the row with Start Game). That
+  row is the battle command menu's kind (move task state 1, icons
+  0x1D7-0x1F2, the hand 0x114), but its first icon is two 8x16 halves: the
+  icon reader takes halves there in battle preparation only, so the battle's
+  own command menu is read as before. Hover lights an icon, a click is A.
+- The middle button (free since the camera's drag went to the right
+  button): L, anywhere, at the release. In the roster it is VIEW MODE (the
+  map's cursor follows the pointer there); a second middle click comes back.
+
+Checked headless on 0324_army_selection at 384x270: hover to Lechies
+(Right, Down), to the fourth row; the wheel down three rows (lit 6 -> 8 ->
+10 -> 12, the list scrolling) and up one; a click on Lechies (DISPATCH),
+then a click on a blue cell (placed, facing); a right click (Start Game's
+row), hover on its fourth icon (System lit, by Left round the end), a click
+(System's row); a middle click (VIEW MODE, the cursor following the
+pointer), a second (the roster back). Invariants unchanged (66e13ab2 /
+9054c456). The Japanese build compiles (0x0202A815 placed at 0x0202B1E5,
+derived from the task's block, which moved by 0x9D0 as its checked
+neighbours did); no Japanese roster state, so not run there.
+
+**The sword over the roster.** Asked: "In this interface, the sword cursor
+needs to be present". The pointer is the sword off the battle map only, and
+battle preparation counts as the battle once the map's cursor has been out
+(the latch that tells a scene from preparation): the first time in the
+roster the pointer was the sword, but after VIEW MODE or a DISPATCH it stayed
+the system's arrow (the window's log: "pointer the system's" after the
+cursor came out). Now the roster taking the last input poll (`g_roster_up`)
+makes it the sword whatever the latch says; in VIEW MODE and on the blue
+cells the game's hand follows the pointer, so the arrow there as on the
+battle map. Checked headless: roster (sword), middle click (arrow, VIEW
+MODE), middle click (the sword again). Invariants unchanged.
+
+**Then the sword in battle too.** Asked right after: "I changed my mind
+about something: Even in battle, show the cursor". With mouse control on,
+the pointer is now the sword everywhere: pointer_tick no longer asks whether
+the battle map is up, and the latch above (`g_pointer_cursor`,
+`g_pointer_story`), the six-poll settle between the two pointers and the
+roster's `g_roster_up` are gone. On the battle map the game's hand still
+follows the pointer, the sword over it; under a shader preset it is drawn
+into the picture as elsewhere. Mouse control off: the system's arrow, as
+before. Checked headless: B_rictor (the sword, the hand following to the
+cell under it), 0324 roster -> VIEW MODE -> roster (the sword throughout).
+Invariants unchanged.
+
+## Mouse control: the shop (2026-12-08)
+
+Asked, on state 0325 (a town's shop, its MENU): "New state in a shop. Make
+mouse mode work there". Every screen of the shop now takes the pointer, from
+the MENU through Buy, Sell and Hire to the end of each (src/kol_mouse.cpp,
+box kinds 18 to 24). Off the battle map a click counts at the press (the
+`fresh` count; `clicked` only counts on the battle map), so every shop
+branch takes either.
+
+- **The MENU** (Buy / Sell / Hire / Exit) and Buy's Item / Spellbook: a
+  framed box on BG0 (`kShopFrame`: tiles 0x3D1-0x3D8, so `FrameTiles` gained
+  a background). Hover lights a row, a click on it is A; elsewhere, A on the
+  row lit, as in the other framed boxes.
+- **The Buy and Sell lists** (`shop_list`, `shop_list_keys`): the block at
+  [0x02029CAC] (+0x498 tab, +0x499 tabs, +0x49A count, +0x1F0+tab the row
+  lit, +0x1F8+tab the scroll, +0x49C state: 3 the list, 2 while a tab
+  turns). Six rows 16 apart from y 32, the tabs 16x16 at x 8 + 16 t, y 16,
+  the hand (tile 0x118) left of the lit row. Hover lights an item, a click
+  on it is A (the quantity), a click on a tab turns to it (Right / Left,
+  then two polls for the tab's ids, written a frame late), the wheel steps
+  the items. A tab's turn lets the list go for a poll or two: the list's
+  kind is kept through state 2 and four polls of state 3.
+- **The number** (quantity to buy or sell, Hire's level; `shop_number`): its
+  digit's arrow (tile 0x11B, unflipped, x 180-239, y 60-76). The wheel is
+  Up / Down, a click is A. Not under the name entry (its scroll arrow sits
+  there).
+- **Messages** (`shop_navi_up`): the NAVI line (BG3's window, tile 0x11 at
+  (1,2)), and the keeper's words over the list, whose box is not BG3's:
+  the block's state 5 ("That item is equipped or out of stock.", the NAVI
+  too), 0xB while the price question types, 0xC and 0xD ("Thank you. Do you
+  want to sell anything else?"), counted only straight after the list's own
+  boxes (the block outlives the list). A click is A, nothing else. Checked
+  before the number: the NAVI comes over it, and the number takes no key
+  until it closes. Not when the game's hand is out at priority 0
+  (`choice_hand_up`): the same window then asks a question with its own
+  Yes / No.
+- **The price question** (`shop_yes_no`, state 0xB): Yes / No side by side,
+  the hand (priority 0) at y 54, x 93 or 133. Hover and click as any Yes /
+  No.
+- **Hire's class list** (CLASS: Soldier, Fairy...): the framed box with rows
+  32 apart (a portrait 16x16 beside each row).
+- **Hire's element picker** (`element_picker`, `element_keys`): four icons
+  in two rows of two, 16 apart (Wind, Fire / Earth, Water), the lit one in
+  four corner brackets (tile 0x11F, the top left resting at 182 + 16 c,
+  86 + 16 r, pulsing 2 px), no wrap. Hover moves the brackets (across
+  first), a click on an icon is A once lit, the wheel steps the four in
+  reading order; a click elsewhere does nothing.
+- **Hire's name entry** (`name_grid`, `name_keys`): ten columns on BG1 in a
+  frame (corners 0x11-0x14 at map (4,7), (25,7), (4,18), (25,18)), five rows
+  shown of ten, the hand (tile 0x114, 16x16) over the lit character at
+  x 40 + 16 c (128 + 16 (c - 5) past the gap), y 54 + 16 r, bobbing 2 px.
+  The rows scroll when the hand goes past the top or bottom one. Each
+  character is drawn into its own pair of tiles, so a cell with no pixel set
+  is blank (after Z and z, in the punctuation rows) and is no target. The
+  last row's END spans the two right columns (the hand at x 184). Hover
+  moves the hand (up or down first, then across: the game jumps the
+  blanks), a click on a character is A once the hand is on it (typed, or
+  END), a right click is B (backspace), the wheel is Up / Down (a notch that
+  scrolls the rows leaves the hand still: it waits 4 polls, not for the hand
+  to move). A click on no character does nothing.
+- **Choices one under the other in a dialog** (`dialog_choices`): Hire's
+  "Is the name "A" OK?" and "Hire?" (beside the keeper's portrait). The
+  dialog's frame round the game's hand (priority 0), the text on BG2 in
+  lines 16 high; a line is a choice when it has ink just right of the
+  hand's two columns and none in them (the question has some there), two
+  at least. `yes_no_box` (side by side) had read "Hire?"'s Yes as its No
+  (the hand where that No goes), so a click on No was Yes, and hover did
+  nothing. Now hover moves the hand, a click on a choice takes it, a click
+  elsewhere does nothing (a stray click is not Yes to spending).
+
+Checked headless at 384x270 (states T_shop_buy_list, T_shop_sell_list,
+T_shop_hire_list saved from 0325): a whole purchase by mouse (tab by click,
+item, NAVI, quantity 2 by the wheel, Yes; funds 85825 -> 80905, back on the
+list), a whole sale (an equipped item refused by the keeper's words, then a
+free one, quantity 2; 85825 -> 86305, "anything else?", back on the list),
+and a whole hire (class Fairy by hover, the level NAVI's two pages, the
+level box, element Fire by hover, the wheel and a click, the name "Ab" then
+backspace to "A", ten wheel notches to END, Yes to the name, Yes to "Hire?";
+85825 -> 84525), and No to "Hire?" (funds unchanged). The MENU on 0325:
+hover to Hire, a click opens its NAVI. All four runs FULLY_STATIC, 0
+misses; the invariants unchanged (66e13ab2, 9054c456); the Japanese program
+builds (not tried in the Japanese game: its name entry is a kana grid that
+`name_grid` will not recognise, so a click there is A, as before).
+
+New test step: `KOL_MOUSE_TEST="a-b:gba,MASK"` holds the GBA pad bits MASK
+(hex: A 1, B 2, Right 10, Left 20, Up 40, Down 80) from poll a to b through
+the mouse's own key filter (an input replay overrides the filter's keys).
+With KOL_MOUSE_TRACE=1 a change of box kind prints `box kind A -> B`.
+
+## Every interpreted PC compiled: the save chip's stack copies, and a ROM sweep (2026-12-09)
+
+Asked: "Do you think you can work on these interpreter passes?", then, with the
+Thor's records pulled (74 `files/misses/coverage_*.json`, 11-17 to 12-07): "if
+you can fix all of those, do it". Three kinds of miss were left.
+
+**1. The save chip's routines, run from the stack (every session, both
+games).** The cartridge's flash library (FLASH_V126; FLASH_V124 in the Japanese
+game) copies four small routines into a buffer on the stack and calls them
+there: ReadFlash1 (copied by SetReadFlash1, 4 bytes), ReadFlash_Core (by
+ReadFlash, 0x24), VerifyFlashSector_Core (by VerifyFlashSector and its
+N-bytes twin, 0x30; 0x44 in the Japanese library) and a blank check (0x24).
+Where they land depends on the stack's depth: the Thor's records name 22
+places between 0x03007C48 and 0x03007E5C. A fixed `[[code_copy]]` cannot name
+them, and the dispatch table has no byte check, so two routines landing on one
+address would run the wrong code. They were left interpreted on purpose
+(11-16).
+
+gbarecomp already has the seam for this: `g_runtime_ram_dispatch_hook`, "a
+game-owned canonicalizer for position-independent code copied to transient RAM
+addresses ... returns non-zero after dispatching a byte-verified target". Never
+used until now. `src/kol_ram_code.cpp` installs it (main.cpp and
+main_android.cpp, before `run_game`): a thumb PC between 0x03007000 and
+0x03008000 that the static table does not know is matched against the four,
+byte for byte over the whole routine, on every call (the last match is tried
+first), and run as the same offset into the routine's compiled ROM original.
+All four are position-independent leaves (relative branches, literals only
+inside the copied bytes, no calls out), each was already compiled at its ROM
+address with an entry at every halfword, and the bytes the compiled original
+reads are the ones just checked in the copy. A PC that matches nothing goes to
+the miss path and is reported as before. The Japanese addresses come from the
+region table (four exact places, added by `make_region_table.py`).
+`KOL_NO_RAM_CODE=1` leaves the hook out. At exit: `ram_code: N stack-copied
+save-chip calls ran compiled ...`, per routine, and how many stack PCs matched
+none.
+
+**2. Function starts named only by a pointer (the Mac, from state 0314).** A
+battle session interpreted 74 PCs: 0x080C8ED0 and 70 places inside it,
+0x080AA490 and 7 inside, 0x080AB776. 0x080C8ED0 is record 14 of a table of
+{routine, size, 0} records at 0x086111E0; 14 of its 30 routines had never been
+compiled (the finder follows code, not data), and 0x080AA490 and the routine
+holding 0x080AB776 are below them (a task routine handed to the task creator
+0x0800682C in a literal pool). Then a sweep of the whole ROM for the same
+shape: every word t|1 that names an uncompiled `push {..., lr}` right after a
+function end, padding or a literal pool. 193 more, then a second sweep for
+leaf routines (no push) right after a function end that disassemble cleanly to
+a return: 32 more. Each was disassembled before it went in. Two the rules took
+were not code and are left out: 0x081B07A2 (graphics, named by 0x085D5514) and
+0x080B1918 (a literal pool word). `game.toml` now has 14 + 192 + 31 entries
+in three commented groups; nothing compiled before was lost (531,288 table
+addresses before, 624,452 after, none removed). No miss of this kind is left
+in the ROM by either rule.
+
+**3. The Japanese game's own (the Thor, 11-25 and 11-26).** 0x08012EDC,
+0x0802175C, 0x080219B8, 0x0811B438 and a leaf, 0x0802179C, with places inside
+them: functions the Japanese finder did not reach where the USA one reached
+their twins. `regionmap/atoj/game.toml` is generated from this file
+(`translate_toml.py`), which carried 203 of the new entries over exactly. What
+only the Japanese ROM needs is now hand-written in
+`regionmap/atoj/game_extra.toml` and appended by the translator's new
+`--extra`: 15 entries, the same rules, three data look-alikes left out
+(0x081B0916, 0x08501218, 0x08579966). Every PC of the Thor's Japanese records
+now has an entry in the regenerated table.
+
+Checked:
+- Cold boot, 1200 frames: USA FULLY_STATIC (it interpreted 100,544
+  instructions at 4 PCs before), 82 helper calls compiled; with
+  `KOL_NO_RAM_CODE=1` EWRAM, IWRAM, I/O, OAM, palette, VRAM and the picture
+  are identical. The Japanese program's cold boot: FULLY_STATIC, 82 calls.
+- A save (`AH_save_screen_patched`, A): all four routines run (8293 calls,
+  ReadFlash1 8212 of them), FULLY_STATIC (the interpreter took 386,532
+  instructions at 7 PCs before). The save file, EWRAM, VRAM, OAM, palette,
+  I/O and the picture are identical to the interpreted run; IWRAM differs in
+  13 bytes, all in the IRQ handler's saved frame and dead stack below SP (the
+  last interrupt landed one instruction apart: the interpreter and compiled
+  code do not count cycles alike).
+- Both invariants: 66e13ab2, 9054c456.
+- Eight reference states (EX, BL, FF, EM, AF, EV, CI, EU) at 600 and 1800
+  frames, the old binary (HEAD's table, `KOL_NO_RAM_CODE=1`) against the
+  new: all 16 pictures identical, all FULLY_STATIC. None of them reaches the
+  save chip in that time, so this shows only that the new table and the hook
+  change nothing elsewhere.
+- Not run: a save in the Japanese game (no state near its save screen), and
+  the battle routines of group 2 themselves: none of seven battle states
+  (0314, BL, BV, GD, HX, ID, IF: attacks, spells, the enemy's turn, 690
+  frames each with A pressed) enters any newly compiled code (PC histogram),
+  so they rest on the recompiler's record, not on a comparison.
+
+## The range see-through after a state load (2026-12-09)
+
+Asked: "Is there a way to have translucent movement tiles even if we have not
+seen the terrain before? Like if we load a state that already has
+translucent tiles". The world shadow (2026-09-24, "Route 2, keyed on the
+world") records every cell clean on the battle's first frame, so terrain
+never scrolled to was already covered; the one gap was a state loaded with
+the range up, whose cells had never been seen clean. That was route 1, the
+tile generator, left unfunded in September. The Fast Actions profile had
+since named the routine: 0x08024CA0, "tile redraw".
+
+**What it does.** A memory-write watch (`KOL_MAP_WRITE_WATCH=2004440,2010440`)
+on T with B closing the range: every write to the composed maps comes from
+0x08024CA0. It walks 96 rows x 64 pairs of each layer, and for a pair whose
+u16 descriptor (BG0 [0x02029CD0] = 0x02010440, BG1 [0x02029CD8] = 0x02013440)
+has 0xC000 set it writes two entries v, v+1 into the composed map ([0x02029CD4]
+/ [0x02029D30], the arrays kol_map_source reads) and clears 0x4000.
+Descriptor: x bits 0-4, y bits 8-12 (the 32x32 cell grid), the part bits
+5-7, a side bit 0x2000; 0x8000 marks the pairs it owns. v comes from a tile
+record at 0x02018440 + 2 x index: for parts 0x00/0x20 the index is ROM table
+[0x0200442C][set], for the walls (0x60-0xE0) ROM table [0x020042E0][set x 32 +
+neighbour's set], the neighbour (x, y-1) with the side bit, else (x-1, y);
+the record offset is fixed per part and side. "set" is byte 0 of the cell's
+4-byte record (0x02016440, the height grid), read by 0x080277B4, and **that
+is where the range is**: a cell whose flag byte (0x02001D50 + index) has 0x08
+and not 0x20 takes its set through a ROM table [0x02004434] (+0x20 when 0x10
+is clear). The records are never rewritten. So the clean entries are the
+same rule without the remap.
+
+**Built** (kol_highlight.cpp, `redraw_clean_entry`): an inked cell with no
+recorded shadow takes the rule's clean entry, if the pair is owned, the
+routine's output pointer is the array the world shadow reads, and the result
+carries no highlight colour itself. The first time the game shows such a
+cell clean, the two are compared (`[hl-redraw] WRONG` if they differ).
+`KOL_HIGHLIGHT_NO_REDRAW=1`: as before. `KOL_HIGHLIGHT_REDRAW_CHECK=1`: every
+60 frames, the rule with the remap against every owned pair not waiting for
+a redraw, and without it against every cell seen clean.
+
+Checked:
+- Loaded into an open range, then B: T 168 cells computed, CO 32, IT 290,
+  S 146; all 636 equal to what the game drew when the range closed, none
+  wrong. T at 480x270 after the load: the range see-through (old: blue
+  slabs), 5558 pixels changed, all inside the range.
+- The rule against the array: T 638 + 117 owned pairs equal, 1 + 5 not: the
+  same few in every state, never under a range (animated or edge tiles
+  another routine rewrites, e.g. 3104 against 3184 / 31E4).
+- AV (no range at load), range opened in game: identical to the old build
+  (98e20ac9), nothing computed. Both invariants: 66e13ab2, 9054c456.
+- The Japanese build: the nine new addresses all map exactly (region table);
+  on its state 0010 (map 6) the rule equals the array on the same 638 + 117
+  pairs. Not run there: a state loaded into an open range (none at hand).
+  The clean rule does not read the remap or flag tables, so only the check
+  mode depends on those two.
+
+## A 90 Hz screen: no tearing, but Smooth Pacing changed the speed (2026-12-09)
+
+Asked: "imagine if we had a 90hz android screen. Would we have tearing all
+over?" No: an Android app hands whole buffers to SurfaceFlinger, which shows
+one at a refresh; tearing is a desktop thing (V-Sync, 2026-12-03). 60 frames
+on 90 refreshes is judder (shown 2, 1, 2, 1 refreshes). The app asks for 60
+(`Surface.setFrameRate`, "Pixel 6 performance"), and a phone with a 60 Hz
+mode switches to it while the game is in front.
+
+Found while answering: Smooth Pacing (on in Enhanced) set the pacer's period
+to round(16.67 ms / the panel's period) refreshes. At 120 Hz that is 2, as
+built for the Thor. On a panel that stays at 90 Hz it is round(1.5): 2 (45
+fps, the game and its music at 75%) or 1 (90 fps, 150%), by which side of
+1.5 the averaged period fell. The Pixel 6's "renderFrameRate 45" on 11-17
+was probably this (45 frames presented, the phone matching them), not the
+phone's guess alone; not verified (no 90 Hz device here).
+
+Fixed in gbarecomp (`display_locked_period_ns`, ENHANCEMENTS "The display's
+refreshes"): the lock only where 60 is a whole number of refreshes within
+0.5% (60, 120, 180, 240 Hz); elsewhere the clock at 60 with the present
+times as before, judder at the right speed, and a `pacer:` log line when the
+decision changes. Checked: `display_lock_tests` (120, the Thor's 120.06,
+119.94, 60, 59.94, 180, 240 held; 90, 89.95, 90.05, 144, 165, 75, 30, 121,
+61 refused); both invariants (desktop pacing has no display clock and is
+unchanged).
+
+On a Pixel 6 (adb, the user's; modes 60 and 90 Hz; SurfaceFlinger
+`--timestats` over 5 s, the game layer's histograms). Panel held at 90 Hz
+(`settings put system min_refresh_rate 90.0`, deleted after): the old build
+ran 60 fps only after a visit to the options menu (the user saw it "fix
+itself"), the new one 60.35 fps from the start, 148-149 frames shown 11 ms
+and 151-153 shown 22 ms, 302 frames, 0 dropped. Left free, the phone
+switched the panel 60 <-> 90 about five times a minute on its own.
+
+The pacer's lines then showed a second fault, older than today: the
+measured period wandered (120.00, 94.05, 120.25, 90.00, 60.17, 90.54, then
+144.59 and 179.11 Hz "3 a frame" with the panel at 60). The average divided
+each callback gap by the average itself, so a fraction of the real period
+stayed self-consistent, and one gap >10% off replaced it outright. Present
+times aimed at refreshes that did not exist (one run: 16 frames held 33
+ms in 5 s). Fixed in gbarecomp: the period comes from Android's
+refresh-rate callback (API 30+) and anchors the average (ENHANCEMENTS "The
+period from the panel's word"). After: `display refreshes at 90.00 Hz`,
+then 60.00 at each switch, the pacer exactly `60.00 Hz held ... (60.00 Hz,
+1 a frame)` or `paced on the clock (90.00 Hz)`, no wandering.
+
+Open, not explained: at 60 Hz the Pixel 6 still shows 7-9 frames of 300
+held 33 ms (the game hands over ~294 frames in 5 s, SurfaceFlinger drops
+none, `badDesiredPresentFrames` 0); at 90 Hz it hands over all of them.
+The old build did the same (1, 9 and 16 in three runs). The phone had 89
+MB free and its swap full; the game thread at 70% of a core. Not seen on
+the Thor; a Perfetto trace would say where those frames go.
+
 ## A VS Computer match froze on a state load (2026-12-09)
 
 A player's 1.3.1 logs (Windows): in a VS match against the computer they
@@ -25011,3 +26642,70 @@ replayed key reaches it, so these runs stop at the box; the player's own
 log shows a real press getting through (a ~4 s audio gap, then the menu).
 The same happens loading a mid-match state with no link, without the fix.
 Branch mouse-control compiles those stack-copied routines (1ed6a5c).
+
+## Mouse control: ending a Training battle (2026-12-09)
+
+Reported: with mouse control on, the menu for leaving a Training battle
+did not answer the mouse.
+
+In a Training battle, R then System opens a row whose first icon, End
+Training, is drawn as two 8x16 halves (tiles 0x1D7 / 0x1D9 at x 88 / 96,
+y 104), then three 16x16 icons. `command_menu` (src/kol_mouse.cpp) took
+8x16 halves only in battle preparation (Start Game's icon there is built
+the same way). Elsewhere it saw three icons starting at x 104, with no End
+Training, and that did not match the game's hand, so the row went
+unhandled. Halves are now taken in every battle row. The OAM of the
+other rows, listed from states CL and CP (command menu), B_rictor + R and
+a Training battle + R, has only 16x16 icons in these tiles, so those rows
+read as before.
+
+Checked headless from a state on the System row (`KOL_MOUSE_TEST`,
+`KOL_MOUSE_TRACE=1`), at 240x160 and at 320x200 (16:10, perspective on).
+The row reads as 4 icons and hover lights each one. A click on End
+Training opens "End training?". A click on Yes ends the training.
+
+## Map 111's fire pots stand on plinths (2026-12-11)
+
+Thor state 0317 (map 111, a VS match's battle preparation, View Mode; the
+cursor at 7,7). Reported with the map's heights freshly edited: the fire
+pot beside the cursor drawn wrong, the ground under it cut along a
+horizontal line. The Thor's file had `111 2 7 12` and `111 6 7 12`: the two
+pots' cells (record 76, byte 0x08, stored 15, the floor round them 11)
+drawn one step over the floor.
+
+The art agrees with the edit: each urn stands on a block one step tall (a
+dark +Z face, a light +X face, 8 rows each, under a top whose back corner
+is the urn's row 108 at 6,7). The art is split by tiles, not by what it
+shows: BG1 down to the top's middle row, then the 16x8 left of the cell's
+centre; the rest is BG0.
+
+With the cell at 12 the strip rule put every BG1 pixel down to the top's
+middle row on the pot's card: the urn's upper rows together with the back
+half of the plinth's top, upright and unlit. The urn's last four rows
+stayed flat on the plinth, half of them (BG0) under the lamp's full light
+and half (the BG1 16x8) lifted as a wall patch. The join was a straight
+line across the urn. Without the edit the card stood on the floor at 11
+with the plinth's BG1 half on it and its BG0 half flat: a dark band with a
+straight lower edge under the pot.
+
+Now a pot whose own cell is drawn above the floor in front of it stands
+on a plinth (src/kol_focus_cutouts.cpp `pot_plinth`, kol_focus_tables.h
+`kUrnRows`): the card is the urn alone. Above the top's back corner row it
+takes the strip's BG1 as before (the bowl; the flame has its own card).
+From that row down it takes twelve rows by the urn's outline, measured on
+the flat frame and the same on both pots, on either layer (BG1 lifted, BG0
+copied). It stands where its last row meets the top (depth 48). Everything
+else in the cell is the plinth, a block of the drawn height.
+`KOL_POT_NO_PLINTH=1`: the strip rule.
+
+Checked on the Mac at 384x216 with the Thor's settings and heights file,
+at rest and at looks 0,-1 / 0,1 / 1,0 / -1,0: both urns whole and round on
+their plinths. The focus dump's `.lift` shows the urn's rows 108-119
+claimed and nothing else in the cell. With the switch the picture is the
+old one byte for byte; GQ (map 51, four pots, none on a plinth) is
+byte-identical with and without it. Both render invariants hold (66e13ab2 /
+9054c456).
+
+The rule needs the pot's cell drawn above its floor: the two lines are in
+the Thor's file, not yet in the baked heights. The urn's rows are map 111's
+art; maps that share its tiles (109, 110) are unchecked.
