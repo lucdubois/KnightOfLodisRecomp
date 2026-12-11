@@ -659,7 +659,8 @@ const Row kEnhancements[] = {
 #endif
     {Kind::Page, 4, "Graphics", "View size and each graphics\neffect, on or off."},
     {Kind::Page, 2, "Audio", "Sound quality, volumes\nand effects."},
-    {Kind::Page, 5, "Gameplay", "Controls, rumble and\nquicker battles."},
+    {Kind::Page, 16, "Controls", "Buttons, the stick, the mouse\nand rumble."},
+    {Kind::Page, 5, "Gameplay", "Fast forward and\nquicker battles."},
     {Kind::Page, 6, "Cheats", "Shortcuts past the\ngame's rules."},
     {Kind::Mod, 0, "Mod", "Load a mod file made\nfor this game."},
     {Kind::Page, 12, "Technical", "The BIOS the game runs on,\nand the licenses."},
@@ -788,17 +789,6 @@ const Row kGameplay[] = {
     {Kind::Setting, static_cast<int>(Setting::FastSpells), "Fast Spells",
      "Spells' animations play twice\nas fast; a spell 1/10 shorter."},
 #else
-    {Kind::Setting, static_cast<int>(Setting::SwapFace), "Swap Face Buttons",
-     "A and B trade places,\nand X and Y."},
-    {Kind::Setting, static_cast<int>(Setting::AnalogCursor), "Analog Cursor",
-     "The left stick moves the hand\nfreely; it settles on a tile."},
-#if !defined(__ANDROID__)
-    // Desktop only, for now (2026-12-08, asked: Gameplay until the options
-    // are reorganized). kol_mouse.
-    {Kind::Setting, static_cast<int>(Setting::MouseControl), "Mouse Control",
-     "Cursor and menus follow the\nmouse; clicks are A and B."},
-#endif
-    {Kind::Rumble, 0, "Rumble", "The handheld shakes with the\ngame's thunder, this strongly."},
     {Kind::FastForward, 0, "Fast Forward", "R2 (2 on a keyboard): held,\nor a press turns it on or off."},
     {Kind::FastForwardSpeed, 0, "Fast Forward Speed", "How fast the game runs while\nfast forward is on."},
     {Kind::Setting, static_cast<int>(Setting::FastLoading), "Fast Loading",
@@ -816,6 +806,23 @@ const Row kGameplay[] = {
     {Kind::VsMode, 0, "VS Mode", "VS's other player: the computer, or\none on this network (Exchange too)."},
 #endif
 };
+#if !defined(__3DS__)
+// Page 16, Controls (2026-12-11, asked: Gameplay's first four on a page of
+// their own).
+const Row kControls[] = {
+    {Kind::Back, 0, "Back", "Return to the options."},
+    {Kind::Setting, static_cast<int>(Setting::SwapFace), "Swap Face Buttons",
+     "A and B trade places,\nand X and Y."},
+    {Kind::Setting, static_cast<int>(Setting::AnalogCursor), "Analog Cursor",
+     "The left stick moves the hand\nfreely; it settles on a tile."},
+#if !defined(__ANDROID__)
+    // Desktop only, for now. kol_mouse.
+    {Kind::Setting, static_cast<int>(Setting::MouseControl), "Mouse Control",
+     "Cursor and menus follow the\nmouse; clicks are A and B."},
+#endif
+    {Kind::Rumble, 0, "Rumble", "The handheld shakes with the\ngame's thunder, this strongly."},
+};
+#endif
 const Row kCheats[] = {
     {Kind::Back, 0, "Back", "Return to the options."},
 #if defined(__3DS__)
@@ -1083,8 +1090,8 @@ LoginForm g_login;
 std::string g_login_last_user;   // the name of the last attempt, to start from
 int g_page = 0;            // 0 the options, 1 Debug, 2 Audio, 3 Layers (in Debug), 4 Graphics,
                            // 5 Gameplay, 6 Cheats, 7 Save States (also in Debug), 8 Achievements,
-                           // 9 Display, 10 Game Options, 11 Enhancements, 12 Technical
-                           // (parent_page)
+                           // 9 Display, 10 Game Options, 11 Enhancements, 12 Technical,
+                           // 13/15 Shader, 14 its parameters, 16 Controls (parent_page)
 int g_states_parent = 0;   // the page Save States was opened from (0 main, 1 Debug)
 std::atomic<bool> g_game_option{false};   // the game is waiting on its OPTION window: ours
 int g_sel = 0;             // the selected row
@@ -1140,6 +1147,9 @@ const Row* rows(int* n) {
     if (g_page == 4) { *n = static_cast<int>(sizeof kGraphics / sizeof kGraphics[0]); return kGraphics; }
     if (g_page == 5) { *n = static_cast<int>(sizeof kGameplay / sizeof kGameplay[0]); return kGameplay; }
     if (g_page == 6) { *n = static_cast<int>(sizeof kCheats / sizeof kCheats[0]); return kCheats; }
+#if !defined(__3DS__)
+    if (g_page == 16) { *n = static_cast<int>(sizeof kControls / sizeof kControls[0]); return kControls; }
+#endif
     if (g_page == 9) { *n = static_cast<int>(sizeof kDisplay / sizeof kDisplay[0]); return kDisplay; }
     if (g_page == 10) { *n = static_cast<int>(sizeof kGameOptionsPage / sizeof kGameOptionsPage[0]); return kGameOptionsPage; }
     if (g_page == 11) { *n = static_cast<int>(sizeof kEnhancements / sizeof kEnhancements[0]); return kEnhancements; }
@@ -1231,7 +1241,7 @@ int parent_page(int page) {
     switch (page) {
         case 3: return 1;
         case 7: return kol::kDevTools ? g_states_parent : 0;
-        case 2: case 4: case 5: case 6: case 9: case 12: return 11;
+        case 2: case 4: case 5: case 6: case 9: case 12: case 16: return 11;
         case 13: return 9;
         case 14: return 13;
         default: return 0;

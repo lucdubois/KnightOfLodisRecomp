@@ -5060,6 +5060,17 @@ mode = "thumb"
 addr = 0x08147A00
 mode = "thumb"
 
+# The shop's Hire has its own copy of that routine (block [0x02029CA4], every
+# field 4 bytes lower): its handler 0x0812F054 and redraw 0x0812F820, the
+# same two hooks.
+[[mod_function_hook]]
+addr = 0x0812F054
+mode = "thumb"
+
+[[mod_function_hook]]
+addr = 0x0812F820
+mode = "thumb"
+
 # The grid cursor drawn in the widened view's margins (src/kol_obj_cull.cpp,
 # cursor_window; asked 2026-12-08 with mouse control): the screen compares of
 # the two sprite builders, widened by the margins only while the cursor's own

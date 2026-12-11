@@ -3203,8 +3203,6 @@ std::uint16_t name_keys(std::uint16_t keys, const NameGrid& g, bool pressed) {
 // Deck types its buttons as keys). The hand's place is the game's own:
 // column, rows scrolled and row shown (one name entry routine for both
 // screens; the grid is 10 rows of 10, the last one shorter, see kNameEndCell).
-constexpr std::uint32_t kNameCol = usa_only(0x02029CA4u), kNameScroll = usa_only(0x02029CBEu),
-                        kNameShown = usa_only(0x02029CC2u);
 constexpr int kNameAllRows = 10;
 // The last row's places are its four characters, a blank, then END: the
 // game counts END as column 5 there (Right from it goes back to column 0).
@@ -3241,12 +3239,31 @@ std::uint16_t g_type_key = 0;
 // is given the character's cell as the hand's place (the hooks below), so
 // the game's own A adds that character (or takes END), and the name box's
 // redraw 0x08147A00 after it puts the place back. The hand never moves.
-constexpr std::uint32_t kNameBlockPtr = usa_only(0x0202DFF0u), kNameHandler = usa_only(0x08147300u),
-                        kNameRedraw = usa_only(0x08147A00u);
-constexpr std::uint32_t kNameBlockState = 0x3Cu;   // the handler's state (its jump table's index)
+// Two copies of the routine: New Game's (block [0x0202DFF0]) and the shop's
+// Hire (block [0x02029CA4], states/0334_hire_name), the same code with every
+// field of the block 4 bytes lower. The screen is the one whose handler ran
+// last.
+struct NameScreen {
+    std::uint32_t block_ptr, handler, redraw, shift;
+    const char* handler_id;
+    const char* redraw_id;
+};
+constexpr NameScreen kNameScreens[] = {
+    {usa_only(0x0202DFF0u), usa_only(0x08147300u), usa_only(0x08147A00u), 0u, "kol.name-type-cell",
+     "kol.name-type-back"},
+    {usa_only(0x02029CA4u), usa_only(0x0812F054u), usa_only(0x0812F820u), 4u, "kol.hire-type-cell",
+     "kol.hire-type-back"},
+};
+constexpr std::uint32_t kNameBlockState = 0x3Cu;   // the handler's state (its jump table's index), New Game's
 constexpr std::uint16_t kNameInputState = 4u;
 constexpr std::uint32_t kNameBlockCol = 0x60u, kNameBlockScroll = 0x64u + 0x16u, kNameBlockShown = 0x64u + 0x1Au;
-constexpr char kNameHandlerId[] = "kol.name-type-cell", kNameRedrawId[] = "kol.name-type-back";
+std::atomic<int> g_name_screen{0};   // the screen whose handler ran last
+const NameScreen& name_screen() { return kNameScreens[g_name_screen.load()]; }
+std::uint32_t name_block() {   // its block, 0 when none
+    const NameScreen& n = name_screen();
+    const std::uint32_t b = n.block_ptr ? bus_read_u32(n.block_ptr) : 0u;
+    return in_ewram(b) && in_ewram(b + 0x80u) ? b - n.shift : 0u;   // (as New Game's offsets)
+}
 std::atomic<int> g_type_cell{-1};   // the cell the next A types, -1 none
 bool g_type_moved = false;          // the hand's place given over, to put back
 std::uint16_t g_type_saved[3] = {};
@@ -3267,9 +3284,17 @@ void name_place_back(std::uint32_t block) {
     g_type_moved = false;
 }
 
-int on_name_handler(std::uint32_t, int, ArmCpuState*) {
-    const std::uint32_t block = bus_read_u32(kNameBlockPtr);
-    if (!in_ewram(block) || !in_ewram(block + 0x80u)) return 0;
+int on_name_handler_of(int screen) {
+    if (g_name_screen.load() != screen) {
+        if (g_type_moved) {
+            const std::uint32_t was = name_block();
+            if (was) name_place_back(was);
+            g_type_moved = false;
+        }
+        g_name_screen.store(screen);
+    }
+    const std::uint32_t block = name_block();
+    if (!block) return 0;
     const int cell = g_type_cell.load();
     if (cell < 0) {
         name_place_back(block);   // its A came to nothing (the name full): the hand back
@@ -3287,9 +3312,12 @@ int on_name_handler(std::uint32_t, int, ArmCpuState*) {
     return 0;
 }
 
+int on_name_handler(std::uint32_t, int, ArmCpuState*) { return on_name_handler_of(0); }
+int on_hire_handler(std::uint32_t, int, ArmCpuState*) { return on_name_handler_of(1); }
+
 int on_name_redraw(std::uint32_t, int, ArmCpuState*) {
-    const std::uint32_t block = bus_read_u32(kNameBlockPtr);
-    if (g_type_moved && in_ewram(block)) {
+    const std::uint32_t block = name_block();
+    if (g_type_moved && block) {
         name_place_back(block);
         g_type_cell.store(-1);   // typed
     }
@@ -3302,7 +3330,10 @@ void type_push(int op) {
 }
 
 int name_hand_cell() {   // the hand's place in the whole grid
-    const int row = bus_read_u8(kNameScroll) + bus_read_u8(kNameShown), col = bus_read_u8(kNameCol);
+    const std::uint32_t b = name_block();
+    if (!b) return 0;
+    const int row = bus_read_u8(b + kNameBlockScroll) + bus_read_u8(b + kNameBlockShown),
+              col = bus_read_u8(b + kNameBlockCol);
     return row * 10 + std::min(col, 9);
 }
 
@@ -3313,13 +3344,13 @@ bool name_typing(std::uint16_t* keys) {
     // Only once the name is truly being entered: the grid's handler in its
     // input state (4; 6 while the NAVI's "Enter name." is over the grid,
     // states/0333_name_dialog), so the keyboard is the game's until then.
-    const std::uint32_t block = kNameBlockPtr ? bus_read_u32(kNameBlockPtr) : 0u;
-    const bool allowed = kNameCol != 0u && g_type_keyboard_live && g_type_keyboard_live() && !menu_is_open() &&
-                         in_ewram(block) && bus_read_u16(block + kNameBlockState) == kNameInputState;
+    const std::uint32_t block = name_block();
+    const bool allowed = block != 0u && g_type_keyboard_live && g_type_keyboard_live() && !menu_is_open() &&
+                         bus_read_u16(block + kNameBlockState) == kNameInputState;
     // The grid seen with the hand at rest on a cell; while the hand slides
     // between rows (or the rows scroll) it is not, for a few polls.
-    const bool seen = allowed && name_grid(&g) && bus_read_u8(kNameShown) == g.row &&
-                      bus_read_u8(kNameScroll) + bus_read_u8(kNameShown) < kNameAllRows;
+    const bool seen = allowed && name_grid(&g) && bus_read_u8(block + kNameBlockShown) == g.row &&
+                      bus_read_u8(block + kNameBlockScroll) + bus_read_u8(block + kNameBlockShown) < kNameAllRows;
     static int gone = 0;
     gone = seen ? 0 : gone + 1;
     const bool up = seen || (allowed && g_type_up.load() && gone <= kNameTypeGrace);
@@ -5484,12 +5515,15 @@ void mouse_install() {
     if (!gba_mod_register_function_entry_plugin(kGlideId, kGlideStart, 1, &on_glide) ||
         !gba_mod_set_function_hook_enabled(kGlideId, 1))
         std::fprintf(stderr, "mouse: camera hold hook NOT installed\n");
-    if (kNameHandler != 0u &&
-        (!gba_mod_register_function_entry_plugin(kNameHandlerId, kNameHandler, 1, &on_name_handler) ||
-         !gba_mod_set_function_hook_enabled(kNameHandlerId, 1) ||
-         !gba_mod_register_function_entry_plugin(kNameRedrawId, kNameRedraw, 1, &on_name_redraw) ||
-         !gba_mod_set_function_hook_enabled(kNameRedrawId, 1)))
-        std::fprintf(stderr, "mouse: name typing hooks NOT installed\n");
+    for (int i = 0; i < 2; ++i) {
+        const NameScreen& n = kNameScreens[i];
+        if (n.handler == 0u) continue;
+        if (!gba_mod_register_function_entry_plugin(n.handler_id, n.handler, 1, i ? &on_hire_handler : &on_name_handler) ||
+            !gba_mod_set_function_hook_enabled(n.handler_id, 1) ||
+            !gba_mod_register_function_entry_plugin(n.redraw_id, n.redraw, 1, &on_name_redraw) ||
+            !gba_mod_set_function_hook_enabled(n.redraw_id, 1))
+            std::fprintf(stderr, "mouse: name typing hooks NOT installed (%s)\n", i ? "Hire" : "New Game");
+    }
 }
 
 }  // namespace kol

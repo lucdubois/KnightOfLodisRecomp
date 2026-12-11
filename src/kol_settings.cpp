@@ -41,12 +41,13 @@ constexpr int kCount = static_cast<int>(Setting::Count);
 // starts on: it only acts on lifted props. The new rain starts on: it only
 // acts where the scene is composed. V-Sync starts on (2026-12-03: players on
 // Windows saw tearing since the OpenGL switch); it only acts on a desktop.
-// Mouse control starts off (2026-12-08, asked).
+// Mouse control starts on (2026-12-11, asked; off since 12-08 before); never
+// on Android (setting_on).
 bool g_on[kCount] = {true, true, true, false, false, false, true, false, false, false,
                      false, false, false, false, false, false, false, false, true,
                      false, false, false, false, false, false, true, true, true, true,
                      false, false, false, false, false, true, true, true, false, false, true, true, true,
-                     false, false, false, true, false};
+                     false, false, false, true, true};
 // The layer switches are for the moment: never saved, never loaded.
 bool persisted(int i) {
     return i < static_cast<int>(Setting::DebugHideBG0) || i > static_cast<int>(Setting::DebugHideOBJ);
@@ -350,8 +351,9 @@ const char* const kLabels[kCount] = {"See-through move range",
 
 // enhancements.cfg's settings_version=: 2 since lifting went back into
 // Enhanced (2026-11-20); a file without it is older, and is moved to the new
-// Enhanced once if it was 1.1's Enhanced exactly.
-constexpr int kSettingsVersion = 2;
+// Enhanced once if it was 1.1's Enhanced exactly. 3 since 1.4 (2026-12-11):
+// a view 270 lines high is moved to Enhanced's size once.
+constexpr int kSettingsVersion = 3;
 
 std::string cfg_path() { return g_dir.empty() ? std::string() : g_dir + "/enhancements.cfg"; }
 
@@ -1005,6 +1007,9 @@ bool setting_on(Setting s) {
     // fixed on: it is the players' only way to make states).
     if (s == Setting::DebugNumberedStates) return true;
     if (s == Setting::AnalogCursor && g_net_match.load(std::memory_order_relaxed)) return false;
+#if defined(__ANDROID__)
+    if (s == Setting::MouseControl) return false;   // desktop only (no row there either)
+#endif
     // A public build (kol_dev.h): every debug setting off, whatever an old
     // enhancements.cfg says. Not No Random Battles: a Cheats row since 10-21.
     if constexpr (!kol::kDevTools)
@@ -1234,6 +1239,20 @@ void settings_init(const char* dir, unsigned widescreen_width,
             g_on[static_cast<int>(Setting::LiftProps)] = true;
             g_on[static_cast<int>(Setting::LiftWalls)] = true;
             std::fprintf(stderr, "settings: 1.1's Enhanced moved to today's (Lifted Props and Walls on)\n");
+        }
+        save();   // (the version, whichever way)
+    }
+    // Settings saved before version 3 (1.4) with the view at its largest, 270
+    // lines (480x270, the Deck's 432x270), go back to Enhanced's size for the
+    // shape once (asked 2026-12-11): saved with the version, so a player who
+    // picks 270 again keeps it.
+    if (g_file_version >= 0 && g_file_version < 3) {
+        if (g_widescreen_height >= 270u) {
+            const unsigned c = preset_width_choice(kPresets[0]);
+            std::fprintf(stderr, "settings: view %ux%u moved to %ux%u (once, for 1.4)\n", g_widescreen_width,
+                         g_widescreen_height, g_choices[c].width, g_choices[c].height);
+            g_widescreen_width = g_choices[c].width;
+            g_widescreen_height = g_choices[c].height;
         }
         save();   // (the version, whichever way)
     }

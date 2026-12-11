@@ -27320,3 +27320,41 @@ On the world map the pointer comes back on the game's sword: the mouse move
 that ends the hiding is not the sword's, it only sets the pointer on the
 sword's tip (`g_pointer_back_warp` -> the existing `warp_to_world_sword`), and
 the next moves carry the sword from there.
+
+### Typing in the shop's Hire too (2026-12-11)
+
+states/0334_hire_name.state (the shop's Hire, a new member's name): the
+grid looked the same, but nothing typed. The shop has its own copy of the
+name routine: handler 0x0812F054, block [0x02029CA4] (0x02008538 there),
+every field 4 bytes lower than New Game's (state +0x38, column +0x5C, rows
++0x76 / +0x7A, name +0x4A, length +0x30), same character table 0x086137FC,
+same END rule, width check 0x0801993C, its name box redrawn by 0x0812F820.
+Found by pressing Right / Down through an input replay and comparing EWRAM,
+then a write watch on the column (pc 0x0812F25C). kol_mouse's typing now
+has a table of the two screens (`kNameScreens`); the screen is the one
+whose handler ran last, its block read as New Game's offsets (block - 4).
+Two more hooks in game.toml (64 matched). Checked headless (`--window` is
+needed: the key filter runs only with a window): "Kyle9!z" on Hire and on
+New Game give the same character codes, the hand stays put; "Kylex",
+Backspace, Enter on Hire reaches "Is the name "Kyle" OK?" with typing off.
+
+### Options > Enhancements > Controls; Mouse Control on by default (2026-12-11)
+
+Gameplay's first four rows (Swap Face Buttons, Analog Cursor, Mouse
+Control, Rumble) are a page of their own, Controls (page 16, kControls,
+before Gameplay; Back returns to Enhancements). Not on the 3DS, whose
+Gameplay page has none of them. Mouse Control now starts on (its default in
+g_on); a file that already says mouse_control=0 keeps it off. On Android it
+has no row and `setting_on` answers off whatever the file says. Both render
+invariants unchanged (66e13ab2 / 9054c456) with it on.
+
+### 1.4 moves a 270-line view back to Enhanced's size, once (2026-12-11)
+
+kSettingsVersion 3: settings saved by an earlier version with the view 270
+lines high (480x270; the Deck's 432x270) are moved at the first start to
+Enhanced's size for the shape (`preset_width_choice(kPresets[0])`: 384x216
+at 16:9, 320x200 on the Deck), and saved with the version, so choosing 270
+again is kept. Checked in player mode on a copy of the dev folder's
+settings: version 2 at 480x270 -> 384x216 and settings_version=3; the next
+start keeps 384x216; 480x270 written back at version 3 stays 480x270.
+Fresh installs (no file) are untouched.
