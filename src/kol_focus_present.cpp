@@ -279,6 +279,7 @@ int focus_provider(const std::uint8_t* layers, int w, int h, std::uint8_t* blur)
             if (g_face.size() == pixels) put(".face", g_face.data(), pixels);
             if (g_modeled.size() == pixels) put(".model", g_modeled.data(), pixels);
             if (g_lift.size() == pixels) put(".lift", g_lift.data(), pixels);   // lifted: its patch + 1
+            if (g_lift_copy.size() == pixels) put(".copy", g_lift_copy.data(), pixels);   // copied onto a card: its patch + 1
             if (g_back_kind.size() == pixels) put(".back", g_back_kind.data(), pixels);   // the kind behind
             if (g_back_xz.size() == pixels) put(".bxz", g_back_xz.data(), pixels * 4);   // ... its depth (X + Z), int32
             if (g_back_y.size() == pixels) put(".by", g_back_y.data(), pixels * 4);       // ... and height, int32

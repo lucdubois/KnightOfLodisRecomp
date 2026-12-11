@@ -734,14 +734,19 @@ void torch_tint(std::uint8_t* px, const kol::ScenePixels& sp, unsigned g, unsign
     // flame's body colour; then less amber with the flame made fully yellow (green
     // 0.74 -> 0.92 of red, 1.08 -> 1.27 of 1.38: lit, the pink-grey stone read peach
     // beside a yellow flame; mine, the ask was the fire).
+    // 9: turquoise (map 109's fire pots, Thor state 0324: the user saw turquoise and
+    // blue there; the art's flames are all turquoise, (140, 231, 206), the blue was the
+    // pots' light), the art flame's body colour.
     static constexpr float kTint[kol::kHueCount][3] = {{1.0f, 0.5f, 0.12f}, {0.15f, 0.45f, 1.0f}, {0.85f, 0.72f, 0.45f},
                                                        {0.55f, 0.7f, 0.95f}, {1.0f, 0.28f, 0.05f},
                                                        {0.3733f, 0.7933f, 0.2833f}, {0.925f, 0.61f, 0.285f},
-                                                       {1.0f, 0.35f, 0.8f}, {1.0f, 0.92f, 0.2f}};
+                                                       {1.0f, 0.35f, 0.8f}, {1.0f, 0.92f, 0.2f},
+                                                       {0.3f, 0.92f, 0.55f}};
     static constexpr float kHue[kol::kHueCount][3] = {{1.45f, 0.78f, 0.28f}, {0.35f, 0.8f, 1.6f}, {1.15f, 1.0f, 0.78f},
                                                       {0.85f, 0.97f, 1.2f}, {1.5f, 0.55f, 0.18f},
                                                       {0.65f, 1.22f, 0.53f}, {1.3f, 0.89f, 0.53f},
-                                                      {1.45f, 0.62f, 1.2f}, {1.38f, 1.27f, 0.33f}};
+                                                      {1.45f, 0.62f, 1.2f}, {1.38f, 1.27f, 0.33f},
+                                                      {0.5f, 1.4f, 0.85f}};
     // The green's saturation, further: its rows pulled toward their own
     // mean (KOL_GREEN_SAT=<0..1>, mockups; 1 the table's).
     static float kTintGreen[3], kHueGreen[3];
@@ -1233,7 +1238,16 @@ void effect_texel(const kol::ScenePixels::SpriteBlock& b, float x, float y, floa
         // (1, 0.96, 0.6)) turned to the yellow of the body, green at 0.88 of red or more.
         static const float kYellow[5][3] = {{0.34f, 0.3f, 0.0f}, {0.86f, 0.78f, 0.04f}, {0.98f, 0.91f, 0.12f},
                                             {1.0f, 0.96f, 0.28f}, {1.0f, 0.99f, 0.6f}};
-        const auto& ramp = b.fx_palette == 5 ? kYellow : b.fx_palette == 4 ? kPink : b.fx_palette == 3 ? kBlue :
+        // Turquoise (fx_palette 6): map 109's fire pots, after their art's flame ((82, 165,
+        // 156), (140, 231, 206), (214, 255, 247): hue 164-168). Not the art's values: on
+        // the picture the flame is about 1.5x the ramp (the pot's own light, and the lit
+        // stone behind showing through), and at the art's colours green and blue both
+        // clipped, a cyan-white flame at hue 180. Darker, blue well under green: the
+        // picture's flame measures 157-173.
+        static const float kTurquoise[5][3] = {{0.0f, 0.16f, 0.1f}, {0.07f, 0.36f, 0.24f}, {0.16f, 0.52f, 0.32f},
+                                               {0.27f, 0.66f, 0.4f}, {0.4f, 0.74f, 0.46f}};
+        const auto& ramp = b.fx_palette == 6 ? kTurquoise :
+                           b.fx_palette == 5 ? kYellow : b.fx_palette == 4 ? kPink : b.fx_palette == 3 ? kBlue :
                            b.fx_palette == 2 ? kGreen : b.fx_palette == 1 ? kDeep : kRamp;
         const float r = std::min(3.999f, f * 4.6f);
         const int i = static_cast<int>(r);
@@ -5068,6 +5082,16 @@ void warp_places(WarpFrame& wf) {
                 if (lift[k] && lift[k] <= sp.block_count &&
                     (sp.blocks[lift[k] - 1].prop || sp.blocks[lift[k] - 1].surface) && !(sp.rope_air && sp.rope_air[k]))
                     g_prop_lift[k] = 1;
+            // And the scene's pixels copied onto a prop's card (a spire's V, a statue's
+            // pedestal: kol_focus g_lift_copy): they stay in the scene at the card's place,
+            // and in a run with the terrain beside them one of their rows drew over the
+            // card, a dark line across the gargoyle's pedestal on map 109 (Thor state
+            // 0327; it came and went with the camera). As a prop's hidden ground they
+            // are their own runs, drawn before the card. KOL_PERSP_COPY_IN_RUNS=1: as before.
+            static const bool copy_in_runs = std::getenv("KOL_PERSP_COPY_IN_RUNS") != nullptr;
+            if (!copy_in_runs && sp.lift_copy)
+                for (std::size_t k = 0; k < pixels; ++k)
+                    if (sp.lift_copy[k]) g_prop_lift[k] = 1;
         }
     }
     const bool trimmed = w > view_w;
@@ -5507,26 +5531,41 @@ void fill_card(const CardFill& cf, int bi) {
         // KOL_PROP_FOOT_SQUARE=1: by the square's foot always, as before.
         static const bool foot_square = std::getenv("KOL_PROP_FOOT_SQUARE") != nullptr;
         if (b.prop && !foot_square && lift && lamp_light(sp, foot_k) == 0u) {
-            int low = -1;
-            for (int j = b.h - 1; j >= 0 && low < 0; --j)
-                for (int i = 0; i < b.w; ++i) {
-                    const int px = b.sx + i, py = b.sy + j;
-                    if (px >= 0 && py >= 0 && px < w && py < h && lift[static_cast<std::size_t>(py) * w + px] == bi + 1) {
-                        low = j;
-                        break;
+            // The brightest of a block's lowest three lifted rows.
+            auto lowest_lit = [&](int bj, unsigned* best, std::size_t* best_k) {
+                const auto& c = sp.blocks[bj];
+                int low = -1;
+                for (int j = c.h - 1; j >= 0 && low < 0; --j)
+                    for (int i = 0; i < c.w; ++i) {
+                        const int px = c.sx + i, py = c.sy + j;
+                        if (px >= 0 && py >= 0 && px < w && py < h && lift[static_cast<std::size_t>(py) * w + px] == bj + 1) {
+                            low = j;
+                            break;
+                        }
                     }
-                }
+                for (int j = std::max(0, low - 2); low >= 0 && j <= low; ++j)
+                    for (int i = 0; i < c.w; ++i) {
+                        const int px = c.sx + i, py = c.sy + j;
+                        if (px < 0 || py < 0 || px >= w || py >= h) continue;
+                        const std::size_t k = static_cast<std::size_t>(py) * w + px;
+                        if (lift[k] != bj + 1) continue;
+                        const unsigned g = lamp_light(sp, k);
+                        if (g > *best || *best_k == foot_k) { *best = g; *best_k = k; }
+                    }
+            };
             unsigned best = 0u;
             std::size_t best_k = foot_k;
-            for (int j = std::max(0, low - 2); low >= 0 && j <= low; ++j)
-                for (int i = 0; i < b.w; ++i) {
-                    const int px = b.sx + i, py = b.sy + j;
-                    if (px < 0 || py < 0 || px >= w || py >= h) continue;
-                    const std::size_t k = static_cast<std::size_t>(py) * w + px;
-                    if (lift[k] != bi + 1) continue;
-                    const unsigned g = lamp_light(sp, k);
-                    if (g > best || best_k == foot_k) { best = g; best_k = k; }
-                }
+            lowest_lit(bi, &best, &best_k);
+            // A prop taller than a square is several blocks at one place: they take one light,
+            // the brightest any of them finds. Alone, a block of only copied pixels (a statue's
+            // BG0 pedestal under its BG1 body, map 109's gargoyle at 4,4, Thor state 0326)
+            // found none and stayed dark under a lit body, a bar across the statue where the
+            // squares meet. KOL_PROP_BLOCKS_OWN_LIGHT=1: each its own, as before.
+            static const bool own_light = std::getenv("KOL_PROP_BLOCKS_OWN_LIGHT") != nullptr;
+            if (!own_light)
+                for (int bj = 0; bj < sp.block_count; ++bj)
+                    if (bj != bi && sp.blocks[bj].prop && sp.blocks[bj].xz == b.xz && sp.blocks[bj].y == b.y)
+                        lowest_lit(bj, &best, &best_k);
             foot_k = best_k;
         }
         if (!card) foot_g = with_fire(lamp_light(sp, foot_k));   // (a unit on a card: the card's own)

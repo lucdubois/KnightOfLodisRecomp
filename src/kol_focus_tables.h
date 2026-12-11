@@ -441,6 +441,10 @@ constexpr const char* kGargoyle111[] = {
 constexpr DrawnCutout kDrawnCutouts[] = {
     {110, 86, -16, 0, kGargoyle110, rows_of(kGargoyle110), -1, -1, true},
     {111, 86, -16, 0, kGargoyle111, rows_of(kGargoyle111), -1, -1, true},
+    // Map 109's four (Thor state 0324), both ways round on one map: by cell, 10,5 as
+    // 110's (byte 0x0B), the three others as 111's (byte 0x09).
+    {109, 86, -16, 0, kGargoyle110, rows_of(kGargoyle110), 10, 5, true},
+    {109, 86, -16, 0, kGargoyle111, rows_of(kGargoyle111), -1, -1, true},
     {34, 46, -8, 1, kTrunk34, rows_of(kTrunk34)},
     {12, 40, -13, 3, kTree12, rows_of(kTree12)},
     // Map 17's (JA, 18,0: the user asked for it to match the drawn one): its
@@ -990,6 +994,9 @@ constexpr DarkMap kDarkMaps[] = {
     // 110, the ruin with the pit and the yellow fire pots (Thor state 0323): in darkness as
     // 111 (asked 2026-12-11, with its hanging light, kCeilingLamps), the same three values.
     {110, 0.4f, 3.0f, 1.6f},
+    // 109, the third of these ruins (terraces down to a corner, turquoise fire pots; Thor
+    // state 0324): the same, asked the same day.
+    {109, 0.4f, 3.0f, 1.6f},
 };
 // A dark map's pool of faint light over where its people are (ScenePixels
 // pool_*): within an ellipse on the floor the darkness is at least `level`,
@@ -1284,6 +1291,18 @@ constexpr CeilingLamp kCeilingLamps[] = {
     // light up to the grid's last row and showed the map's edge as a line; at 320 it
     // takes none.
     {110, 368.0f, 368.0f, 176.0f, 320.0f, 0.8f, 3, true, -1.0f, false, false, 1.0f},
+    // 109, the third ruin, dark as the two others: asked 2026-12-11 on Thor state 0324 for
+    // a chandelier light over the middle. Over cell 7,7 (the 15x15 map's middle, floor 9),
+    // 128 over it as 111's, and 110's light otherwise (reach 320, feathered: the user's pick
+    // there). Hung at the terraces' level or the walls' top (Y 368, 448) it barely reached
+    // these floors, which go down to 3 (shots/map109/lamp_heights.png); the terraces above
+    // it (20 and more, the map's back and left) take none on their tops, the door's light
+    // is there. Power 0.3, not 110's 0.8: the user found 0.8 too bright on the renders
+    // and picked 0.3 of the sheet (shots/map109/lamp_power.png: none, 0.2, 0.3, 0.45,
+    // 0.6, 0.8). 110's hangs over a pit, the nearest floors far from it; here they are
+    // right under it. On a dark map the light is compressed by the lamp gain: 0.3 still
+    // gives half of what 0.8 does.
+    {109, 240.0f, 272.0f, 240.0f, 320.0f, 0.3f, 3, true, -1.0f, false, false, 1.0f},
     // 63, the night camp (states/thor/0039; the user asked for no light but a
     // faint cold moonlight and the fire's light, then for full darkness
     // except the moon and the fire, then for the
@@ -1450,6 +1469,11 @@ constexpr DoorLight kDoorLights[] = {
     // long on the steps as the first door's on its flat floor. Deeper
     // (reach 520, 1.0) is on shots/map111/stair_door_options.png.
     {111, 272.0f, 318.0f, 0.0f, 0.0f, 1.0f, 360.0f, 0.8f, 40.0f, 96.0f, 0.8f, 2.0f},
+    // 109: a door light at cell 0,9 (asked 2026-12-11 on Thor state 0324). The west wall
+    // (28) opens there on rows 8-10 (floor 20): the west edge (X 0), those three tiles
+    // wide (Z 256-352), 62 over the floor, the light going in (+X) over the top terrace,
+    // with map 111's first door's values (map 55's, the user's picks there).
+    {109, 0.0f, 382.0f, 304.0f, 1.0f, 0.0f, 360.0f, 0.8f, 40.0f, 96.0f, 0.3f, 2.0f},
 };
 // Maps whose ground past the field is a floor at `height` (see the drawn
 // heights' pass: map 63).
@@ -2030,5 +2054,11 @@ constexpr MapFlame kMapFlames[] = {
     // row 20 under the stored top's at 6,4). No light of their own: the pots are lamps.
     {110, 208.0f, 214.0f, 144.0f, 22, 0.5f, 0.9f, 5, 8}, {110, 48.0f, 326.0f, 176.0f, 22, 0.5f, 0.9f, 5, 8},
     {110, 688.0f, 150.0f, 48.0f, 22, 0.5f, 0.9f, 5, 8},
+    // 109, its four fire pots (record 76: cells 8,4 and 12,4 stored 20, 9,13 stored 12,
+    // 14,10 stored 8; Thor state 0324, asked 2026-12-11 for the pots' Special Effects
+    // fire): turquoise (palette 6), as the art's flame on all four. Foot and size as
+    // 110's (the same urn).
+    {109, 272.0f, 294.0f, 144.0f, 22, 0.5f, 0.9f, 6, 8}, {109, 400.0f, 294.0f, 144.0f, 22, 0.5f, 0.9f, 6, 8},
+    {109, 304.0f, 166.0f, 432.0f, 22, 0.5f, 0.9f, 6, 8}, {109, 464.0f, 102.0f, 336.0f, 22, 0.5f, 0.9f, 6, 8},
 };
 }  // namespace kol_focus_detail

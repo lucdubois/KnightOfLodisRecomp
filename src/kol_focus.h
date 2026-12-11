@@ -43,9 +43,9 @@ enum SkyRamp : int { kSkyGame = 0, kSkyGrey = 1, kSkyDusk = 2, kSkyBlack = 3, kS
 // green, map 83's torches (their flames are green in the art); the lantern,
 // halfway from the torches' orange to the warm daylight (map 52's lanterns);
 // the pink, map 111's fire pots (their flames are pink in the art); the yellow,
-// map 110's (yellow in the art).
+// map 110's (yellow in the art); the turquoise, map 109's (turquoise in the art).
 enum LampHue : std::uint8_t { kHueOrange, kHueBlue, kHueDaylight, kHueSkylight, kHueEmbers, kHueGreen, kHueLantern, kHuePink,
-                              kHueYellow, kHueCount };
+                              kHueYellow, kHueTurquoise, kHueCount };
 // A light of this frame in the world (torches, flames, pots, a map's
 // lamps carried by its units), for what is lit in the air (kol_rain).
 // `hue` as torch_tint's: 0 orange, 1 blue, 2 warm daylight, 3 cool skylight
@@ -267,7 +267,7 @@ struct ScenePixels {
         bool fx_over = false;
         float fx_heat = 1.0f;   // a fire's heat: under 1 less of it white-hot, more orange
         float fx_width = 1.0f;  // a fire's width (1: 32 px across at its foot)
-        int fx_palette = 0;     // a fire's colours: 0 the burning town's, 1 deeper (a campfire on lit ground), 2 green (map 83's torches), 3 blue (map 56's stands, map 51's pots), 4 pink (map 111's pots), 5 yellow (map 110's pots)
+        int fx_palette = 0;     // a fire's colours: 0 the burning town's, 1 deeper (a campfire on lit ground), 2 green (map 83's torches), 3 blue (map 56's stands, map 51's pots), 4 pink (map 111's pots), 5 yellow (map 110's pots), 6 turquoise (map 109's pots)
         // (effect 3, a fall's vapor: fx_seed its fall, fx_cx and fx_top the scene
         // pixel of the world's screen origin, so a texel reads FallVapor by world.)
     };

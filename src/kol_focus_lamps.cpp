@@ -130,8 +130,9 @@ void SceneBuild::gather_lamps() {
                 // 2026-12-11, with the map dark, asked for the light coming from the statue
                 // removed (Thor state 0318: it lit the pillar by the cursor blue).
                 static const bool flameless_lit = std::getenv("KOL_FLAMELESS_STATUE_LIT") != nullptr;
-                // Map 110's two (4,2 and 13,2) are the same flameless statue (Thor state 0323).
-                if (rec == 86 && !flameless_lit && (map == 88 || map == 110 || map == 111)) continue;
+                // Map 110's two (4,2 and 13,2) are the same flameless statue (Thor state 0323),
+                // and map 109's four (4,4, 10,5, 4,12 and 13,13; Thor state 0324).
+                if (rec == 86 && !flameless_lit && (map == 88 || map == 109 || map == 110 || map == 111)) continue;
                 const int top = raw_cell(cx, cy, nullptr);
                 if (top < 0) continue;
                 top_all = std::max(top_all, top);
@@ -145,7 +146,10 @@ void SceneBuild::gather_lamps() {
                 static const bool pots_blue = std::getenv("KOL_POTS_ALL_BLUE") != nullptr;
                 // (Map 110's burn yellow in the art, their Special Effects flame made
                 // yellow as asked, Thor state 0323: their light the same.)
-                const std::uint8_t hue = rec == 76 && map == 110 && !pots_blue ? kol::kHueYellow
+                // (Map 109's burn turquoise in the art, Thor state 0324: under the blue light
+                // the user took some of the flames for blue. Their light turquoise too.)
+                const std::uint8_t hue = rec == 76 && map == 109 && !pots_blue ? kol::kHueTurquoise
+                                       : rec == 76 && map == 110 && !pots_blue ? kol::kHueYellow
                                        : rec == 76 && map == 111 && !pots_blue ? kol::kHuePink
                                        : rec == 86 || rec == 76 || stand56 ? kol::kHueBlue : kol::kHueOrange;
                 // A fire pot's light reaches the map's kDarkMaps pot_reach (x the
@@ -160,7 +164,15 @@ void SceneBuild::gather_lamps() {
                 // statue and the pit's rim and reaches the units behind
                 // (asked 2026-10-15). KOL_STATUE_LAMP_RISE=<units>.
                 static const float statue_rise = kol::env_num("KOL_STATUE_LAMP_RISE", 32.0f);
-                const float rise_y = rec == 86 && pot ? statue_rise : 0.0f;
+                // Map 109's pots light from 32 higher, in their flame (Thor state 0325, the
+                // user's pick H+B of shots/map109/units_bright.png, with the units taking 70%
+                // of the lamps' light: unit_card_lamp_light): from the bowl, 8 under the
+                // terrace the units stood on, the terrace took none of it while the units on
+                // it took it in full, glowing on a dark floor (1.9x it; now 0.8x).
+                // KOL_POT_LAMP_RISE=<units>: every pot's rise (mockups; 0 = as before).
+                static const float pot_rise = kol::env_num("KOL_POT_LAMP_RISE", -1.0f);
+                const float pot_rise_map = pot_rise >= 0.0f ? pot_rise : map == 109 ? 32.0f : 0.0f;
+                const float rise_y = rec == 86 && pot ? statue_rise : rec == 76 ? pot_rise_map : 0.0f;
                 lamps.push_back({32.0f * cx + 16.0f, 16.0f * top - 8.0f + rise_y, 32.0f * cy + 16.0f, flick, hue,
                                  glow_reach() * (pot ? pot_reach : 1.0f)});
                 // (Map 56's torch stands too: the user, 2026-11-16, asked for the torches

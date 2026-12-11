@@ -1226,7 +1226,23 @@ PropLift lift_props(const std::uint8_t* layers, int w, int h, bool props_on, int
                     blk.shade_row = card_shade_row(X, Z, p.y, foot_row);
                     if (blk.shade_row < 1.0e8f) blk.shade_k = 1.0f - shadow_strength();
                 }
-                if (!p.flame) prop_base_params(&blk.base_rows, &blk.base_dark, &blk.base_raise);
+                // A statue's box pedestal (g_box_foot, maps 109-111): the foot shade, 14 rows
+                // of the 16-row box, read as a band across it (map 109, Thor state 0327); the
+                // user wants the shade kept (it grounds the statues). Trying values:
+                // KOL_BOX_FOOT_ROWS / _DARK / _RAISE (unset: the props' own).
+                if (!p.flame) {
+                    prop_base_params(&blk.base_rows, &blk.base_dark, &blk.base_raise);
+                    const bool box_foot = p.cell >= 0 && static_cast<std::size_t>(p.cell) < g_box_foot.size() &&
+                                          g_box_foot[p.cell];
+                    if (box_foot && blk.base_rows > 0.0f) {
+                        static const float br = kol::env_num("KOL_BOX_FOOT_ROWS", -1.0f);
+                        static const float bd = kol::env_num("KOL_BOX_FOOT_DARK", -1.0f);
+                        static const float bu = kol::env_num("KOL_BOX_FOOT_RAISE", -1.0f);
+                        if (br >= 0.0f) blk.base_rows = br;
+                        if (bd >= 0.0f) blk.base_dark = bd;
+                        if (bu >= 0.0f) blk.base_raise = bu;
+                    }
+                }
                 blk.foot_row = static_cast<float>(p.xz) / 4.0f - static_cast<float>(p.y) / 2.0f + ky + oy;
                 {
                     // A plant sways (kol_perspective): by the cell that

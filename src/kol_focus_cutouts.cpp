@@ -136,6 +136,7 @@ void SceneBuild::cutouts() {
     cut_of.assign(pixels, -1);
     g_spire_past.assign(static_cast<std::size_t>(kGridSide) * kGridSide, 0);
     g_card_bend.assign(static_cast<std::size_t>(kGridSide) * kGridSide, CardBend{});
+    g_box_foot.assign(static_cast<std::size_t>(kGridSide) * kGridSide, 0);
     g_pine_tip.assign(static_cast<std::size_t>(kGridSide) * kGridSide, {INT_MIN, 0});
     g_spire_v.assign(pixels, 0);
     g_no_wall_lift.assign(pixels, 0);
@@ -367,6 +368,7 @@ void SceneBuild::cutouts() {
                     }
                     if (v_drawn) {
                         g_card_bend[gi(cx, cy)] = {sx, 32};
+                        if (drawn_v) g_box_foot[gi(cx, cy)] = 1;
                         const int vy = y1 - 8;   // the side corners' row
                         for (int py = std::max(0, vy); py < std::min(h, vy + 8); ++py) {
                             const int half2 = 32 - 4 * (py - vy);   // twice the V's half width on this row

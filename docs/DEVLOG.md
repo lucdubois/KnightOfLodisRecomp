@@ -27007,3 +27007,143 @@ Checked: state 0323 at rest and one camera tilt, before beside now
 0322 byte for byte unchanged; both render invariants hold. Not seen on the
 Thor, whose screen is what showed the orange: the Mac's numbers say
 yellow, the device has the last word.
+
+## Map 109: the third ruin, dark, turquoise fire, a chandelier and a door (2026-12-11)
+
+Thor state 0324 (map 109, 15x15, the tileset of 110 and 111; terraces from
+28 at the back left down to 3 at the front right). Asked for the same
+treatment as the two others: the room dark, the statues fixed, the pots'
+fire as a Special Effect, a chandelier light over the middle, a door light
+at cell 0,9. The user first set the heights on the Thor: the four statue
+cells at their floor (4,4 and 4,12 at 16, 10,5 at 10, 13,13 at 3), the four
+pot cells 3 under stored (8,4 and 12,4 at 17, 9,13 at 9, 14,10 at 5).
+
+**Turquoise or blue?** The user saw some pots turquoise and others blue and
+doubted their eyes. On the flat frame all four art flames are the same
+three colours, (82, 165, 156), (140, 231, 206), (214, 255, 247): turquoise,
+hue 164-168. The blue was ours: the pots' light, record 76's default.
+
+**Dark.** `indoor 109` and `kDarkMaps {109, 0.4, 3, 1.6}`, as 110 and 111.
+
+**Statues.** Record 86 at 4,4, 4,12, 13,13 (byte 0x09, facing as map 111's)
+and 10,5 (byte 0x0B, as map 110's): `kDrawnCutouts` by cell, the two masks
+already there. Unlit, as on the two other maps.
+
+**Pots.** Four `kMapFlames` entries, palette 6 (`kTurquoise`), and their
+light `kHueTurquoise` (a tenth hue: rows in torch_tint's kTint and kHue and
+in kol_rain's kLampRgb). Getting the colour took four tries:
+
+- The art's own colours in the ramp gave a cyan-white flame, hue 180. On
+  the picture a flame is about 1.5x its ramp: the pot's own light, and the
+  lit stone behind it showing through (the stone here is blue). Green and
+  blue both clipped at 255.
+- So the ramp is darker than the art with blue well under green, and the
+  light's rows have less blue than the art flame (on this blue stone the
+  art's hue came out cyan-blue). Measured on the picture: the flames' bright
+  pixels at hue 157-173, the art's 164-168.
+- Yellow never showed this: red and green clipping together stay yellow.
+  A new flame colour between two channels needs the measurement.
+
+**Chandelier.** Over cell 7,7 (floor 9), 128 over it (Y 272), map 110's
+light otherwise (cool white 0.8, reach 320, feathered). Tried at Y 368 and
+at the walls' top (448): at 320 of reach it barely touched these low floors
+(shots/map109/lamp_heights.png). At 272 the terraces above the lamp (20 and
+more, back and left) take nothing on their tops: the door's light is there.
+The height is mine; the sheet has the others.
+
+At map 110's power (0.8) the user found it too bright on the renders and
+picked **0.3** (shots/map109/lamp_power.png: none, 0.2, 0.3, 0.45, 0.6,
+0.8). Map 110's lamp hangs over a pit, the nearest floors far from it; this
+one has floors right under it. On a dark map the lamp gain compresses the
+scale: the middle of the picture measured 68 of 255 without the lamp, 90 at
+0.3, 99 at 0.45, 106 at 0.6, 112 at 0.8, so 0.3 still gives half of what
+0.8 does.
+
+**Door.** At cell 0,9 the west wall (28) is open on rows 8-10 (floor 20): a
+door light on the west edge, three tiles wide, 62 over the floor, going in
+(+X), with map 111's first door's values. Its shadows' slope stays 0.3: the
+terrace in front of it is flat for four cells.
+
+Checked at 384x216 with the Thor's settings and heights: state 0324 at rest
+and three camera tilts (shots/map109/cameras.png, before_after.png), the
+viewer on the door, the middle and the low corner (door_and_statues.png:
+all four statues whole), flame against the art (flame_vs_art.png). Maps 110
+and 111 (states 0323, 0322) byte for byte unchanged. Both render invariants
+hold. Cost unmeasured; not seen on the Thor. No unit stands near the door
+in this state, so the door's unit shadows were not seen on this map. A few
+coloured specks in the viewer near 13,13 are the viewer's (they are there
+with the cut-outs off).
+
+### The units glowed beside the pots
+
+Thor state 0325 (map 109, the party on the back terrace at height 20): the
+user asked whether the units were too bright. Measured, yes: 89% of
+daylight in a room at 40%, 1.9x the floor at their feet. Neither the
+chandelier nor the door: the pots at 8,4 and 12,4. A pot's light sits 8
+under its stored top, the bowl; there that is 8 under the terrace the units
+stand on, so the terrace took none of it while the units' upright cards
+took it in full (capped at the dark map's full light).
+
+Options on shots/map109/units_bright.png: the units taking 70% or 50% of
+the lamps' light (`KOL_UNIT_LAMP_SCALE`, a mockup switch), the pots' light
+16 or 32 higher (`KOL_POT_LAMP_RISE`), both. The user picked G (16
+higher), then changed to **H+B: the pots' light 32 higher, in the flame,
+and the units taking 70% of the lamps' light**. The terrace is lit with
+them, and the units come out a little under their floor (0.8x; 98 against
+122). Map 109 only, both: on 110 and 111 the same rise lights more of
+their floors (shots/map109/pot_rise_on_110_111.png), not asked.
+
+Checked: state 0325 is the pick's render byte for byte; maps 110 and 111
+unchanged; both render invariants hold.
+
+### A bar across the gargoyle
+
+Thor state 0326 (map 109, the cursor in front of the statue at 4,4): the
+statue lit with a horizontal bar, the body lit and the pedestal dark under
+it. The statue is 48 rows tall, more than an atlas square: two blocks at
+one place, the body's (lifted BG1) and the pedestal's (BG0 copied onto
+the card, g_lift_copy). A prop takes the light at its square's foot, and
+where no lamp reaches that pixel, the brightest of its own lowest three
+lifted rows. The pedestal's block has no lifted pixels, only copied ones,
+so it found nothing and stayed at the darkness; the body's found the
+pots' light. (It showed once the pots' light was raised: before, the body
+took little more than the pedestal.)
+
+Now the blocks of a prop at one place take one light, the brightest any of
+them finds (kol_perspective, the foot light; `KOL_PROP_BLOCKS_OWN_LIGHT=1`
+old). shots/map109/statue_bar.png. Checked against the old rule: states
+0322, 0317 (map 111), 0287, 0194 (map 56), 0176 (map 52) byte for byte
+the same; map 110's 0323 changes 1322 pixels, a tall lifted piece by its
+pit taking one light too (statue_bar_map110_change.png). Both render
+invariants hold.
+
+### And a second bar: a row of the pedestal drawn over the card
+
+Seen again on state 0327 (statue 4,4, the cursor two cells in front): a
+dark line across the gargoyle's pedestal, gone with the cursor beside it.
+
+First taken for the props' foot shade (`prop_base_light`, 14 rows of the
+16-row box). Skipping it on the box pedestals removed a band, but the user
+turned that down: the statues looked less grounded. A shade fading over the
+whole box (16 rows, no raise) still showed the line, so that was not it
+either. The box pedestals keep values of their own for trying
+(`KOL_BOX_FOOT_ROWS`, `_DARK`, `_RAISE`, unset: the props' 10 / 0.5 / 4);
+nothing changed by default. shots/map109/box_foot_choices.png.
+
+The line was a single row (present row 107 at 384x216). It was there with
+AO and shadows off, it was not in the scene's art, and in the mesh-kind view
+it was upright terrain. The pedestal is BG0 copied onto the statue's card
+(`g_lift_copy`), and those pixels stay in the scene at the card's place
+(depth 288, height 256 for every row). In the mesh they ran on with the
+box's face beside them. At the card's foot row such a strip drew over the
+card; which row, if any, depends on the camera, hence the cursor. Now the
+copied pixels are the prop's hidden ground (`g_prop_lift`, kol_perspective):
+their own runs, drawn before the card. `KOL_PERSP_COPY_IN_RUNS=1` old.
+Giving the copied pixels their own place back also removed the line, but
+the box's terrain then drew over the card's top-left corner, dark.
+
+Against the old rule: 0327 146 pixels, 0326 100, map 110's 0323 185, map
+111's 0320 45 and 0322 13 (their statues' pedestals); 0287 (map 56), 0194
+and 0176 the same byte for byte. Both render invariants hold.
+shots/map109/pedestal_line.png. The other cards with a copied V (map 34's
+trunks, the pines, spires, stalagmites) were not looked at.

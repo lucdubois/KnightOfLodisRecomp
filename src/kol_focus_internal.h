@@ -816,6 +816,9 @@ inline std::vector<std::uint8_t> g_spire_past;
 // kVStepCutouts).
 struct CardBend { int sx = -1, tip = 0, dyl = 0, dyr = 0; };
 inline std::vector<CardBend> g_card_bend;
+// Cells whose drawn cut-out stands on a box pedestal (DrawnCutout::v: the gargoyles of
+// maps 109-111): no foot shade on their card (kol_focus_atlas, prop_base_params).
+inline std::vector<std::uint8_t> g_box_foot;
 // Per cell: a pine's tip, its art's middle column and top row (sx, y0 by its
 // stored top), for sharing out the pixels two pines' strips both hold; x
 // INT_MIN not a pine. Reset every frame.
@@ -1368,7 +1371,12 @@ void unit_card_lamp_light(int w, int h, int ox, int oy, const std::vector<Lamp>&
                         light_cone(lx, lz, L.dir_x, L.dir_z, L.cos_in, L.cos_out, X, Z) * seen;
                 }
         }
-        for (float& v : vis) v = std::min(v, cap);
+        // The capped light times this: 0.7 on map 109 (Thor state 0325, the user's pick H+B
+        // of shots/map109/units_bright.png: the units glowed beside the pots), 1 elsewhere.
+        // KOL_UNIT_LAMP_SCALE=<0..1>: every map's (mockups).
+        static const float env_scale = kol::env_num_clamp("KOL_UNIT_LAMP_SCALE", 0.0f, 1.0f, -1.0f);
+        const float unit_scale = env_scale >= 0.0f ? env_scale : current_map() == 109 ? 0.7f : 1.0f;
+        for (float& v : vis) v = std::min(v, cap) * unit_scale;
         if (soft > 0) blur(b.w, b.h);
         const int ax0 = g_atlas_per_row > 0 ? (b.slot % g_atlas_per_row) * S : 0;
         const int ay0 = g_atlas_per_row > 0 ? (b.slot / g_atlas_per_row) * S : 0;
