@@ -27147,3 +27147,83 @@ Against the old rule: 0327 146 pixels, 0326 100, map 110's 0323 185, map
 and 0176 the same byte for byte. Both render invariants hold.
 shots/map109/pedestal_line.png. The other cards with a copied V (map 34's
 trunks, the pines, spires, stalagmites) were not looked at.
+
+## Mouse control: the ITEM / EQUIP. tabs and HELP by a long press (2026-12-11)
+
+State states/0328_item_list.state (map 111, a unit's ITEM list in battle).
+Asked: with mouse control, a click on the "EQUIP ->" tab does what Right
+does (the unit's equipment list), a click on "<- ITEM" there what Left
+does; and in these lists holding the left button shows the item's help,
+as Select does.
+
+What the game keeps (the battle's work block [0x0202B26C], the list mode
+4 at +0x2047 as before): +0x2045 says which list is up, 1 ITEM, 0 EQUIP.;
++0x2046 is 2, and 0x11 while an item's HELP box is up (Select opens it, A
+or B closes it; Select and R do nothing there). Both lists use the same
+window (+0x208C); its rows count stays ITEM's. The tab is right above the
+rows, its right edge at theirs, 32 x 11 (native 192..223 x 5..15 for rows
+from 16).
+
+kol_mouse: in these two lists a press only holds, as on the equipment
+screen (eq_hold): let go, a click (on the tab: Right or Left; on a row: as
+before); held still 27 polls, a long press (the light to that row, then
+Select). While the HELP box is up (box kind 25) a click is A, which closes
+it. Checked headless with real mouse events: tab to EQUIP. and back, a
+long press on Revive Stone shows its HELP, a click closes it, the hand
+stays on the row. Both render invariants hold.
+
+Not done: the long press on the EQUIP. list. There Select breaks the
+picture for good (garbled tiles from the next frame, never back; with the
+keys alone, Fast Loading and Fast Actions off too, no dispatch miss): not
+understood, so the long press is ITEM only. Not tried in the Japanese
+game (+0x2045 / +0x2046 go through usa_ctl unchecked).
+
+### The status window's "START:DATA" tab
+
+State states/0329_status_start_data.state (a unit's status window in
+battle, map 111). Asked: a click on the "START:DATA" tab at its top right
+does what Start does (the talents' column between POW and MP). A click on
+the status window was R (its row of icons); on the tab (native 177..231 x
+0..7) it is Start now (kol_mouse help_keys, kStartTab*). This screen is
+scaled into the wide view (about 0.74 native pixels a view pixel), so test
+points go through pointer_native: the tab's middle is near view (306, 6) at
+384x216. Checked headless: two clicks, POW -> MP -> POW.
+
+### The wheel on the battle map: the next and previous unit
+
+State states/0330_map_browse.state (map 111, browsing, no unit picked).
+Asked: with no unit picked (the cursor over a unit or not), the wheel does
+the game's own L + A and L + B shortcuts. Measured with the keys alone: L + A
+puts the cursor on the next unit (Ivanna), L + B on the one before (Elrik);
+L + A again from Ivanna stays there (the game's own, with the keys too).
+
+kol_mouse, the plain branch: while the move task is browsing (0x05) and the
+cursor is free, a notch down is L + A, up is L + B: L alone for 2 polls,
+L with the other for 4, L alone for 2, then 12 polls of rest; one more
+notch is kept meanwhile, the rest dropped (a flick does not run through
+the army). Checked headless with real wheel events: down -> Ivanna,
+down -> Ivanna, up -> Elrik, the same pictures as the keys.
+
+### The battle's army grid: the last enemies, and its "START:DATA" tab
+
+State states/0331_unit_box_start_data.state (map 41, the army grid opened
+from the battle's R menu, both sides in it). Two reports: the pointer could
+not reach the last two enemies, and the "START:DATA" tab should take a
+click, though it moves with the cursor.
+
+- The grid's list (window block +0x58FC) is one byte a cell with 0xFF for
+  an empty cell. In Organize the cells are all filled, so counting to the
+  first 0xFF worked; here the player's side ends on cell 8, cell 9 is
+  empty and the enemies take 10 and 11, so the count stopped at 9 and the
+  cursor on 10 or 11 made the grid unrecognised. Now the count runs to the
+  last filled cell, and the pointer over an empty cell chooses nothing.
+  The game's own Right skips the empty cell (8 -> 10).
+- The tab is two 32x8 sprites, tiles 0x3ED and 0x3F1. It goes where the
+  cursor is not: top left (48,0) with the cursor on rows 0-1, bottom
+  (48,144) or (176,144) with it on row 2. Its place is read from OAM each
+  poll; a click on it is Start, which switches the line under each unit
+  (MP/SP to the element and back).
+
+Checked headless: hover on cell 11 from 7 (Down x1), a click on the tab at
+the top and at the bottom, both Start; Organize (states/0316_unit_list)
+unchanged (14 units, hover and click = A). Both invariants hold.

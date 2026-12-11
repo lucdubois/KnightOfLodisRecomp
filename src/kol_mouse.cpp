@@ -387,7 +387,7 @@ int g_nav_polls = 0, g_nav_wait = 0;
 int g_nav_fails = 0;            // steps in a row the light did not follow
 std::uint16_t g_nav_key = 0;
 int g_nav_from = kNoIcon;      // where the hand was when the direction went in
-int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid, 17 the army roster, 18 a shop's list, 19 its Yes / No, 20 a shop's number, 21 a shop's NAVI line (or its keeper's words), 22 Hire's element picker, 23 its name entry, 24 choices one under the other in a dialog
+int g_nav_kind = 0;            // what the steps were for: 0 nothing, 1 the icons, 2 a list, 3 the confirmation, 4 the facing, 5 a box, 6 the grid, 7 the title, 8 the save slots, 9 a Yes / No box, 10 the paging arrows, 11 the fields, 12 the world map, 13 a status window's pages, 14 the equipment screen, 15 its stock, 16 the class grid, 17 the army roster, 18 a shop's list, 19 its Yes / No, 20 a shop's number, 21 a shop's NAVI line (or its keeper's words), 22 Hire's element picker, 23 its name entry, 24 choices one under the other in a dialog, 25 an item's HELP box
 int g_nav_gone = 0;            // polls since neither was up
 constexpr int kNavGone = 6;
 
@@ -406,6 +406,20 @@ constexpr std::uint32_t kWorkBlock = usa(0x0202B26Cu);
 constexpr std::uint32_t kListMode = usa_ctl(0x2047u);
 constexpr std::uint32_t kListWindows = usa_ctl(0x206Cu);
 constexpr std::uint8_t kListArmsTalent = 3u, kListItems = 4u;
+// ITEM has a second list, EQUIP. (the unit's equipment; 0328_item_list): Right
+// turns to it, Left back. The block's byte +0x2045 says which is up (1 ITEM,
+// 0 EQUIP.), +0x2046 is 0x11 while an item's HELP box is up (Select opened
+// it; A or B closes it), 2 otherwise. The tab naming the other list
+// ("EQUIP ->", "<- ITEM") sits right above the rows, its right edge at
+// theirs: 32 pixels wide, 11 high (native 192..223 x 5..15 for rows from
+// 16). Asked: a click on the tab = Right / Left; a long press on a row =
+// Select (its HELP).
+constexpr std::uint32_t kItemTab = usa_ctl(0x2045u), kItemState = usa_ctl(0x2046u);
+constexpr std::uint8_t kItemHelpUp = 0x11u;
+constexpr int kItemTabW = 32, kItemTabH = 11;
+std::uint16_t g_item_key = 0;  // a key the item lists press (the tab's Right / Left, Select, A on the HELP box)
+int g_item_polls = 0;          // ... polls it is still held
+int g_item_help = -1;          // a long press's row (of all the list's): Select once it is lit
 // The SUPPLY list (the battle menu's Expendables; 0315_supply_sort) is the
 // first window too, with the mode byte at 0: 18 rows, 6 shown from tile row
 // 4, column 8, the hand 16 to 19 pixels left of the rows (it bobs). Its rows
@@ -480,6 +494,8 @@ constexpr std::uint32_t kWinCtlPtr = usa(0x02002B1Cu);
 constexpr std::uint32_t kGridScreen = usa_ctl(0x61A4u), kGridPos = usa_ctl(0x5ECBu), kGridList = usa_ctl(0x58FCu);
 constexpr std::uint32_t kGridFirstRow = usa_ctl(0x5846u);
 constexpr unsigned kGridFrameA = 0x3F5u, kGridFrameB = 0x3F6u;
+constexpr unsigned kGridTab = 0x3EDu;   // "START:DATA": two 32x8 sprites, 0x3ED then 0x3F1
+constexpr int kGridTabW = 64, kGridTabH = 8;
 // A unit's status window (0319_character_sheet; asked: "swipe left or right
 // on a trackpad with two fingers (or scroll on the wheel) to change to the
 // medals"): the same block's screen is 1 there (27 with R's row of icons
@@ -506,6 +522,8 @@ int g_page_target = -1;        // the page the wheel or a swipe asked for
 constexpr std::uint32_t kHelpRows = usa_ctl(0x6188u), kHelpRow = usa_ctl(0x618Eu);
 constexpr std::uint8_t kHelpHand = 1, kHelpBox = 3;
 constexpr std::uint16_t kKeyA = 1u << 0, kKeyB = 1u << 1, kKeySelect = 1u << 2, kKeyR = 1u << 8;
+constexpr std::uint16_t kKeyStart = 1u << 3;
+constexpr int kStartTabX0 = 177, kStartTabX1 = 232, kStartTabY1 = 8;   // the status window's "START:DATA" tab (native)
 constexpr int kHelpRowsMax = 64;
 constexpr int kLongPress = 27;      // polls held (0.45 s)
 constexpr int kLongSlack = 3;       // native pixels the pointer may move meanwhile
@@ -591,6 +609,7 @@ constexpr int kGridCols = 4, kGridRowsShown = 3, kGridX = 46, kGridY = 6, kGridS
 struct UnitGrid {
     int pos = 0, count = 0, first_row = 0;
     bool moving = false;   // the frame not yet on the cursor's cell: wait
+    int tab_x = -1, tab_y = -1;   // the "START:DATA" tab (native), which moves with the cursor
 };
 int g_grid_target = -1;        // the position the mouse chose
 bool g_grid_a = false;         // A once the cursor is on it (a click)
@@ -647,6 +666,13 @@ int g_roster_rest_place = -1;
 std::atomic<unsigned> g_middle_presses{0};
 unsigned g_seen_middle = 0;
 int g_l_polls = 0;             // L held this many input polls more
+// The wheel while browsing the battle map with no unit picked (0330_map_browse;
+// a unit under the cursor or not): the game's own L + A (the next unit) a
+// notch down, L + B (the one before) a notch up. L alone, then L with the
+// other, then L alone again; a rest after, one more notch kept meanwhile.
+std::uint16_t g_chord_key = 0;
+int g_chord_polls = 0, g_chord_rest = 0, g_chord_queued = 0;
+constexpr int kChordPolls = 8, kChordRest = 12;
 // The title's menu (NEW GAME, CONTINUE, QUEST MODE, SOUND;
 // EV_slot1_title_new_game): its cursor at 0x02031E90 (0-3); the sword beside
 // the lit row is two sprites, a 16x16 (tile 0x70) at x 64 and an 8x8 (tile
@@ -1705,6 +1731,9 @@ bool command_menu(MenuRow* m) {
 // when neither the icons nor a list is up, and when one gives way to the other.
 void nav_forget() {
     g_menu_seen_moves = g_moves.load();
+    g_item_key = 0;
+    g_item_polls = 0;
+    g_item_help = -1;
     g_menu_target = kNoIcon;
     g_menu_a = false;
     g_list_target = -1;
@@ -2290,7 +2319,7 @@ bool facing_choice(Facing* f) {
     for (int k = 0; k < 128 && n < 8; ++k) {
         const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
         const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
-        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // shown, 8x8
+        if ((a0 & 0x0300u) == 0x0200u) continue;   // shown
         const unsigned t = a2 & 0x3FFu;
         if (t != kChevronTop && t != kChevronTopLit && t != kChevronBottom && t != kChevronBottomLit) continue;
         tx[n] = a1 & 0x1FF;
@@ -2421,17 +2450,27 @@ bool unit_grid(UnitGrid* g) {
     const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
     if (!in_ewram(ctl) || !in_ewram(ctl + 0x6200u)) return false;
     if (bus_read_u8(ctl + kGridScreen) != 0u) return false;
+    // One byte a cell, 0xFF for an empty one: in a battle's list the
+    // player's side and the enemy's are apart by an empty cell or more
+    // (states/0331_unit_box_start_data), so count to the last filled cell.
     int count = 0;
-    while (count < 32 && bus_read_u8(ctl + kGridList + static_cast<std::uint32_t>(count)) != 0xFFu) ++count;
+    for (int i = 0; i < 32; ++i)
+        if (bus_read_u8(ctl + kGridList + static_cast<std::uint32_t>(i)) != 0xFFu) count = i + 1;
     const int pos = bus_read_u8(ctl + kGridPos);
     if (count < 1 || pos >= count) return false;
     int fx = 1 << 20, fy = 1 << 20, pieces = 0;
     for (int k = 0; k < 128; ++k) {
         const std::uint32_t o = 0x07000000u + static_cast<std::uint32_t>(k) * 8u;
         const std::uint16_t a0 = bus_read_u16(o), a1 = bus_read_u16(o + 2), a2 = bus_read_u16(o + 4);
-        if ((a0 & 0x0300u) == 0x0200u || (a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // shown, 8x8
+        if ((a0 & 0x0300u) == 0x0200u) continue;   // shown
         const unsigned t = a2 & 0x3FFu;
+        if (t == kGridTab && (a0 >> 14) == 1u && (a1 >> 14) == 1u) {   // 32x8, its left half
+            g->tab_x = a1 & 0x1FFu;
+            g->tab_y = a0 & 0xFFu;
+            continue;
+        }
         if (t != kGridFrameA && t != kGridFrameB) continue;
+        if ((a0 >> 14) != 0u || (a1 >> 14) != 0u) continue;   // 8x8
         fx = std::min(fx, static_cast<int>(a1 & 0x1FFu));
         fy = std::min(fy, static_cast<int>(a0 & 0xFFu));
         ++pieces;
@@ -2457,15 +2496,27 @@ int grid_under_pointer(const UnitGrid& g) {
     const int ny = static_cast<int>(std::floor(fy)) - (fh - 160) / 2 - (kGridY - 2);
     if (nx < 0 || ny < 0 || nx >= kGridCols * kGridStep || ny >= kGridRowsShown * kGridStep) return -1;
     const int p = (g.first_row + ny / kGridStep) * kGridCols + nx / kGridStep;
-    return p < g.count ? p : -1;
+    if (p >= g.count) return -1;
+    const std::uint32_t ctl = bus_read_u32(kWinCtlPtr);
+    return bus_read_u8(ctl + kGridList + static_cast<std::uint32_t>(p)) != 0xFFu ? p : -1;   // an empty cell: none
 }
 
 // While the grid is up: the pointer over a unit moves the cursor there
 // (through the game's D-pad: going down the columns first, so the last,
 // shorter row is never stepped into past its end; going up the rows first),
 // a click on a unit is A once the cursor is on it, the wheel steps a row.
+std::uint16_t help_key(std::uint16_t keys, std::uint16_t key);
+
+// The pointer on the grid's "START:DATA" tab.
+bool grid_on_tab(const UnitGrid& g) {
+    int nx = 0, ny = 0;
+    return g.tab_x >= 0 && pointer_native(&nx, &ny) && nx >= g.tab_x && nx < g.tab_x + kGridTabW && ny >= g.tab_y &&
+           ny < g.tab_y + kGridTabH;
+}
+
 std::uint16_t grid_keys(std::uint16_t keys, const UnitGrid& g, bool pressed) {
-    const int over = g.moving ? -1 : grid_under_pointer(g);
+    const bool on_tab = grid_on_tab(g);
+    const int over = g.moving || on_tab ? -1 : grid_under_pointer(g);
     const unsigned moves = g_moves.load();
     if (moves != g_menu_seen_moves) {
         g_menu_seen_moves = moves;
@@ -2475,7 +2526,17 @@ std::uint16_t grid_keys(std::uint16_t keys, const UnitGrid& g, bool pressed) {
         g_grid_target = over;
         g_grid_a = true;
     }
-    if (pressed && g_trace) std::printf("mouse: call=%ld grid click on %d\n", g_calls, over);
+    if (pressed && on_tab && g_nav_polls == 0) {   // the tab: Start, as its label says
+        g_grid_target = -1;
+        g_grid_a = false;
+        if (g_trace) std::printf("mouse: grid START:DATA tab at (%d,%d): Start\n", g.tab_x, g.tab_y);
+        return help_key(keys, kKeyStart);
+    }
+    if (pressed && g_trace) {
+        int nx = -1, ny = -1;
+        pointer_native(&nx, &ny);
+        std::printf("mouse: call=%ld grid click on %d at (%d,%d), tab (%d,%d)\n", g_calls, over, nx, ny, g.tab_x, g.tab_y);
+    }
     if (g_nav_polls > 0) {
         --g_nav_polls;
         if (g_nav_polls == 0) g_nav_wait = kNavWait;
@@ -3440,8 +3501,17 @@ bool help_keys(std::uint16_t* keys, std::uint32_t ctl, bool pressed) {
             // Let go before a long press: a click. R, the window's row of
             // icons (asked: "Can we make it so a click opens the R menu?").
             g_hold_polls = -1;
+            // On the "START:DATA" tab at the top right (0329_status_start_data:
+            // native 177..231 x 0..7), Start instead: the talents' MP / POW
+            // (asked: a click there does what Start does).
+            if (help == 0u && g_help == HelpStep::Idle && g_hold_x >= kStartTabX0 && g_hold_x < kStartTabX1 &&
+                g_hold_y >= 0 && g_hold_y < kStartTabY1) {
+                if (g_trace) std::printf("mouse: call=%ld status click: Start\n", g_calls);
+                *keys = help_key(*keys, kKeyStart);
+                return true;
+            }
             if (help == 0u && g_help == HelpStep::Idle) {
-                if (g_trace) std::printf("mouse: call=%ld status click: R\n", g_calls);
+                if (g_trace) std::printf("mouse: call=%ld status click: R at (%d,%d)\n", g_calls, g_hold_x, g_hold_y);
                 *keys = help_key(*keys, kKeyR);
                 return true;
             }
@@ -3661,6 +3731,63 @@ Hold eq_hold(bool pressed, int place) {
         return Hold::Long;
     }
     return Hold::None;
+}
+
+// The ITEM / EQUIP. lists (see kItemTab): which is up (1 ITEM, 0 EQUIP.),
+// -1 when the open list is not one of them.
+int item_list_tab() {
+    const std::uint32_t b = bus_read_u32(kWorkBlock);
+    if (!in_ewram(b) || !in_ewram(b + 0x2100u) || bus_read_u8(b + kListMode) != kListItems) return -1;
+    const unsigned tab = bus_read_u8(b + kItemTab);
+    return tab <= 1u ? static_cast<int>(tab) : -1;
+}
+// An item's HELP box up over them.
+bool item_help_up() {
+    if (item_list_tab() < 0) return false;
+    return bus_read_u8(bus_read_u32(kWorkBlock) + kItemState) == kItemHelpUp;
+}
+std::uint16_t item_press(std::uint16_t keys, std::uint16_t key) {
+    g_item_key = key;
+    g_item_polls = kNavHold - 1;
+    return static_cast<std::uint16_t>(keys & ~key);
+}
+// The ITEM and EQUIP. lists: a press only holds (as on the equipment
+// screen); let go, a click: on the tab, Right (to EQUIP.) or Left (back to
+// ITEM); on a row, as in the other lists. Held still, a long press: the
+// light to that row, then Select.
+std::uint16_t item_list_keys(std::uint16_t keys, const ListView& l, int tab, bool pressed) {
+    if (g_item_polls > 0) {
+        --g_item_polls;
+        return static_cast<std::uint16_t>(keys & ~g_item_key);
+    }
+    int nx = 0, ny = 0;
+    const bool on_tab = pointer_native(&nx, &ny) && nx >= l.x1 - kItemTabW && nx < l.x1 &&
+                        ny >= l.y0 - kItemTabH && ny < l.y0;
+    const int row = row_under_pointer(l);
+    const Hold hold = eq_hold(pressed, on_tab ? -2 : row);
+    bool click = false;
+    if (hold == Hold::Click || hold == Hold::DragEnd) {
+        if (g_eq_press_place == -2 && on_tab) {
+            g_list_target = -1;
+            g_list_a = false;
+            g_item_help = -1;
+            if (g_trace) std::printf("mouse: call=%ld item list tab -> %s\n", g_calls, tab ? "EQUIP" : "ITEM");
+            return item_press(keys, tab ? kKeyRight : kKeyLeft);
+        }
+        click = g_eq_press_place == row;
+    } else if (hold == Hold::Long && row >= 0 && tab == 1) {
+        // (ITEM only: Select on EQUIP. breaks the picture for good, the keys
+        // alone too, 0328_item_list Right then Select; not understood yet.)
+        g_list_target = row;
+        g_list_a = false;
+        g_item_help = row;
+        if (g_trace) std::printf("mouse: call=%ld item list long press on row %d\n", g_calls, row);
+    }
+    if (g_item_help >= 0 && g_nav_polls == 0 && g_nav_wait == 0 && l.first + l.lit == g_item_help) {
+        g_item_help = -1;
+        return item_press(keys, kKeySelect);
+    }
+    return list_keys(keys, l, click, false);
 }
 
 // A box over either screen (+0x61A6: the NAVI and WARNING boxes and a
@@ -4625,6 +4752,7 @@ std::uint16_t filter(std::uint16_t keys) {
     g_seen_middle = middles;
     if (!setting_on(Setting::MouseControl) || menu_is_open()) {
         g_a_polls = g_b_polls = g_r_polls = g_l_polls = 0;
+        g_chord_polls = g_chord_rest = g_chord_queued = 0;
         g_a_hold = false;
         g_key_pan_x.store(0);
         g_key_pan_y.store(0);
@@ -4706,11 +4834,28 @@ std::uint16_t filter(std::uint16_t keys) {
         nav_kind(22);
         keys = element_keys(keys, el, fresh || clicked);
         g_a_hold = false;
+    } else if (item_help_up()) {
+        // An item's HELP box (a long press brought it, or Select): a click
+        // is A (it closes it).
+        g_nav_gone = 0;
+        g_list_shown = true;
+        nav_kind(25);
+        if (g_item_polls > 0 && g_item_key != kKeySelect) {
+            --g_item_polls;
+            keys = static_cast<std::uint16_t>(keys & ~g_item_key);
+        } else {
+            g_item_polls = 0;   // (the Select that opened it: not held over the box)
+            if (eq_hold(fresh || clicked, 0) == Hold::Click) keys = item_press(keys, kKeyA);
+        }
+        g_a_hold = false;
     } else if (battle_list(&list)) {
         g_nav_gone = 0;
         g_list_shown = true;
         nav_kind(2);
-        keys = list_keys(keys, list, fresh || clicked, false);
+        if (const int tab = item_list_tab(); tab >= 0)
+            keys = item_list_keys(keys, list, tab, fresh || clicked);
+        else
+            keys = list_keys(keys, list, fresh || clicked, false);
         g_a_hold = false;
     } else if (confirm_box(&list)) {
         g_nav_gone = 0;
@@ -4835,7 +4980,15 @@ std::uint16_t filter(std::uint16_t keys) {
         // Gone: forgotten after a few polls (a hand between two places, a
         // frame of the window being redrawn, must not lose the choice).
         if (++g_nav_gone >= kNavGone) nav_forget();
-        g_wheel.store(0);
+        if (const int wheel = g_wheel.exchange(0); wheel != 0 && bus_read_u8(kMoveTaskState) == kBrowsing &&
+                                                    bus_read_u8(kCursor + kMode) == kModeFree)
+            g_chord_queued = wheel > 0 ? 1 : -1;   // + up: the unit before
+        if (g_chord_queued != 0 && g_chord_polls == 0 && g_chord_rest == 0) {
+            g_chord_key = g_chord_queued > 0 ? kKeyB : kKeyA;
+            g_chord_polls = kChordPolls;
+            g_chord_queued = 0;
+            if (g_trace) std::printf("mouse: call=%ld wheel on the map: L + %s\n", g_calls, g_chord_key == kKeyA ? "A" : "B");
+        }
         plain = true;
         if (clicked) g_a_polls = kClickPolls;   // let go without a drag: A now
         if (fresh) {
@@ -4873,6 +5026,13 @@ std::uint16_t filter(std::uint16_t keys) {
     if (g_l_polls > 0) {
         keys = static_cast<std::uint16_t>(keys & ~kKeyL);
         --g_l_polls;
+    }
+    if (g_chord_polls > 0) {
+        keys = static_cast<std::uint16_t>(keys & ~kKeyL);
+        if (g_chord_polls > 2 && g_chord_polls <= kChordPolls - 2) keys = static_cast<std::uint16_t>(keys & ~g_chord_key);
+        if (--g_chord_polls == 0) g_chord_rest = kChordRest;
+    } else if (g_chord_rest > 0) {
+        --g_chord_rest;
     }
     keys = static_cast<std::uint16_t>(keys & ~g_test_gba);   // a test's pad keys (an input replay would override the mouse's)
     return keys;
