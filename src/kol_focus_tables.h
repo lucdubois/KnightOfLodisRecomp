@@ -987,6 +987,9 @@ constexpr DarkMap kDarkMaps[] = {
     // its own (51's lamp gain and reach), the rest at 0.4 (my pick of 0.2 / 0.3 / 0.4 / 0.5:
     // the units, far from the pots, still read).
     {111, 0.4f, 3.0f, 1.6f},
+    // 110, the ruin with the pit and the yellow fire pots (Thor state 0323): in darkness as
+    // 111 (asked 2026-12-11, with its hanging light, kCeilingLamps), the same three values.
+    {110, 0.4f, 3.0f, 1.6f},
 };
 // A dark map's pool of faint light over where its people are (ScenePixels
 // pool_*): within an ellipse on the floor the darkness is at least `level`,
@@ -1221,7 +1224,8 @@ constexpr MapLamp kMapLamps[] = {
 struct CeilingLamp { int map; float x, y, z, reach, power; int hue; bool steady = false;
                      float ring = -1.0f;   // its soft shadows' ring (-1: chandelier_ring())
                      bool fire = false;     // a fire's stronger flicker
-                     bool flame_shown = false; };  // lit only while a BG1 blue flame is in the frame (Capture::bg1_flame)
+                     bool flame_shown = false;   // lit only while a BG1 blue flame is in the frame (Capture::bg1_flame)
+                     float feather = 0.0f; };    // its edge feathered, as MapLamp::feather (lamp_fall: 1 a smoothstep rim, 0 linear)
 constexpr CeilingLamp kCeilingLamps[] = {
     // 75, the cave: the soft light from the front right (the user asked for a more
     // diffused light from the front right): out past the map's near right edge, a wide ring.
@@ -1270,6 +1274,16 @@ constexpr CeilingLamp kCeilingLamps[] = {
     // cave's own: the user's pick C of shots/map111/chandelier_colours.png (the
     // chandeliers' orange at 1.0 first, mine).
     {111, 496.0f, 240.0f, 240.0f, 220.0f, 0.8f, 3, true},
+    // 110, the ruin with the pit, dark as 111 (kDarkMaps): asked 2026-12-11 on Thor state
+    // 0323 for a light of the chandelier's kind with a bigger feathering, its centre on
+    // cell 11,5. That cell is in the pit (height 1), so it hangs 128 over the floor
+    // around the pit (15), not over its own cell. Cool white at 0.8 and steady, as 111's;
+    // reach 320 with the rim feathered (CeilingLamp::feather 1): the user's pick of
+    // shots/map110/hanging_light_viewer.png (111's 220 with a linear edge, 320 linear,
+    // 440 feathered and 440 at 1.1 beside it). At 440 the pit's floor, 352 below, took
+    // light up to the grid's last row and showed the map's edge as a line; at 320 it
+    // takes none.
+    {110, 368.0f, 368.0f, 176.0f, 320.0f, 0.8f, 3, true, -1.0f, false, false, 1.0f},
     // 63, the night camp (states/thor/0039; the user asked for no light but a
     // faint cold moonlight and the fire's light, then for full darkness
     // except the moon and the fire, then for the

@@ -253,11 +253,12 @@ void SceneBuild::gather_lamps() {
         }
         // A chandelier (kCeilingLamps): a point lamp, a candle's flicker.
         {
-            static float env_c[6] = {0, 0, 0, 0, 0, 0};
+            // (A seventh value: its feather, CeilingLamp::feather; left out, the map's own.)
+            static float env_c[7] = {0, 0, 0, 0, 0, 0, -1.0f};
             static const bool env_on_c = [] {
                 const char* v = std::getenv("KOL_CHANDELIER");
-                return v && std::sscanf(v, "%f,%f,%f,%f,%f,%f", &env_c[0], &env_c[1], &env_c[2], &env_c[3], &env_c[4],
-                                        &env_c[5]) == 6;
+                return v && std::sscanf(v, "%f,%f,%f,%f,%f,%f,%f", &env_c[0], &env_c[1], &env_c[2], &env_c[3], &env_c[4],
+                                        &env_c[5], &env_c[6]) >= 6;
             }();
             for (const CeilingLamp& c : kCeilingLamps) {
                 if (c.map != map || plain_room || (c.flame_shown && !cap.bg1_flame)) continue;
@@ -283,6 +284,7 @@ void SceneBuild::gather_lamps() {
                 }();
                 L.ring = ring_all >= 0.0f ? ring_all : c.ring >= 0.0f ? c.ring : chandelier_ring();
                 L.fire = c.fire;
+                L.feather = env_on_c && env_c[6] >= 0.0f ? std::min(1.0f, env_c[6]) : c.feather;
                 // Map 71's lamp is the window's light bounced (the user asked
                 // for the bounce light's brightness to change too): it follows the
                 // shutter. Through the flicker, applied each picture, so the
@@ -308,7 +310,7 @@ void SceneBuild::gather_lamps() {
                     L.wob_x = kFireSway * wx;
                     L.wob_z = kFireSway * wz;
                 }
-                add_lamp(L, {L.x, L.y, L.z, L.reach, L.power, static_cast<float>(L.hue), L.ring});
+                add_lamp(L, {L.x, L.y, L.z, L.reach, L.power, static_cast<float>(L.hue), L.ring, L.feather});
             }
         }
         // KOL_CEIL_LAMPS=<x,y,z,reach,power,hue,steady,ring>[;...]: more

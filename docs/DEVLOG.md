@@ -26951,3 +26951,59 @@ at rest and camera up, old beside new; on map 111, state 0320 with
 0318 and 0322 (no statue in view) unchanged byte for byte. Both render
 invariants hold. Cost unmeasured. Not looked at: the pot at 21,1 (out of
 this state's view), map 109.
+
+### In darkness as map 111, with a feathered light hanging over the pit
+
+Asked on the same state (0323): a light of the chandelier's kind but with a
+bigger feathering, its centre on cell 11,5; then, seeing the first renders
+(the map was still sunlit), the map in darkness like map 111.
+
+**Darkness.** Map 110 joins `indoor` in map_settings.cfg and `kDarkMaps`
+with map 111's three values (0.4, lamp gain 3, pot reach 1.6): no sun, the
+yellow pots light their corners as 111's pink ones do.
+
+**The light.** `CeilingLamp` gains `feather` (as `MapLamp::feather`:
+`lamp_fall` goes from the linear fall toward its smoothstep, which meets
+the reach flat instead of ending on a line), carried into `Lamp::feather`
+and the lamp cache's key. `KOL_CHANDELIER` takes it as an optional seventh
+value. The entry: X 368, Z 176 (the middle of cell 11,5), Y 368. Cell 11,5
+is in the pit (height 1), so the lamp hangs 128 over the floor AROUND the
+pit (15), not over its own cell. Cool white at 0.8 and steady, as 111's.
+
+The user picked **reach 320, feathered** from the viewer sheet
+(shots/map110/hanging_light_viewer.png; the same six on the state in
+hanging_light_state0323.png): 111's own 220 with a linear edge, 320
+linear, 320 feathered, 440 feathered, 440 feathered at 1.1. Seen on the
+way: at reach 440 the pit's floor, 352 under the lamp, takes light up to
+the grid's last row and nothing past it, so the map's front edge shows as
+a straight line across the dark pit; at 320 the pit's floor takes none.
+Any later change of reach or height should keep the pit's floor out of
+reach (reach < lamp Y - 16).
+
+Checked at 384x216 with the Thor's settings and heights: state 0323 at
+rest and three camera tilts (shots/map110/hanging_light_cameras.png); map
+111's states 0318 and 0322 byte for byte the pictures of the build before
+(feather 0 is the old fall). Both render invariants hold. Cost unmeasured;
+not seen on the Thor. Map 110 is a Training / VS map: no scene of the
+story was checked on it, and whether the game uses it anywhere by day was
+not looked at.
+
+### The pots' fire fully yellow
+
+From the Thor: the fire read a bit orange; asked for it fully yellow. The
+ramp's edge and lower body were amber (the art's own edge colour, (247,
+189, 66)); on the Mac render the front pot's bright flame pixels had a
+median hue of 37 degrees, a tenth of them under 22. `kYellow` now keeps
+green at 0.88 of red or more from the edge up: median 54, the tenth at 35
+(those are the flame's thin edge over the lit stone).
+
+The pots' light went with it (mine, the ask named the fire): `kHueYellow`'s
+rows in torch_tint, green 0.74 -> 0.92 of red, and kLampRgb's for the rain.
+Lit by the amber light, this map's pink-grey stone came out peach beside a
+yellow flame.
+
+Checked: state 0323 at rest and one camera tilt, before beside now
+(shots/map110/flame_yellow.png, flame_yellow_close.png); map 111's state
+0322 byte for byte unchanged; both render invariants hold. Not seen on the
+Thor, whose screen is what showed the orange: the Mac's numbers say
+yellow, the device has the last word.
