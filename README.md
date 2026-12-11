@@ -156,7 +156,7 @@ Allow it on private networks.
 (the run before is kept as `previous_run.log`). If the game crashes, a report
 is added to it, and the next start says so. **Options > Technical > Logs**
 opens the folder. On Android the Files app shows a `logs` folder under
-*Knight of Lodis Recomp*. Send `previous_run.log` after a crash, or both.
+*Knight of Lodis Recomp*. Send the logs after a crash.
 
 **Mouse** (Options > Enhancements > Controls > Mouse Control, on by default):
 on the battle map the cursor follows the pointer; a left click is A, a right
