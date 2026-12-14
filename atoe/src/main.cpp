@@ -1,6 +1,6 @@
 // main.cpp: the USA ROM (ATOE) on the plain gbarecomp runtime, none of Knight
 // of Lodis Recomp's own code: the partner of ../atoj for side-by-side runs.
-// It compiles KnightOfLodisRecomp/generated as it is (its hooks stay
+// It compiles the game's generated/ as it is (its hooks stay
 // unregistered, so the game runs stock).
 
 #include "runtime.h"

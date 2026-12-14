@@ -6,13 +6,13 @@
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 g="$1"; out="$2"; state="$3"; frames="$4"; w="${5:-384}"; h="${6:-216}"
-kol="$here/../KnightOfLodisRecomp-jp"
+kol="$here/../.."
 case "$g" in
   atoe) exe="$kol/build/KnightOfLodisRecomp"; rom="$here/atoe/atoe.gba" ;;
   atoj) exe="$kol/build-atoj/KnightOfLodisRecomp-jp"; rom="$here/atoj/atoj.gba" ;;
 esac
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; cd "$out"
-cp "$here/../KnightOfLodisRecomp/totkol.sav" game.sav
+cp "$kol/totkol.sav" game.sav
 rm -f p*.bmp
 : "${KOL_SETTINGS_ON:=perspective,lift_props,lift_walls,unit_shadows}"
 export KOL_SETTINGS_ON
@@ -21,7 +21,7 @@ export KOL_SETTINGS_ON
   GBARECOMP_PRESENT_DUMP="$out/p%ld.bmp" GBARECOMP_PRESENT_DUMP_AT=$((frames - 2)) GBARECOMP_PRESENT_DUMP_COUNT=1 \
   KOL_SHADOWS="${KOL_SHADOWS:-1}" KOL_PERSP_AO="${KOL_PERSP_AO:-0.5}" KOL_PERSP_AO_R=32 \
   KOL_VIEW_SIZE="${w}x${h}" GBARECOMP_VIEW_EXTRA_Y=$(( (h - 160) / 2 )) \
-  "$exe" --rom "$rom" --bios "$here/../gbarecomp/bios/gba_bios.bin" --save-path "$out/game.sav" \
+  "$exe" --rom "$rom" --bios "$here/../../../gbarecomp/bios/gba_bios.bin" --save-path "$out/game.sav" \
   --window --scale 1 --view-width "$w" --load-state "$here/$g/states/$state.state" --frames "$frames" \
   > "$out/run.log" 2>&1 ) &
 pid=$!

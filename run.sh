@@ -16,5 +16,5 @@ out="$(cd "$out" && pwd)"
 cd "$out"    # the miss list and the coverage report are written to the working directory
 if [ -n "$replay" ]; then export GBARECOMP_INPUT_REPLAY="$replay"; fi
 GBARECOMP_SELFHEAL_RECOMPILE=0 GBARECOMP_IWRAM_DUMP="$out/iwram.bin" GBARECOMP_MEM_DUMP_DIR="$out" \
-  "$exe" --rom "$rom" --bios "$here/../gbarecomp/bios/gba_bios.bin" --save-path "$out/game.sav" \
+  "$exe" --rom "$rom" --bios "$here/../../../gbarecomp/bios/gba_bios.bin" --save-path "$out/game.sav" \
   --no-window --frames "$frames" --dump-png "$out/frame.png" > "$out/run.log" 2>&1

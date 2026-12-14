@@ -28,10 +28,10 @@ GAMES = {
     'atoe': ('atoe/build-macos/AtoePlain', 'atoe/atoe.gba', 19850),
     'atoj': ('atoj/build-macos/AtojPlain', 'atoj/atoj.gba', 19851),
     # The FULL game (Knight of Lodis Recomp's own code) built for each region
-    # in ../KnightOfLodisRecomp-jp: the same states, its own ports. Game(name,
+    # two levels up (the KoL repo this folder lives in): the same states, its own ports. Game(name,
     # env={...}) passes its switches (KOL_SHEET_DUMP, KOL_UNIT_DUMP, ...).
-    'kol_atoe': ('../KnightOfLodisRecomp-jp/build/KnightOfLodisRecomp', 'atoe/atoe.gba', 19852),
-    'kol_atoj': ('../KnightOfLodisRecomp-jp/build-atoj/KnightOfLodisRecomp-jp', 'atoj/atoj.gba', 19853),
+    'kol_atoe': ('../../build/KnightOfLodisRecomp', 'atoe/atoe.gba', 19852),
+    'kol_atoj': ('../../build-atoj/KnightOfLodisRecomp-jp', 'atoj/atoj.gba', 19853),
 }
 
 

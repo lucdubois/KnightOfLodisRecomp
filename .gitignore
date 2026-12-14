@@ -3,7 +3,6 @@
 *.gba
 *.sav
 *.state
-atoj/generated/
 */build-macos/
 */build-macos*.log
 */runs/
@@ -22,3 +21,4 @@ out/state_frames.txt
 __pycache__/
 # Logs carry this machine's paths.
 *.log
+atoj/generated/

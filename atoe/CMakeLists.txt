@@ -5,12 +5,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # The same gbarecomp checkout the two game projects build against.
-set(GBARECOMP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../gbarecomp"
+set(GBARECOMP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../gbarecomp"
     CACHE PATH "Path to the gbarecomp framework checkout")
 add_subdirectory("${GBARECOMP_ROOT}" gbarecomp-build)
 
 # The USA build's generated code, as Knight of Lodis Recomp builds it.
-set(ATOE_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../KnightOfLodisRecomp/generated")
+set(ATOE_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../generated")
 
 file(GLOB ATOE_GENERATED_SHARDS CONFIGURE_DEPENDS
     "${ATOE_GENERATED_DIR}/recompiled_*.cpp")

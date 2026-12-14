@@ -2,9 +2,10 @@
 
 Maps the addresses of one build of a GBA game onto another build of the same
 game (another region or revision), from the two ROMs alone, and checks the
-result by running both builds side by side. Outside every game repo; not a
-git repo yet. Nothing here holds ROM content: the outputs are addresses,
-counts and pictures of runs.
+result by running both builds side by side. Lives in KnightOfLodisRecomp as
+`tools/regionmap` (since 2026-12-14; it was a folder beside the game repos
+before, and its history came along). Nothing here holds ROM content: the
+outputs are addresses, counts and pictures of runs.
 
 First use (2026-11-25): Tactics Ogre: The Knight of Lodis, USA (ATOE) to
 Japan (ATOJ, `Tactics Ogre Gaiden`, SHA-1 ec257d64...).
@@ -36,7 +37,7 @@ Japan (ATOJ, `Tactics Ogre Gaiden`, SHA-1 ec257d64...).
 | `sheet.py` | Pictures in a labelled grid. |
 
 `atoe_functions.txt` is the USA build's function list (from
-`KnightOfLodisRecomp/generated/dispatch_table.cpp`, entries with resume 0).
+the game's `generated/dispatch_table.cpp`, entries with resume 0).
 `out/` holds the map, the changed-constants report and the lists of addresses
 Knight of Lodis Recomp's source uses.
 
@@ -47,15 +48,15 @@ of Knight of Lodis Recomp's own code (its hooks stay unregistered).
 
     cd atoj
     python3 ../translate_toml.py ../atoe/atoe.gba atoj.gba --funcs ../atoe_functions.txt \
-        --in ../../KnightOfLodisRecomp/game.toml --out game.toml --id totkol_j \
+        --in ../../../game.toml --out ../../../game_atoj.toml --id totkol_j \
         --name "Tactics Ogre Gaiden: The Knight of Lodis (Japan)" \
         --extra game_extra.toml > translate.log
-    cp game.toml ../../KnightOfLodisRecomp/game_atoj.toml   # the published copy (since 2026-12-14)
-    ../../gbarecomp/build/gba_recompile --rom atoj.gba --config game.toml --out generated > recompile.log 2>&1
+    ../../../../gbarecomp/build/gba_recompile --rom atoj.gba --config ../../../game_atoj.toml \
+        --out ../../../generated_atoj > recompile.log 2>&1   # what the game's -DKOL_REGION=ATOJ build compiles
     cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release   # once
     ninja -C build-macos AtojPlain                                  # about 2 minutes
 
-`atoe/` compiles `KnightOfLodisRecomp/generated` as it is. `atoj/game.toml`
+`atoe/` compiles the game's `generated/` as it is. The game's `game_atoj.toml`
 is GENERATED: fix the map or the USA file and translate again. What only the
 Japanese ROM needs (function entries its finder does not reach where the USA
 one reaches their twins) is hand-written in `atoj/game_extra.toml`, in the
@@ -66,7 +67,7 @@ port this file should become a generated overlay under a small hand-written
 base, with its non-exact entries reviewed.
 
 Replays are `frame,KEYINPUT` (active low: A 0x3FE, Start 0x3F7). The USA save
-(`KnightOfLodisRecomp/totkol.sav`, copied for each run) loads in the Japanese
+(the game's `totkol.sav`, copied for each run) loads in the Japanese
 game: `replays/c4.replay` takes both from boot through Continue to the same
 story scene.
 
@@ -95,9 +96,8 @@ Japan right.
   battle. With the same inputs it shows what the USA game shows, screen for
   screen. Names kept in the save (the hero, the units) are garbled: the save
   holds them in the USA game's character codes. Names from the ROM are right.
-- **The full game builds for the Japanese ROM** in the worktree
-  `../KnightOfLodisRecomp-jp` (branch `region-jp`, uncommitted;
-  its `docs/REGIONS.md`): addresses wrapped in `usa()`, a generated table,
+- **The full game builds for the Japanese ROM** (this repository's
+  `docs/REGIONS.md`): addresses wrapped in `usa()`, a generated table,
   `-DKOL_REGION=ATOJ`. The wrapped USA executable is byte-identical to the
   one before. The Japanese build equals the plain runtime with enhancements
   off, and with the perspective and lighting on shows what the USA build
@@ -166,7 +166,7 @@ Japan right.
 
 - HELP cards and NAVI text in Japanese, the features not yet compared,
   heap addresses, the setup screens, Android: the list is in
-  `../KnightOfLodisRecomp-jp/docs/REGIONS.md`.
+  `docs/REGIONS.md`.
 - More moments for the untested RAM addresses (an attack, a spell, versus
   mode), and a 16-bit value test.
 - The translated game.toml as a generated overlay under a hand-written
