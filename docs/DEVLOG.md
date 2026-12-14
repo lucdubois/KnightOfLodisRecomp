@@ -27420,3 +27420,142 @@ thor/0104, thor/0164 (map 76) and thor/0182 (map 84) byte-identical;
 0182 and 0164 equal to `KOL_WS_NO_HIGHLIGHT_BLEND=1` still. 0331 blends
 20,863 pixels (the same count as `KOL_HIGHLIGHT_ANY_PALETTE=1`), the ice
 seen through the range; `polluted=0`, the redraw check differs on 0.
+
+## The Chinese translation of the Japanese game, compiled in (2026-12-14)
+
+Asked: the effort to support `Tactics Ogre Gaiden - The Knight of Lodis
+(chs_Ver1.1).bps`, a Chinese translation made against the Japanese ROM; then
+"make it in a separate branch" (`japan-code-mods`). What the patch is, and
+what was done, is in docs/REGIONS.md "A mod that changes the Japanese game's
+code". In short: the patch doubles the ROM to 16 MB and changes 20 bytes of
+compiled code (the boot entry, now a splash that waits for a key; the glyph
+routine's tail; the font pointer's eight literal words), so it needs a
+compiled code mod as TO_KoL_Enhanced does, and that mechanism was USA-only.
+`tools/build_code_mods.sh` now does both games (`code_mods/japan/` ->
+`generated_mods/japan/`, [identity] with the ROM's size), both CMake files
+link the Japanese mods into the Japanese program, and `kol_font.h` reads the
+Japanese font's address off the running ROM (`font::glyphs`), which the
+sheet, the menu and the Latin metrics use.
+
+Checked headless (`build-macos-atoj`, the release configuration, the mod
+linked; input replays from boot through the splash, Continue and the scenes
+to the world map, 18,700 frames): the mod switches in (15 routines, 678
+dispatches, 1 stale trap, nothing interpreted); the title in Chinese, the
+story scene's dialogue in Chinese, the world map with its Chinese place
+names; the bar's help cards in Chinese through our own reader and the moved
+font; the options menu's top page in our English labels from the mod's font.
+The USA program builds with the change (its `glyphs()` is the constant).
+Not done: Android (the jni CMake change is untested), a play on the Thor,
+the sheet (no unit highlighted on the world map headless), the patched
+game's own save round trip.
+
+A long detour: the title greyed CONTINUE with the patch, and every probe
+(data-only patches, a boot-only mod, registers zeroed, the plain runtime)
+greyed it too, because gbarecomp gives a patched game its own save file,
+`<save>-<sha1 8>.sav`, as it does the state slots: the USA save was never
+offered. I also misread a small title picture as "CONTINUE enabled" early
+on, which sent the bisection the wrong way for an hour: enlarge before
+judging, and count the flash reads (86 with a save, 80 without).
+
+Found on the way: two code mods that change the same routine cannot link
+together (the extractor's `gm_<addr>` names collide), and the plain
+`tools/regionmap/atoj` build now links the Japanese mods too, so the rig
+can play a patched game.
+
+### The Vietnamese translation of the USA game: an IPS, and a copied block judged routine by routine (2026-12-14)
+
+The mods folder gained a Vietnamese IPS made against the USA ROM. Two
+things stood in its way. The code-mod script only knew BPS: it now applies
+`.ips` too (tools/code_mods/apply_ips.py, records, RLE, truncation). And
+the extractor refused the patch for two bytes at 0x087D6A5C, inside the
+sound driver's ROM block that the game copies to IWRAM: the generator
+registered every `[[code_copy]]` block whole as "code copied to RAM", while
+those two bytes are padding no compiled routine covers (the compiled RAM
+routines of that block end at 0x03006E32, the bytes map to 0x03006F44).
+gba_recompile now registers a copied block routine by routine (the
+compiled RAM functions inside it, mapped back to their ROM source), so a
+patched byte in such a block is refused only when a compiled routine
+really executes it. The USA and Japanese dispatch tables lost their 8
+whole-block entries and nothing else (the shards are byte-identical); the
+runtime's check and the extractor's read the same table, so neither
+changed. gbarecomp change, local only.
+
+Result: the Vietnamese mod compiles (187 routines, 3982 entries, 96
+changed code bytes) and links beside the Enhanced mod with no symbol
+clash. Headless to the first dialogue: Vietnamese text with its
+diacritics on Rictor's line, nothing interpreted (stale traps answered from
+the mod's table). The mod moves the game options' texts, so the menu takes
+its art from the original ROM beside the save (the Spanish-mod rule of
+2026-11-24) and shows the options in English.
+
+### Eight USA mods tried in one go (2026-12-14)
+
+The user's mods folder: Alphonse's Nightmare, Lancelot - Somebody To
+Love (a 7z holding an IPS and a UPS), Re-Rebalanced, TacticsOgreV1 (an
+Italian translation despite the name), espanol-N, the Portuguese
+pt-br 2024 (16 MB), the Vietnamese, and Enhanced. The first five change
+data only: the extractor says so and build_code_mods.sh now moves on
+instead of stopping, and the runtime plays them with "no code touched".
+Each booted headless to the first dialogue (Italian and Spanish text
+seen; the three rebalances show the stock English line).
+
+The Portuguese one changes code (126 changed + 132 new routines). Two
+things gave way. The patched corpus held an empty routine at 0x0870B30A:
+a 24-bit pointer table the patch rewrote decodes as THUMB, the finder
+walked it into tiny "functions" and a `bls` into a stub the recompiler
+could not walk; the extractor now keeps such a stub (it covers no bytes)
+instead of refusing the mod. And three routines are changed by both the
+Portuguese and the Vietnamese patches, so their `gm_tfunc_<addr>` names
+collided at link: a mod's routines are now named `gm_<mod>_tfunc_<addr>`,
+and the three USA mods link side by side. Portuguese text seen at the
+first dialogue, nothing interpreted (10 stale traps answered from the
+mod's table).
+
+Open: a mod that moves the game options' texts (every translation here)
+makes our menu read them from the original ROM beside the save, in
+English; the translations' own option names would need the menu to find
+them in the patched ROM.
+
+### The Portuguese translation on the Thor: the panel's names, and a black intro (2026-12-14)
+
+On the Thor with the Portuguese mod, the second screen's sheet showed
+Alphonse's items as Winged Shoes, Charge Spell, Summon Element and Relix's
+Emblem under the class Hyacinth Fan, with a garbled first letter in his
+name, while the game's own sheet said Espada Curta, Escudo Torreão, Veste
+Rígida, Chapéu de Couro and Soldado. The mod turns EVERY name string into
+the game's strip escape (`81 id FF`) with a 16-bit id into its own table
+of 500 pre-rendered strips at 0x087E55D4 (pixels right after it), and the
+panel read the stock strip table at 0x0860D088 and our English strip
+texts by id. It also moves the font to 0x087D6B00 and writes its new
+routines over the old one at 0x0815DEC4, hence the garbled A.
+
+The panel now reads what the game's own routines read, off their literal
+words: the font at 0x0801AF00 (`font::glyphs`, as the Japanese build
+already did for the Chinese mod), the strip table at 0x0801B2D0 and the
+pixels at 0x0801B250 (`esc_table()`, `esc_pixels()` in kol_unit_data.cpp).
+A table that is not the stock one gets no English text, the strip's own
+pixels instead, and a 16-bit id. Checked headless with a battle state
+whose header carries the patched ROM's SHA-1 (`KOL_UNIT_DUMP=1
+KOL_SHEET_DUMP=`): the sheet now says Espada Curta, Escudo Torreão, Veste
+Rígida, Chapéu de Couro, Soldado. The Spanish and Italian mods keep the
+stock string format and tables; the Vietnamese moves the string pointers
+only, which the panel followed already. The descriptions next: the mod
+moves the three text banks too (HELP to 0x0874A6CC and 0x087591F2, NAVI
+to 0x0875D988, layout unchanged), so Espada Curta's card showed another
+item's text; `help_bank()`, `help_bank2()`, `navi_bank()` read them off
+the readers' literal words (0x0802B260, 0x0802B2C0, 0x0802C030). The
+card now says "Arma de uma mão. Poder 30. Boa espada para iniciantes."
+
+The other report: a black screen for 35 s after NOVO JOGO. Not a crash:
+the mod's own intro, hooked into 0x08048DA4, copies pictures into VRAM
+(their tiles, maps and palette are there at frame 3400), sets DISPCNT
+0x700 and BLDY 0, then waits 640 frames per picture by polling DISPSTAT
+for the V-Blank flag (0x087D91F6, 0x087D9208) with no interrupt handler
+running (every routine entry in those frames is the intro's, at nest
+depth 2). Within the next ten frames the game's register flush at
+0x087E283E (the mod's copy of the handler) wrote DISPCNT 0x1060 and 0x80
+and BLDY 0x10 over the intro's values, and nothing presents during the
+spin, so the Thor holds a black frame (`hold: 2112 frames, 35195 ms`) and
+the desktop dumps black. Whether real hardware shows the pictures, or
+blanks them the same way, is not settled: no reference emulator on this
+machine. Not changed.

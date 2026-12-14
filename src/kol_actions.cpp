@@ -1290,7 +1290,7 @@ constexpr char kTextWindowHookId[] = "kol.prep-warning-window";
 std::uint64_t g_warn_epoch = 0;
 bool g_warn_pending = false;   // a skipped warning; state 1 still to be let go
 std::atomic<unsigned> g_navi_serial{0};
-std::atomic<std::uint32_t> g_navi_bank{kNaviBank};
+std::atomic<std::uint32_t> g_navi_bank{0};   // 0: navi_bank() when read
 std::atomic<unsigned> g_navi_index{0};
 std::atomic<int> g_navi_number{-1};
 
@@ -1447,7 +1447,7 @@ int on_prep_task(std::uint32_t, int, ArmCpuState*) {
         return 0;   // Navigation off: no box and no message, as the game does
     bus_write_u8(ctl + kPrepNaviShown, 1);   // the game's "shown already": no box
     g_navi_number.store(small_team ? 5 : 8, std::memory_order_relaxed);
-    g_navi_bank.store(kNaviBank, std::memory_order_relaxed);
+    g_navi_bank.store(navi_bank(), std::memory_order_relaxed);
     g_navi_index.store(kPrepNaviEntry, std::memory_order_relaxed);
     g_navi_serial.fetch_add(1, std::memory_order_release);
     return 0;   // the task runs as always, and takes its no-box branch

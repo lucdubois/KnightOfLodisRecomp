@@ -91,7 +91,6 @@ constexpr int kFrameBank = 4;     // frame, weave, HELP tab and the text
 constexpr int kTabBank = 12;      // the OPTION tab
 // The font and its character codes: kol_font.h (they differ by cartridge).
 using font::Code;
-using font::kGlyphs;
 using font::kNewline;
 using font::kSpace;
 
@@ -203,7 +202,7 @@ bool read_art(Art& a, const std::uint8_t* rom, std::uint32_t size, const char** 
         a.roster_icons.size() < (kRosterIconTile + 12u) * 32u) return *why = "the roster icons", false;
     if (!archive(rom, size, kIconArchive, &a.icons) ||
         a.icons.size() < (kTrainingIcon + 1u) * 128u) return *why = "the bar's icons", false;
-    for (std::uint32_t addr : {kHandTiles + 64u, kArrowTile + 32u, kGlyphs + 0x8Au * 64u})
+    for (std::uint32_t addr : {kHandTiles + 64u, kArrowTile + 32u, font::glyphs(rom, size) + 0x8Au * 64u})
         if (addr - kRomBase > size) return *why = "a short ROM", false;
     for (int b = 0; b < 16; ++b)
         for (int i = 0; i < 16; ++i) {
@@ -528,7 +527,7 @@ public:
         for (Code c : t.codes) {
             if (c == kNewline) break;
             if (is_stand_in(c)) stand_in(kStandIns[c - kStandIn], x, y);
-            else if (font::is_glyph(c)) glyph(kGlyphs + c * 64u, x - font::left(a_.rom, a_.rom_size, c), y);
+            else if (font::is_glyph(c)) glyph(font::glyphs(a_.rom, a_.rom_size) + c * 64u, x - font::left(a_.rom, a_.rom_size, c), y);
             x += advance(c);
         }
         return x - x0;

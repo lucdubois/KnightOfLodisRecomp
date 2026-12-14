@@ -31,7 +31,22 @@ inline constexpr Code kSpace = 0x0000u, kNewline = 0xF100u, kEnd = 0xF000u;
 // Our own pixel glyphs for what the font lacks (kol_menu's stand-ins): a
 // range the game's texts never use.
 inline constexpr Code kStandIn = 0xE000u;
+// The stock ROM's font. The game keeps the font's address in literal pools
+// of its glyph code (eight words; the first at 0x0801C158), and a mod that
+// replaces the font changes them: the Chinese translation (chs_Ver1.1,
+// 2026-12-14) doubles the ROM and sets its 3,000-glyph font in the upper
+// half, the codes and the 64-byte cells as before. So the font is taken
+// where the game takes it, glyphs(): kGlyphs when the word is not a ROM
+// address, or a ROM too short for it.
 inline constexpr std::uint32_t kGlyphs = japan_only(0x08715A5Cu);
+inline constexpr std::uint32_t kGlyphsWord = japan_only(0x0801C158u);
+inline std::uint32_t glyphs(const std::uint8_t* rom, std::uint32_t size) {
+    const std::uint32_t o = kGlyphsWord - 0x08000000u;
+    if (!rom || o + 4u > size) return kGlyphs;
+    const std::uint32_t p = rom[o] | (rom[o + 1] << 8) | (rom[o + 2] << 16) |
+                            (static_cast<std::uint32_t>(rom[o + 3]) << 24);
+    return (p >= 0x08000000u && p - 0x08000000u < size) ? p : kGlyphs;
+}
 
 // A code that draws a glyph of the font (not a control, not one of ours).
 constexpr bool is_glyph(Code c) { return c != kSpace && c < kStandIn; }
@@ -71,7 +86,7 @@ inline Metric metric(const std::uint8_t* rom, std::uint32_t size, Code c) {
     static bool known[0x400];
     if (known[c]) return cache[c];
     Metric m{0, 4};
-    const std::uint32_t o = kGlyphs - 0x08000000u + c * 64u;
+    const std::uint32_t o = glyphs(rom, size) - 0x08000000u + c * 64u;
     if (rom && o + 64u <= size) {
         int lo = 8, hi = -1;
         for (int y = 0; y < 16; ++y)
@@ -124,6 +139,17 @@ constexpr Code ascii(char ch) {
 inline constexpr Code kSpace = 0x89u, kNewline = 0x88u;
 inline constexpr Code kStandIn = 0xE0u;   // past every code the game's texts use
 inline constexpr std::uint32_t kGlyphs = usa_only(0x0815DEC4u);        // 64 bytes a glyph
+// The font's address as the game's glyph routine reads it (its literal word):
+// a translation moves the font (the Portuguese one to 0x087D6B00, and writes
+// its own code over the old one), so names drawn from the stock address come
+// out garbled. Falls back to the stock address.
+inline constexpr std::uint32_t kGlyphsWord = usa_only(0x0801AF00u);
+inline std::uint32_t glyphs(const std::uint8_t* rom, std::uint32_t size) {
+    const std::uint32_t o = kGlyphsWord - 0x08000000u;
+    if (!rom || o + 4u > size) return kGlyphs;
+    const std::uint32_t p = rom[o] | (rom[o + 1] << 8) | (rom[o + 2] << 16) | (static_cast<std::uint32_t>(rom[o + 3]) << 24);
+    return (p >= 0x08000000u && p - 0x08000000u < size) ? p : kGlyphs;
+}
 inline constexpr std::uint32_t kGlyphWidths = usa_only(0x0815DE6Cu);   // a byte a code
 
 constexpr bool is_glyph(Code c) { return c != kSpace && c < kStandIn; }

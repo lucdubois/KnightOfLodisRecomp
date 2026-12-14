@@ -244,6 +244,8 @@ bool compose_other_page(const UnitInfo& hovered, std::uint32_t* argb);
 // glyph is not drawn so the panel can tint it in its own colour rather than
 // pasting the game's parchment palette into a dark panel.
 bool name_bitmap(int id, std::uint32_t* argb, int* w, int* h);
+// The NAVI prompt bank where the game reads it (a translation moves it).
+std::uint32_t navi_bank();
 
 // The status sheet's own frame art, read straight from the cartridge: the
 // four corners, the four edges and the four hatched field tiles, as a 12-tile

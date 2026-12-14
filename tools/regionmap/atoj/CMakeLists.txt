@@ -21,7 +21,11 @@ if(EXISTS "${ATOJ_GENERATED_DIR}/symbol_map.cpp")
         "${ATOJ_GENERATED_DIR}/symbol_map.cpp")
 endif()
 
-add_executable(AtojPlain src/main.cpp ${ATOJ_GENERATED_SOURCES})
+# The Japanese game's code mods (KoL tools/build_code_mods.sh), so a patch
+# that changes code plays here too, with the plain runtime.
+file(GLOB ATOJ_CODE_MODS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../generated_mods/japan/*.cpp")
+add_executable(AtojPlain src/main.cpp ${ATOJ_GENERATED_SOURCES} ${ATOJ_CODE_MODS})
 target_include_directories(AtojPlain PRIVATE
     "${ATOJ_GENERATED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/src")

@@ -35,7 +35,6 @@ constexpr int kCharTiles = 1024;
 constexpr std::uint32_t kBgPalette = usa(0x0861DF68u);   // BG banks 0-15
 // The font and its character codes: kol_font.h (they differ by cartridge).
 using font::Code;
-using font::kGlyphs;
 constexpr Code kSpaceCode = font::kSpace;
 constexpr Code kDashCode = font::ascii('-');   // (0x4C in the USA font)
 constexpr std::uint32_t kIconBaseTable = usa(0x0860DD2Eu);   // element icon tiles
@@ -302,7 +301,7 @@ public:
             // did; the Japanese one has controls and our own half space.)
             const bool ink = kRegion == Region::Usa ? codes[i] != kSpaceCode : font::is_glyph(codes[i]);
             if (ink)
-                glyph16(kGlyphs + static_cast<std::uint32_t>(codes[i]) * 64u,
+                glyph16(font::glyphs(rom_, rom_size_) + static_cast<std::uint32_t>(codes[i]) * 64u,
                         x - font::left(rom_, rom_size_, codes[i]), y, bank);
             x += advance(codes[i]);
         }
@@ -313,7 +312,7 @@ public:
     // its indents and centred lines count on).
     void cell(Code code, int x, int y, int bank = kInk) {
         if (font::is_glyph(code))
-            glyph16(kGlyphs + static_cast<std::uint32_t>(code) * 64u, x, y, bank);
+            glyph16(font::glyphs(rom_, rom_size_) + static_cast<std::uint32_t>(code) * 64u, x, y, bank);
     }
     // A name the way the game draws it: its strip if it has one, otherwise
     // its text in the font. Returns the width drawn.

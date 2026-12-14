@@ -79,6 +79,13 @@ constexpr std::uint32_t kItemAgi  = 0x15u;
 // and 4bpp pixels at 64 bytes per 8x16 character cell.
 constexpr std::uint32_t kEscTable = usa_only(0x0860D088u);
 constexpr std::uint32_t kEscPixels = usa_only(0x086A2AB0u);
+// Where the game's name-drawing routine reads them (its literal words): a
+// translation moves both (the Portuguese one makes EVERY name a strip, 500 of
+// them at 0x087E55D4, pixels right after) and widens the strip id to 16 bits.
+constexpr std::uint32_t kEscTableWord = usa_only(0x0801B2D0u);
+constexpr std::uint32_t kEscPixelsWord = usa_only(0x0801B250u);
+std::uint32_t esc_table();
+std::uint32_t esc_pixels();
 constexpr int kMaxCells = 24;
 constexpr int kCellW = 8, kCellH = 16;
 
@@ -103,6 +110,15 @@ std::uint32_t rom32(std::uint32_t addr) {
     const std::uint32_t o = addr - kRomBase;
     return static_cast<std::uint32_t>(g_rom[o] | (g_rom[o + 1] << 8) |
                                       (g_rom[o + 2] << 16) | (g_rom[o + 3] << 24));
+}
+
+std::uint32_t esc_table() {
+    const std::uint32_t p = rom32(kEscTableWord);
+    return rom_ok(p, 4) ? p : kEscTable;
+}
+std::uint32_t esc_pixels() {
+    const std::uint32_t p = rom32(kEscPixelsWord);
+    return rom_ok(p, 64) ? p : kEscPixels;
 }
 
 // Female class entries carry only a name and kClsBaseId; the real stats live
@@ -359,6 +375,7 @@ constexpr int kStripTextCount =
 const char* strip_text(int id) {
     if (id < 0 || id >= kStripTextCount || !kStripText[id]) return nullptr;
     if (g_runtime_rom_patch_name) {
+        if (esc_table() != kEscTable) return nullptr;   // the mod's own strips: pixels
         const std::uint32_t e = kEscTable + static_cast<std::uint32_t>(id) * 4u;
         if (runtime_rom_patch_changed(e, 4u)) return nullptr;
         const std::uint32_t cells = rom16(e + 2u);
@@ -388,7 +405,8 @@ void read_name(std::uint16_t name_id, UnitName* out) {
         const std::uint8_t b = rom8(a);
         if (b == 0xFFu) break;
         if (b == 0x81u) {                 // a pre-rendered strip, not text
-            const int id = rom8(a + 1u);
+            int id = rom8(a + 1u);
+            if (esc_table() != kEscTable && rom8(a + 2u) != 0xFFu) id |= rom8(a + 2u) << 8;
             out->strip = id;
             if (const char* t = strip_text(id)) {
                 std::snprintf(out->text, sizeof out->text, "%s", t);
@@ -820,6 +838,19 @@ constexpr std::uint32_t kHelpBankJapan = japan_only(0x08737B78u);
 // you want to move this character." (fetched at 0x080662C4).
 constexpr std::uint32_t kNaviBank = usa(0x0875D99Au);
 constexpr unsigned kNaviMoveChoice = 0x22u;
+// The banks as the game's readers find them (their literal words): a
+// translation moves all three (the Portuguese one to 0x0874A6CC, 0x087591F2
+// and 0x0875D988), the layout unchanged.
+constexpr std::uint32_t kHelpBankWord = usa_only(0x0802B260u);
+constexpr std::uint32_t kHelpBank2Word = usa_only(0x0802B2C0u);
+constexpr std::uint32_t kNaviBankWord = usa_only(0x0802C030u);
+std::uint32_t bank_at(std::uint32_t word, std::uint32_t stock) {
+    if (kRegion != Region::Usa) return stock;
+    const std::uint32_t p = rom32(word);
+    return rom_ok(p, 4) ? p : stock;
+}
+std::uint32_t help_bank() { return bank_at(kHelpBankWord, kHelpBank); }
+std::uint32_t help_bank2() { return bank_at(kHelpBank2Word, kHelpBank2); }
 constexpr int kNaviHelpItem = 0x3000 + static_cast<int>(kNaviMoveChoice);
 // The prompt's card shows once per move choice, for at most this long; so
 // does a message the move choice put up.
@@ -1259,8 +1290,8 @@ void help_text_at(std::uint32_t bank, unsigned index, UnitInfo* out,
 
 void help_text(unsigned h, UnitInfo* out, const CursorThing* t = nullptr) {
     if (kRegion == Region::Japan) help_text_at(kHelpBankJapan, h, out, t);
-    else if (h <= 0x1FFu) help_text_at(kHelpBank, h, out, t);
-    else help_text_at(kHelpBank2, h - 0x200u, out, t);
+    else if (h <= 0x1FFu) help_text_at(help_bank(), h, out, t);
+    else help_text_at(help_bank2(), h - 0x200u, out, t);
 }
 
 // The same from the Japanese ROM: entry `index` of an "m7" bank, as the game
@@ -1390,7 +1421,7 @@ bool stock_help(UnitInfo* out) {
 }
 
 bool help_text_for(unsigned id, UnitInfo* out) {
-    if (!out || !rom_ok(kRegion == Region::Japan ? kHelpBankJapan : kHelpBank, 2)) return false;
+    if (!out || !rom_ok(kRegion == Region::Japan ? kHelpBankJapan : help_bank(), 2)) return false;
     help_text(id, out);
     return out->help_len > 0;
 }
@@ -2297,7 +2328,7 @@ bool unit_for_record(std::uint32_t rec_addr, UnitInfo* out) {
             // The move choice's NAVI prompt, which the game no longer puts up
             // (kol_actions.cpp): here, until the cursor leaves the unit.
             out->help_item = kNaviHelpItem;
-            help_text_at(kNaviBank, kNaviMoveChoice, out);
+            help_text_at(navi_bank(), kNaviMoveChoice, out);
         }
     }
 
@@ -2526,23 +2557,25 @@ const std::uint8_t* unit_data_rom(std::uint32_t* size) {
 }
 
 int name_strip_raw(int id, std::uint32_t* rom_addr) {
-    if (id < 0 || id > 255 || !g_rom || !rom_addr) return 0;
-    const std::uint32_t e = kEscTable + static_cast<std::uint32_t>(id) * 4u;
+    if (id < 0 || id > 0xFFFF || !g_rom || !rom_addr) return 0;
+    const std::uint32_t e = esc_table() + static_cast<std::uint32_t>(id) * 4u;
     const int cells = rom16(e + 2u);
     if (cells <= 0 || cells > kMaxCells) return 0;
-    const std::uint32_t base = kEscPixels + rom16(e) * 32u;
+    const std::uint32_t base = esc_pixels() + rom16(e) * 32u;
     if (!rom_ok(base, static_cast<std::uint32_t>(cells) * 64u)) return 0;
     *rom_addr = base;
     return cells;
 }
 
+std::uint32_t navi_bank() { return bank_at(kNaviBankWord, kNaviBank); }
+
 bool name_bitmap(int id, std::uint32_t* argb, int* w, int* h) {
-    if (!argb || !w || !h || id < 0 || id > 255 || !g_rom) return false;
-    const std::uint32_t e = kEscTable + static_cast<std::uint32_t>(id) * 4u;
+    if (!argb || !w || !h || id < 0 || id > 0xFFFF || !g_rom) return false;
+    const std::uint32_t e = esc_table() + static_cast<std::uint32_t>(id) * 4u;
     const std::uint32_t off = rom16(e);
     const int cells = rom16(e + 2u);
     if (cells <= 0 || cells > kMaxCells) return false;
-    const std::uint32_t base = kEscPixels + off * 32u;
+    const std::uint32_t base = esc_pixels() + off * 32u;
     const std::uint32_t bytes = static_cast<std::uint32_t>(cells) * 64u;
     if (!rom_ok(base, bytes)) return false;
 

@@ -496,6 +496,66 @@ hashes matched to read 9156, well into the battle. (Without the AI switch
 passed to the copies, both the Japanese and the USA pair went out of step
 at the battle's first AI turn, read ~3900: the test's fault, not the game's.)
 
+## A mod that changes the Japanese game's code (2026-12-14)
+
+The Chinese translation `Tactics Ogre Gaiden - The Knight of Lodis
+(chs_Ver1.1).bps` is made against the Japanese ROM. What it is (read off the
+patched image; the patch doubles the ROM to 16 MB, the first 8 MB 99.6%
+unchanged):
+
+- **Data**: a 3,000-glyph font at 0x087FCBDC (the same 64-byte 8x16 cells,
+  codes up to 0xBF1), the translated texts in the upper half, the "m7" banks
+  at their places with their entries pointing up there (same format), the
+  name records at 0x0861E4C8 and the character names rewritten in place, a
+  few palette colours changed, a splash picture.
+- **Code**: the boot entry (0x080000C0 jumps to new code at 0x08847200,
+  which shows the splash in bitmap mode and WAITS FOR A, B OR START, then
+  does the stock entry's work and continues at 0x080000CC); the glyph
+  routine 0x08004E78 (its tail jumps to new ARM code at 0x0882FFFC, a table
+  look-up); and the eight literal-pool words that hold the font's address
+  (0x0801C158 the first). 20 bytes of compiled stock code in all.
+
+A patch that changes code is refused unless the program carries a code mod
+compiled from it (gbarecomp ENHANCEMENTS "A mod that changes code,
+compiled"), which until now only the USA program could. Now:
+
+- `tools/build_code_mods.sh` does both games: `code_mods/*.bps` against
+  totkol.gba into `generated_mods/`, and `code_mods/japan/*.bps` against the
+  Japanese ROM (`tools/regionmap/atoj/atoj.gba`, or `KOL_ATOJ_ROM`) with
+  `game_atoj.toml` into `generated_mods/japan/`. The [identity] it rewrites
+  now includes the ROM's size, since a patch may grow the ROM. The Japanese
+  program links `generated_mods/japan/*.cpp` (desktop CMakeLists, Android's
+  `main_jp`). For this patch: 3 changed + 12 new routines, 132 entries, the
+  recompile 24 s.
+- `kol_font.h`: the Japanese font's address is read where the game reads it
+  (the literal word at 0x0801C158, `font::glyphs(rom, size)`), kGlyphs only
+  when that word is not a ROM address. The sheet, the menu and the
+  Latin-metric cache use it. The USA `glyphs()` is the constant. So our
+  cards, sheet and menu draw the mod's glyphs; the banks need no change,
+  their entries' offsets being 32-bit.
+- The patched game has its own save-state slots (the patched SHA-1), as any
+  mod; the save file is the Japanese game's.
+
+The splash's key wait matters for headless runs: a replay must press A
+(`GBARECOMP_INPUT_REPLAY`, frame 150 does) or the game sits at
+0x088472EC for ever, interpreted or compiled alike (the first run looked like
+a hang: `final_pc=0x088472ec steps=2`).
+
+**A patched game has its own save file.** gbarecomp gives a patched image
+its own cartridge save beside the stock one, `totkol.sav` ->
+`totkol-<sha1 8>.sav` (runtime.cpp, with the save-state slots), so the
+Japanese game's save is not offered to the Chinese one: its title menu greys
+CONTINUE until it has saved itself (the save it wants here is
+`totkol-d1837e27.sav`). That is the rule for every mod, not something of
+this patch; an afternoon went into proving it (data-only versions of the
+patch, a boot-only mod, the plain runtime: all "greyed", all for this
+reason). The flash-read count in the log tells it at once: the stock title
+reads 86 sectors of a save that is there, 80 of a blank one.
+
+Two mods that change the same routine cannot be linked together: the
+extractor names the compiled routines `gm_<addr>` in every file, so the
+link fails with duplicate symbols. One mod a routine, for now.
+
 ## Not done
 
 - **Seen only in part.** Grey text (colour 1) has not been on screen; a unit

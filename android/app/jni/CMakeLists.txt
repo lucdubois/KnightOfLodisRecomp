@@ -158,7 +158,8 @@ endfunction()
 # SDLActivity dlopen()s the last library MainActivity names and calls
 # SDL_main: each is SHARED, and "main" stays the USA game's name.
 kol_game_library(main "${KOL_ROOT}/generated")
-# Code mods (tools/build_code_mods.sh), USA only: see the desktop CMakeLists.
+# Code mods (tools/build_code_mods.sh), each game's own: see the desktop
+# CMakeLists.
 file(GLOB kol_code_mods CONFIGURE_DEPENDS "${KOL_ROOT}/generated_mods/*.cpp")
 if(kol_code_mods)
     target_sources(main PRIVATE ${kol_code_mods})
@@ -166,5 +167,9 @@ endif()
 if(EXISTS "${KOL_ROOT}/generated_atoj/dispatch_table.cpp")
     kol_game_library(main_jp "${KOL_ROOT}/generated_atoj")
     target_compile_definitions(main_jp PRIVATE KOL_REGION_ATOJ=1)
+    file(GLOB kol_code_mods_jp CONFIGURE_DEPENDS "${KOL_ROOT}/generated_mods/japan/*.cpp")
+    if(kol_code_mods_jp)
+        target_sources(main_jp PRIVATE ${kol_code_mods_jp})
+    endif()
 endif()
 
