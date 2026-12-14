@@ -16771,7 +16771,8 @@ grey, the drips' rule (`drip_sky`, 0.15). The user's pick of A (now), 0.3,
 (byte-identical on 0105). The 52-render set is identical both ways (none of
 its renders has grown puddles); both invariants hold. Seen on the Thor, not
 checked yet: a faint "END" in a puddle beside a unit, probably the END
-plate over it mirrored.
+plate over it mirrored. (It was: fixed 2026-12-12, "The END plate kept out
+of the reflections".)
 
 ### Ice from the bottom screen too (2026-10-27)
 
@@ -27358,6 +27359,35 @@ again is kept. Checked in player mode on a copy of the dev folder's
 settings: version 2 at 480x270 -> 384x216 and settings_version=3; the next
 start keeps 384x216; 480x270 written back at version 3 stays 480x270.
 Fresh installs (no file) are untouched.
+
+## The END plate kept out of the reflections (2026-12-12)
+
+Asked to keep the END tag out of the ice's reflections. A unit that has
+acted wears the game's END plate over its head; it is no OBJ entry of its
+own: the game paints it into rows 1-7 of the unit's first two sprite tiles
+(archive 0x086D80C4 tiles 24-25, 28-29 pre-mirrored; the unit list's
+finding), so it came onto the unit's card with its sprite and `reflect_ray`
+mirrored it with the unit, in the ice, the water and the puddles (the faint
+END seen in a puddle on 10-26 was this).
+
+Now the atlas marks those texels (`g_atlas_end`, `ScenePixels::atlas_end`):
+a sprite tile is the plate's when its rows 1-7 are the plate's bytes exactly
+(`find_end_tiles`, once a frame over the 1024 OBJ tiles), and a card texel
+read from rows 1-7 of such a tile is the plate. `reflect_ray` passes through
+it as through the card's empty texels (the ground under the card, or the
+sky). The plate over the unit itself is drawn as before. By content, not by
+the battle's done flag: a unit's tiles reloaded (scrolled out and back) come
+without the plate, and the mask then holds nothing.
+`KOL_REFLECT_END=1`: mirrored, as before.
+
+Checked: states/CK_chevrons_ice with every cell tagged ICE (a scratch
+`water m x z ice` file through KOL_TILE_EDIT_FILE): a faint mirrored END
+under the two done units before, the ice there now (167 pixels change, all
+in that spot); states/thor/0173 (map 40, four done units, every cell ICE):
+173 pixels. With the switch the new build is byte-identical to the old one;
+JG (ice), BN (water) and CK untagged are byte-identical old to new (no plate
+over a reflection there). Both invariants unchanged (66e13ab2 / 9054c456).
+Thor cost not measured (a 1024-tile compare a frame, early out on one byte).
 
 ### The move range opaque on map 57: the pulse reaches banks 0 and 1 only (2026-12-14)
 

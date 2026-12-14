@@ -3260,7 +3260,12 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
             const int ax = ax0 + (rxc - b.sx);
             const int ay = ay0 + (ry - b.sy);
             const std::size_t ai = static_cast<std::size_t>(ay) * sp.atlas_w + ax;
-            if (rxc >= b.sx && rxc < b.sx + b.w && ry >= b.sy && ry < b.sy + b.h && sp.atlas_opaque[ai]) {
+            // The game's END plate over a unit that has acted is not
+            // mirrored: passed as the card's empty texels are
+            // (ScenePixels::atlas_end; KOL_REFLECT_END=1 mirrors it).
+            const bool end_plate = sp.atlas_end && ai < sp.atlas_end_n && sp.atlas_end[ai];
+            if (rxc >= b.sx && rxc < b.sx + b.w && ry >= b.sy && ry < b.sy + b.h && sp.atlas_opaque[ai] &&
+                !end_plate) {
                 us = b.xz;
                 col = sp.atlas_rgb + ai * 3;
                 unit_card = !b.prop && !b.surface && !unit_in_front;

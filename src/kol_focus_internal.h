@@ -877,6 +877,17 @@ inline unsigned obj_texel(const ObjEntry& e, int tx, int ty, const std::uint8_t*
     const unsigned row_tiles = map_1d ? static_cast<unsigned>(e.w / 8) * (bpp8 ? 2u : 1u) : 32u;
     return kol::obj_tile_texel(tiles, e.a2 & 0x3FFu, row_tiles, sx, sy, bpp8);
 }
+// The OBJ tile (0..1023) a 16-colour entry's texel (tx, ty) is read from,
+// and the row in that tile (as obj_texel reads it); -1 for a 256-colour one.
+inline int obj_texel_tile(const ObjEntry& e, int tx, int ty, bool map_1d, int* row) {
+    if ((e.a0 & 0x2000u) != 0u) return -1;
+    const int sx = (e.a1 & 0x1000u) ? e.w - 1 - tx : tx;
+    const int sy = (e.a1 & 0x2000u) ? e.h - 1 - ty : ty;
+    const unsigned row_tiles = map_1d ? static_cast<unsigned>(e.w / 8) : 32u;
+    *row = sy & 7;
+    return static_cast<int>(((e.a2 & 0x3FFu) + static_cast<unsigned>(sy / 8) * row_tiles +
+                             static_cast<unsigned>(sx / 8)) & 0x3FFu);
+}
 
 // (kol_focus_sprites.cpp)
 void claim_unit_sprites(const std::uint8_t* layers, int w, int h, int ox, int oy,
@@ -896,6 +907,11 @@ inline std::vector<std::uint8_t> g_over_block;   // ... whose card it covers (it
 inline bool g_over_sprite_any = false;
 inline std::vector<kol::ScenePixels::SpriteBlock> g_blocks;
 inline std::vector<std::uint8_t> g_atlas_rgb, g_atlas_opaque, g_atlas_blur;
+// Per atlas texel of the units' cards: 1 where it is the game's END plate
+// (build_sprite_atlas; ScenePixels::atlas_end). Sized when the units' atlas
+// is made; the squares added after it (props, walls) are never the plate.
+inline std::vector<std::uint8_t> g_atlas_end;
+inline bool g_atlas_end_any = false;
 inline int g_atlas_w = 0, g_atlas_h = 0, g_atlas_per_row = 0;
 inline bool g_atlas_on = false;
 

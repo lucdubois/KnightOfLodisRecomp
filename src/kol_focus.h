@@ -485,6 +485,11 @@ struct ScenePixels {
     int block_count = 0;
     std::uint8_t* atlas_rgb = nullptr;       // atlas_w x atlas_h, RGB888
     const std::uint8_t* atlas_opaque = nullptr;
+    // The units' texels that are the game's END plate (over a unit that has
+    // acted), atlas_end_n of them from the atlas's start; null when no unit
+    // shows one. Reflections pass through them (reflect_ray).
+    const std::uint8_t* atlas_end = nullptr;
+    std::size_t atlas_end_n = 0;
     std::uint8_t* atlas_blur = nullptr;      // filled by the focus provider
     int atlas_w = 0, atlas_h = 0, atlas_per_row = 0;
     // The game's brightness effect on BG1 this frame (BLDCNT effect 3 / 2,

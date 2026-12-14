@@ -6,8 +6,12 @@
 
 #include "kol_focus.h"
 #include "kol_focus_internal.h"
+#include "kol_a7.h"
+#include "kol_region.h"
+#include "kol_unit_data.h"
 #include "kol_workers.h"
 
+#include <array>
 #include <cstring>
 #include <functional>
 
@@ -16,6 +20,62 @@ namespace {
 // box they may grow in (grow_over_sprite, after the props are lifted).
 struct OverSeeds { std::vector<std::uint32_t> px; int x0, y0, x1, y1, depth, foot, unit, block; };
 std::vector<OverSeeds> g_over_seeds;
+
+// ── The END plate kept out of reflections ───────────────────────────────
+// A unit that has acted wears the game's END plate over its head. It is
+// neither an OBJ entry nor a layer: the game paints it into rows 1-7 of the
+// unit's first two sprite tiles (archive 0x086D80C4 tiles 24-25, 28-29
+// pre-mirrored for a unit facing the other way; kol_unit_list.cpp), so it
+// comes onto the unit's card with the rest of its sprite, and the ice, the
+// water and the puddles mirrored it under the unit (the user, 2026-12-12:
+// the END tag shows on ice reflections; a faint END in a puddle had been
+// seen on the Thor 10-26). A tile is the plate's when its rows 1-7 hold the
+// plate's bytes exactly (as the game copies them, transparent pixels too);
+// a texel from rows 1-7 of such a tile is marked in g_atlas_end and
+// reflect_ray passes through it as through the card's empty texels.
+// KOL_REFLECT_END=1: the plate is mirrored, as before.
+constexpr std::uint32_t kEndPlateArchive = kol::usa(0x086D80C4u);
+constexpr int kEndPlateTiles[4] = {24, 25, 28, 29};
+
+// The plate's four tiles, 32 bytes each, from the ROM; null if unreadable.
+const std::uint8_t* end_plate_art() {
+    static std::vector<std::uint8_t> art;
+    static bool tried = false;
+    if (!tried) {
+        std::uint32_t size = 0;
+        const std::uint8_t* rom = kol::unit_data_rom(&size);
+        if (!rom) return nullptr;   // not loaded yet: try again
+        tried = true;
+        std::vector<std::uint8_t> all, e;
+        const int n = kol::a7_count(rom, size, kEndPlateArchive);
+        for (int i = 0; i < n; ++i) {
+            e.clear();
+            if (!kol::a7_entry(rom, size, kEndPlateArchive, i, &e)) { all.clear(); break; }
+            all.insert(all.end(), e.begin(), e.end());
+        }
+        if (all.size() >= 30u * 32u)
+            for (const int t : kEndPlateTiles) art.insert(art.end(), all.begin() + t * 32, all.begin() + t * 32 + 32);
+    }
+    return art.empty() ? nullptr : art.data();
+}
+
+// This frame's sprite tiles holding the plate (1), by tile number.
+std::array<std::uint8_t, 1024> g_end_tile{};
+
+void find_end_tiles(const std::uint8_t* tiles) {
+    g_end_tile.fill(0);
+    static const bool reflect_end = std::getenv("KOL_REFLECT_END") != nullptr;
+    const std::uint8_t* art = reflect_end ? nullptr : end_plate_art();
+    if (!art || !tiles) return;
+    for (int t = 0; t < 1024; ++t) {
+        const std::uint8_t* tile = tiles + t * 32;
+        for (int p = 0; p < 4; ++p)
+            if (tile[4] == art[p * 32 + 4] && std::memcmp(tile + 4, art + p * 32 + 4, 28) == 0) {
+                g_end_tile[t] = 1;
+                break;
+            }
+    }
+}
 }  // namespace
 
 namespace kol_focus_detail {
@@ -611,6 +671,13 @@ void fill_unit_card(const AtlasFrame& af, int u, const int* mine, int nm, int x0
                 if (blob_top && hy == feet_y - 8 && hx >= feet_x - 4 && hx <= feet_x + 3) continue;
             }
             g_atlas_opaque[a] = 1;
+            // The END plate's (see find_end_tiles): out of reflections.
+            int tile_row = 0;
+            const int tile = obj_texel_tile(e, hx - e.x, hy - e.y, g_map_1d, &tile_row);
+            if (tile >= 0 && tile_row >= 1 && g_end_tile[static_cast<std::size_t>(tile)]) {
+                g_atlas_end[a] = 1;
+                g_atlas_end_any = true;
+            }
         }
     }
 }
@@ -851,6 +918,7 @@ bool map_falls_on() {
 void build_sprite_atlas(const std::uint8_t* layers, int w, int h, int ox, int oy, int kx, int ky,
                         const Unit* units, int count, int unit_count) {
     g_atlas_on = false;
+    g_atlas_end_any = false;
     g_blocks.clear();
     g_casters.clear();
     g_fire_spots.clear();
@@ -927,6 +995,8 @@ void build_sprite_atlas(const std::uint8_t* layers, int w, int h, int ox, int oy
     g_atlas_rgb.assign(apx * 3, 0);
     g_atlas_opaque.assign(apx, 0);
     g_atlas_blur.assign(apx, 0);
+    g_atlas_end.assign(apx, 0);
+    find_end_tiles(tiles);
     g_atlas_bailed = false;   // (g_lift cleared at the top)
     const auto t0 = std::chrono::steady_clock::now();
     const bool blob_split = blob_join_on();   // for A/B runs

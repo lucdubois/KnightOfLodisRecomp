@@ -1506,6 +1506,8 @@ bool scene_pixels(const std::uint8_t* layers, int w, int h, ScenePixels* out,
         out->block_count = static_cast<int>(g_blocks.size());
         out->atlas_rgb = g_atlas_rgb.data();
         out->atlas_opaque = g_atlas_opaque.data();
+        out->atlas_end = g_atlas_end_any ? g_atlas_end.data() : nullptr;
+        out->atlas_end_n = g_atlas_end_any ? g_atlas_end.size() : 0u;
         out->atlas_blur = g_atlas_blur.data();
         out->atlas_w = g_atlas_w;
         out->atlas_h = g_atlas_h;
@@ -1521,6 +1523,8 @@ bool scene_pixels(const std::uint8_t* layers, int w, int h, ScenePixels* out,
         out->under_rgb = nullptr;
         out->scene_codes = nullptr;
         out->block_count = 0;
+        out->atlas_end = nullptr;
+        out->atlas_end_n = 0;
     }
     out->cursor_xz = g_info.cursor_xz; out->cursor_y = g_info.cursor_y;
     out->fall_card = g_info.fall_card;
