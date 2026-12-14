@@ -5053,10 +5053,14 @@ mode = "thumb"
 # every call (the game's code runs). KOL_NAME_TYPE_WALK=1: the old typing,
 # the hand walked to each character.
 [[mod_function_hook]]
+# usa-only: kol_mouse.cpp registers it through usa_only(); the Japanese game has no
+# name typing (its keyboard is not understood here), so B's file leaves it out.
 addr = 0x08147300
 mode = "thumb"
 
 [[mod_function_hook]]
+# usa-only: kol_mouse.cpp registers it through usa_only(); the Japanese game has no
+# name typing (its keyboard is not understood here), so B's file leaves it out.
 addr = 0x08147A00
 mode = "thumb"
 
@@ -5064,10 +5068,14 @@ mode = "thumb"
 # field 4 bytes lower): its handler 0x0812F054 and redraw 0x0812F820, the
 # same two hooks.
 [[mod_function_hook]]
+# usa-only: kol_mouse.cpp registers it through usa_only(); the Japanese game has no
+# name typing (its keyboard is not understood here), so B's file leaves it out.
 addr = 0x0812F054
 mode = "thumb"
 
 [[mod_function_hook]]
+# usa-only: kol_mouse.cpp registers it through usa_only(); the Japanese game has no
+# name typing (its keyboard is not understood here), so B's file leaves it out.
 addr = 0x0812F820
 mode = "thumb"
 

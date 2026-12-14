@@ -10,7 +10,9 @@ end) is looked up. Comments are kept as they are: the addresses in them are
 build A's. Each entry that is not exact carries a `# map:` line saying how its
 address was placed; an entry with an address the map cannot place, or placed
 only by a kind named in --drop (unverified ones: a wrong function entry is the
-worst thing a config can hold), is commented out whole. The checks at the end are printed, not fixed:
+worst thing a config can hold), is commented out whole, and so is an entry
+holding a `# usa-only` comment line (the game's code keeps it to build A, e.g.
+the USA keyboard's name typing). The checks at the end are printed, not fixed:
 
   - bytes: the first bytes at a ROM address, normalised, are not the same in
     both builds (a function that changed where it starts);
@@ -26,6 +28,8 @@ import region_map as R
 
 KEYS = ('addr', 'source_addr', 'runtime_start', 'source_start', 'start', 'end')
 LINE = re.compile(r'^(\s*)(%s)(\s*=\s*)(0x[0-9A-Fa-f]+)(.*)$' % '|'.join(KEYS))
+USA_ONLY = re.compile(r'^\s*#\s*usa-only\b')   # inside an entry: left out of B's file
+
 HEAD = re.compile(r'^\s*\[\[?([a-z_]+)\]?\]')
 
 
@@ -68,7 +72,10 @@ def main():
 
     def flush():
         nonlocal block, block_bad
-        if block_bad:
+        if block_bad == 'usa-only':
+            out.append("# USA ONLY: entry left out (a `# usa-only` line in A's entry)")
+            out.extend('# ' + l if l.strip() else l for l in block)
+        elif block_bad:
             out.append("# UNMAPPED (%s): entry left out" % block_bad)
             out.extend('# ' + l if l.strip() else l for l in block)
         else:
@@ -94,6 +101,10 @@ def main():
                 line = 'id           = "%s"' % args.id
             elif args.name and re.match(r'\s*name\s*=', line):
                 line = 'name         = "%s"' % args.name
+            block.append(line)
+            continue
+        if section is not None and USA_ONLY.match(line):
+            block_bad = 'usa-only'      # the game's code keeps this one to the USA build
             block.append(line)
             continue
         mm = LINE.match(line)
