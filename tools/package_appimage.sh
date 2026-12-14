@@ -81,8 +81,10 @@ if [ "${1:-}" != "--no-build" ]; then
     # generated_atoj/ are links to outside it, which the trailing slash
     # follows. (Not --copy-unsafe-links: the Mac's rsync stops on any link to
     # nothing in the tree, excluded or not.) /build-*/ also keeps the Deck's
-    # own build folders.
-    rsync -e "$SSH" -a --delete --exclude '/generated' --exclude '/generated_atoj' --exclude '/build/' --exclude '/build-*/' --exclude '/android/' --exclude '/states/' --exclude '/shots/' --exclude '/recomp_cache/' --exclude '/.git' --exclude '/diagnostics_*/' --exclude '*.bmp' --exclude '*.state*' --exclude 'hang_*' --exclude '*.gba' --exclude '*.sav' --exclude '.DS_Store' --exclude '__pycache__/' "$ROOT/" "steamdeck:kol/$TREE/"
+    # own build folders. The unanchored states/ shots/ runs/ build-macos*
+    # and out/'s picture folders are tools/regionmap's working data (ignored, up
+    # to 800 MB), which the Deck does not need.
+    rsync -e "$SSH" -a --delete --exclude '/generated' --exclude '/generated_atoj' --exclude '/build/' --exclude '/build-*/' --exclude '/android/' --exclude '/states/' --exclude '/shots/' --exclude '/recomp_cache/' --exclude '/.git' --exclude '/diagnostics_*/' --exclude '*.bmp' --exclude '*.state*' --exclude 'hang_*' --exclude '*.gba' --exclude '*.sav' --exclude '.DS_Store' --exclude '__pycache__/' --exclude 'states/' --exclude 'shots/' --exclude 'runs/' --exclude 'build-macos*' --exclude '*.ppm' --exclude '/tools/regionmap/out/sheet_*/' --exclude '/tools/regionmap/out/menu_*/' --exclude '/tools/regionmap/out/kol_keys/' --exclude '/tools/regionmap/out/kol_probe/' --exclude '/tools/regionmap/out/states_note_*/' --exclude '*.log' "$ROOT/" "steamdeck:kol/$TREE/"
     for d in generated generated_atoj; do
         [ -d "$ROOT/$d/" ] && rsync -e "$SSH" -a --delete "$ROOT/$d/" "steamdeck:kol/$TREE/$d/"
     done
