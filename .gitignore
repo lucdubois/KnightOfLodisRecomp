@@ -83,7 +83,7 @@ totkol-*.sav
 /build-windows-deps/
 /build-windows.*
 # The Japanese game's program (KOL_REGION=ATOJ, docs/REGIONS.md): its own
-# build folders, and its recompiled code (a link to koldecomp/regionmap).
+# build folders, and its recompiled code (README step 1b).
 /build-atoj/
 /build-macos-atoj/
 /build-macos-atoj.*

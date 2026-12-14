@@ -1,8 +1,9 @@
 # One source, two cartridges: the Japanese ROM (ATOJ)
 
-Started 2026-11-25 on the branch `region-jp` (a git worktree,
-`koldecomp/KnightOfLodisRecomp-jp`). Not merged, not released. The tools and
-the evidence are in `koldecomp/regionmap/` (its README first).
+Started 2026-11-25 on the branch `region-jp` (a git worktree), merged for
+1.3 (one package, two games). The tools and the evidence are in
+`tools/regionmap/` (its README first; moved in from beside the repo on
+2026-12-14, history kept).
 
 ## How it works
 
@@ -24,27 +25,26 @@ the evidence are in `koldecomp/regionmap/` (its README first).
   build: the code around it has to take that region's path. The readers it
   feeds are bounds-checked (an address under the ROM reads as nothing).
 - **The recompiled code** is per region: `generated/` and `generated_atoj/`
-  (from `game_atoj.toml`, the USA `game.toml` translated; regionmap writes
-  it as `atoj/game.toml`, and a copy is committed here so the Japanese
-  program builds from this repository alone).
+  (from `game_atoj.toml`, the USA `game.toml` translated by
+  `tools/regionmap/translate_toml.py`, which writes it in place).
 
 ## Building it
 
-    # once: the Japanese ROM recompiled (or, when regenerating the
-    # translation, regionmap/README.md and ln -s ../regionmap/atoj/generated generated_atoj)
+    # once: the Japanese ROM recompiled (after a change to game.toml, translate
+    # first: tools/regionmap/README.md)
     ../gbarecomp/build/gba_recompile --rom totkol-jp.gba --config game_atoj.toml --out generated_atoj
     cmake -S . -B build-atoj -G Ninja -DCMAKE_BUILD_TYPE=Release -DKOL_REGION=ATOJ
     ninja -C build-atoj KnightOfLodisRecomp
 
 After changing an address in the source or a correction in the overrides:
 
-    python3 ../regionmap/make_ctl_table.py ../regionmap/out/atoe_to_atoj.changes src \
-        --overrides ../regionmap/out/atoj_overrides.map --out src/kol_region_atoj_ctl.inc
-    python3 ../regionmap/wrap_source.py src            # wraps any new address (usa_only/japan_only are left alone)
-    python3 ../regionmap/make_region_table.py ../regionmap/atoe/atoe.gba \
-        ../regionmap/atoj/atoj.gba src --funcs ../regionmap/atoe_functions.txt \
-        --overrides ../regionmap/out/atoj_overrides.map \
-        --checked ../regionmap/out/kol_ram_checked.map --out src/kol_region_atoj.inc
+    python3 tools/regionmap/make_ctl_table.py tools/regionmap/out/atoe_to_atoj.changes src \
+        --overrides tools/regionmap/out/atoj_overrides.map --out src/kol_region_atoj_ctl.inc
+    python3 tools/regionmap/wrap_source.py src            # wraps any new address (usa_only/japan_only are left alone)
+    python3 tools/regionmap/make_region_table.py tools/regionmap/atoe/atoe.gba \
+        tools/regionmap/atoj/atoj.gba src --funcs tools/regionmap/atoe_functions.txt \
+        --overrides tools/regionmap/out/atoj_overrides.map \
+        --checked tools/regionmap/out/kol_ram_checked.map --out src/kol_region_atoj.inc
 
 Not wrapped, on purpose (the list is in `wrap_source.py` and at the top of
 `kol_region.h`): the hardware's bounds, sanity bounds near them, 0x03007FF0,

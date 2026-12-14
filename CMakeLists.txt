@@ -31,7 +31,7 @@ add_subdirectory("${GBARECOMP_ROOT}" gbarecomp-build)
 # Which ROM this build is for (src/kol_region.h): ATOE, the USA cartridge
 # (the default), or ATOJ, the Japanese one (Tactics Ogre Gaiden). Each has its
 # own recompiled code: generated/ (from game.toml) and generated_atoj/ (from
-# game_atoj.toml, the USA one translated by koldecomp/regionmap).
+# game_atoj.toml, the USA one translated by tools/regionmap).
 set(KOL_REGION "ATOE" CACHE STRING "The ROM this build is for: ATOE (USA) or ATOJ (Japan)")
 set_property(CACHE KOL_REGION PROPERTY STRINGS ATOE ATOJ)
 if(KOL_REGION STREQUAL "ATOJ")

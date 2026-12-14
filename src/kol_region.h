@@ -4,7 +4,7 @@
 // and wrapped in usa(): usa(0x02029D40u). The USA build takes it as written.
 // Another region's build (KOL_REGION_ATOJ: the Japanese ROM, Tactics Ogre
 // Gaiden) looks it up in its table, src/kol_region_atoj.inc, which
-// koldecomp/regionmap generates from the two ROMs and checks against both
+// tools/regionmap generates from the two ROMs and checks against both
 // games' memory. An address that is not in the table does not compile:
 // nothing is translated by guessing, and nothing is missed silently.
 //
