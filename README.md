@@ -50,6 +50,7 @@ of Knight of Lodis Recomp's own code (its hooks stay unregistered).
         --in ../../KnightOfLodisRecomp/game.toml --out game.toml --id totkol_j \
         --name "Tactics Ogre Gaiden: The Knight of Lodis (Japan)" \
         --extra game_extra.toml > translate.log
+    cp game.toml ../../KnightOfLodisRecomp/game_atoj.toml   # the published copy (since 2026-12-14)
     ../../gbarecomp/build/gba_recompile --rom atoj.gba --config game.toml --out generated > recompile.log 2>&1
     cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release   # once
     ninja -C build-macos AtojPlain                                  # about 2 minutes
