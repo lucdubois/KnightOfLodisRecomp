@@ -202,11 +202,18 @@ r = E
 
 ## Building
 
-Requires a sibling checkout of [gbarecomp](https://github.com/mstan/gbarecomp),
-built once per its own README, and your ROM as `totkol.gba` at the root of this
-directory.
+Requires a sibling checkout of the game's
+[gbarecomp fork](https://github.com/lucdubois/gbarecomp) on its
+`widescreen-bg-y-provider-and-vram-view` branch (upstream
+[mstan/gbarecomp](https://github.com/mstan/gbarecomp) lacks the runtime
+changes this game needs), built once per its own README, and your ROM as
+`totkol.gba` at the root of this directory.
 
 ```sh
+# 0. The framework, next to this directory
+git clone --recurse-submodules -b widescreen-bg-y-provider-and-vram-view \
+    https://github.com/lucdubois/gbarecomp.git ../gbarecomp
+
 # 1. Generate the recompiled game code from the ROM and game.toml
 ../gbarecomp/build/gba_recompile --rom totkol.gba --config game.toml --out generated
 
