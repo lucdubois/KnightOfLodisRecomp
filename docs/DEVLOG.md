@@ -27358,3 +27358,35 @@ again is kept. Checked in player mode on a copy of the dev folder's
 settings: version 2 at 480x270 -> 384x216 and settings_version=3; the next
 start keeps 384x216; 480x270 written back at version 3 stays 480x270.
 Fresh installs (no file) are untouched.
+
+### The move range opaque on map 57: the pulse reaches banks 0 and 1 only (2026-12-14)
+
+The user, on the dev build's latest state (0331, a battle on map 57's ice,
+the range open): the move tiles were not see-through. Headless from the
+state, Highlight on, the blend changed 0 pixels; `KOL_HIGHLIGHT_DEBUG`
+said `layers=0`: the palette gate of 2026-11-10 was off. Index 1 of BG
+banks 0-3 read 7C84 7C84 0000 0442. A write watch on PAL RAM
+(`GBARECOMP_WRITE_WATCH=5000000,5000080`) found the range's pulsing colour
+written by ROM code at 0x0806E3DE / 0x0806E3E2: two stores, 0x05000002 and
+0x05000022, banks 0 and 1 and nothing else (the routine at 0x0806E3B4: a
+counter capped at 0x9F plus a phase, masked to 64, indexes a colour table).
+On the range states the gate was sampled from (S_move_highlight,
+T_move_highlight2, thor/0178) banks 2 and 3 pulse too, from a routine in
+IWRAM (0x030012A2 / 0x030012A6, returning to 0x0300122C); on map 57's
+battle that routine is not running, so banks 2 and 3 keep their art's
+index 1. The range's own cells are all bank 0 there (424 BG0 cells); BG1's
+45 inked cells are bank 3, ordinary art, as map 84's crystal outlines were.
+
+So the rule is per bank: a cell wears the highlight when its tile's art
+uses index 1 AND its own bank's index 1 is the pulsed colour
+(`entry_has_ink`: the bank's colour equals bank 0's). The gate asks banks 0
+and 1 to agree (the pair the ROM pulse always writes) instead of all four.
+On the sampled range states all four agree, so nothing changes; on map 84
+and the map 76 scene banks 0 and 1 differ, off as before.
+
+Checked (dev build, Highlight on, 384 wide, 40 frames, dumps before and
+after): S_move_highlight, T_move_highlight2, thor/0178, AV_pre_range,
+thor/0104, thor/0164 (map 76) and thor/0182 (map 84) byte-identical;
+0182 and 0164 equal to `KOL_WS_NO_HIGHLIGHT_BLEND=1` still. 0331 blends
+20,863 pixels (the same count as `KOL_HIGHLIGHT_ANY_PALETTE=1`), the ice
+seen through the range; `polluted=0`, the redraw check differs on 0.

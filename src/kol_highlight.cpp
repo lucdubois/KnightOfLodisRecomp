@@ -106,6 +106,19 @@ bool g_enabled = true;
 // the range was already painted over them: never seen clean, opaque
 // (states/thor/0104: A, B, then B, B, A).
 bool g_reserved = true;
+// Which BG palette banks carry the highlight's colour this frame. The game
+// pulses the range's colour into index 1 of banks 0 and 1 from ROM
+// (0x0806E3DE: two stores, 0x05000002 and 0x05000022) and into banks 2 and 3
+// from a routine in IWRAM (0x030012A2); on map 57 (dev state 0331, a battle
+// on the ice) the IWRAM one does not run, so banks 2 and 3 keep their art's
+// index 1 (0000, 0442) while the range pulses in 0 and 1, and the four-bank
+// gate above kept the range opaque. Index 1 of a bank the pulse does not
+// reach is ordinary art (map 84's crystal outlines in bank 3; map 57's 45
+// BG1 cells in bank 3), so a cell wears the highlight only when its own
+// bank's index 1 is the pulsed colour: g_reserved now asks banks 0 and 1 to
+// agree, and each cell's bank is checked against bank 0 (entry_has_ink).
+// 2026-12-14.
+bool g_bank_hl[16] = {};
 int g_stat_shadowed = 0;
 int g_stat_fallback = 0;
 
@@ -206,6 +219,12 @@ bool tile_has_ink(std::uint32_t tile) {
     }
     g_has_ink[tile] = found ? 1 : -1;
     return found;
+}
+
+// The cell wears the highlight: its tile's art uses the colour index AND its
+// palette bank is one the game pulses the range's colour into (g_bank_hl).
+bool entry_has_ink(std::uint16_t entry) {
+    return g_bank_hl[(entry >> 12) & 0x0Fu] && tile_has_ink(entry & 0x3FFu);
 }
 
 // ---- The game's own redraw, for a cell never seen clean ---------------------
@@ -506,8 +525,9 @@ void highlight_tick() {
             const std::size_t at = (bank * 16u + idx) * 2u;
             return static_cast<unsigned>(pal[at] | (pal[at + 1] << 8));
         };
-        g_reserved = any_palette || !pal ||
-                     (colour(0) == colour(1) && colour(0) == colour(2) && colour(0) == colour(3));
+        g_reserved = any_palette || !pal || colour(0) == colour(1);
+        for (unsigned k = 0; k < 16u; ++k)
+            g_bank_hl[k] = any_palette || !pal || colour(k) == colour(0);
         // (Recording below goes on either way: only the blend and the lit
         // mask need the highlight's colour.)
         gba::g_ws_bg_underlay_layers = g_reserved ? 0x3u : 0x0u;
@@ -560,7 +580,7 @@ void highlight_tick() {
                 if (off + 1 >= 96u * 1024u) continue;
                 const std::uint16_t entry = static_cast<std::uint16_t>(
                     vram[off] | (vram[off + 1] << 8));
-                if (tile_has_ink(entry & 0x3FFu)) {
+                if (entry_has_ink(entry)) {
                     ++g_stat_inked;
                     if (g_shadow[b][ty][tx] != kNoShadow) ++g_stat_shadowed;
                 } else {
@@ -707,7 +727,7 @@ void highlight_world_tick() {
                 if (!fresh && v == g_world_seen[b][r][c]) continue;
                 g_world_seen[b][r][c] = v;
                 ++changed;
-                const bool ink = tile_has_ink(v & 0x3FFu);
+                const bool ink = entry_has_ink(v);
                 const std::uint64_t lit = ink ? ink_mask(v) : 0;
                 g_world_lit_cells[b] += (lit != 0) - (g_world_lit[b][r][c] != 0);
                 g_world_lit[b][r][c] = lit;
@@ -726,7 +746,7 @@ void highlight_world_tick() {
         for (std::size_t i = 0; i < inked.size() && !no_recheck;) {
             const int r = static_cast<int>(inked[i] / kWorldCols), c = static_cast<int>(inked[i] % kWorldCols);
             const std::uint16_t v = g_world_seen[b][r][c];
-            const bool ink = tile_has_ink(v & 0x3FFu);
+            const bool ink = entry_has_ink(v);
             const std::uint64_t lit = ink ? ink_mask(v) : 0;
             g_world_lit_cells[b] += (lit != 0) - (g_world_lit[b][r][c] != 0);
             g_world_lit[b][r][c] = lit;
@@ -747,7 +767,7 @@ void highlight_world_tick() {
                 if (g_world[b][r][c] != kNoShadow) continue;
                 std::uint16_t v = 0;
                 if (!redraw_clean_entry(ew, b, arr, rows, r, c, &v)) continue;
-                if (tile_has_ink(v & 0x3FFu)) continue;
+                if (entry_has_ink(v)) continue;
                 g_world[b][r][c] = v;
                 g_world_computed[b][r][c] = 1;
                 ++computed;
@@ -769,7 +789,7 @@ void highlight_world_tick() {
                         const std::uint16_t w = g_world[b][r][c];
                         if (w == kNoShadow) continue;
                         ++shadowed;
-                        if (tile_has_ink(w & 0x3FFu)) ++polluted;
+                        if (entry_has_ink(w)) ++polluted;
                     }
             std::fprintf(stderr,
                 "[hl-world] rows=%d,%d changed=%d recorded=%d computed=%d shadowed=%d "
