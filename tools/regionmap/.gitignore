@@ -1,0 +1,24 @@
+# The ROMs, what is made from them, and what holds a game's memory or a
+# player's save: never in the repository.
+*.gba
+*.sav
+*.state
+*/build-macos/
+*/build-macos*.log
+*/runs/
+*/states/
+*/shots/
+# Pictures of the game (evidence and baselines): kept on disk only.
+shots/
+*.ppm
+*.bmp
+out/sheet_*/
+out/menu_*/
+out/kol_keys/
+out/kol_probe/
+out/states_note_*/
+out/state_frames.txt
+__pycache__/
+# Logs carry this machine's paths.
+*.log
+atoj/generated/

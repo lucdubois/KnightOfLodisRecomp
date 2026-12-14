@@ -1,0 +1,90 @@
+# game_extra.toml: the Japanese ROM's own entries, appended to the translated
+# game.toml by translate_toml.py --extra. Hand-written and reviewed; addresses
+# are the JAPANESE ROM's.
+#
+# 2026-12-09: function starts the ROM points at (a word t|1) that were still
+# not compiled after the translation: the Japanese finder did not reach them
+# where the USA one reached their twins. Each starts with push {..., lr},
+# follows a function end, padding or a literal pool, and disassembles cleanly.
+# Four were the Thor's Japanese misses (records 11-25 to 11-26): 0x08012EDC,
+# 0x0802175C, 0x080219B8, 0x0811B438. Three more the same rule found are data
+# and stay out: 0x081B0916, 0x08501218, 0x08579966.
+
+[[extra_func]]
+addr = 0x0800A370
+mode = "thumb"
+note = "pointer at 0x0877e940"
+
+[[extra_func]]
+addr = 0x08012EDC
+mode = "thumb"
+note = "pointer at 0x081609f8 and 1 more; a Thor miss"
+
+[[extra_func]]
+addr = 0x0802111C
+mode = "thumb"
+note = "pointer at 0x081625bc"
+
+[[extra_func]]
+addr = 0x0802175C
+mode = "thumb"
+note = "pointer at 0x08162564; a Thor miss"
+
+[[extra_func]]
+addr = 0x080218C4
+mode = "thumb"
+note = "pointer at 0x081625a4"
+
+[[extra_func]]
+addr = 0x080219B8
+mode = "thumb"
+note = "pointer at 0x081625c4; a Thor miss"
+
+[[extra_func]]
+addr = 0x0811B438
+mode = "thumb"
+note = "pointer at 0x08167d8c; a Thor miss"
+
+[[extra_func]]
+addr = 0x0811D044
+mode = "thumb"
+note = "pointer at 0x08167ff4"
+
+[[extra_func]]
+addr = 0x0811D4C4
+mode = "thumb"
+note = "pointer at 0x081680e4"
+
+[[extra_func]]
+addr = 0x081465B4
+mode = "thumb"
+note = "pointer at 0x08146754 and 3 more"
+
+[[extra_func]]
+addr = 0x08146A00
+mode = "thumb"
+note = "pointer at 0x08146840"
+
+[[extra_func]]
+addr = 0x08147040
+mode = "thumb"
+note = "pointer at 0x0814685c"
+
+[[extra_func]]
+addr = 0x08147818
+mode = "thumb"
+note = "pointer at 0x081467e4"
+
+[[extra_func]]
+addr = 0x081479A8
+mode = "thumb"
+note = "pointer at 0x081467f8"
+
+# 2026-12-09, a leaf routine (no push, so the rule above cannot see it): a Thor
+# miss, named by 0x0816256C. It follows a pop {pc} and returns 0x20 bytes on.
+# Its USA twin is compiled; the other pointed-to leaf routines came over with
+# the translation (the USA file's leaf sweep).
+[[extra_func]]
+addr = 0x0802179C
+mode = "thumb"
+note = "pointer at 0x0816256c; a Thor miss"
