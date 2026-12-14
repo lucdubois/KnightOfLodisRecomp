@@ -1027,7 +1027,7 @@ void combat_overlays(const Capture& cap, const std::uint8_t* layers, int w, int 
     const bool overlay_cards = overlay_cards_env && g_atlas_per_row > 0 &&
                                g_lift.size() == static_cast<std::size_t>(w) * h &&
                                g_under_xz.size() == static_cast<std::size_t>(w) * h;
-    auto overlay_card = [&](const std::vector<std::uint32_t>& px, int xz, int y) {
+    auto overlay_card = [&](const std::vector<std::uint32_t>& px, int xz, int y, bool lie_flat = false) {
         constexpr int S = kol::ScenePixels::kSpriteSlot;
         int x0 = w, x1 = -1, y0 = h, y1 = -1;
         for (const std::uint32_t k : px) {
@@ -1066,6 +1066,7 @@ void combat_overlays(const Capture& cap, const std::uint8_t* layers, int w, int 
                 if (!any) continue;
                 kol::ScenePixels::SpriteBlock blk{tx, ty, bw, bh, b, xz, y, 1.0e9f, 1.0f};
                 blk.overlay = true;
+                blk.lie_flat = lie_flat;
                 g_blocks.push_back(blk);
                 g_atlas_on = true;
             }
@@ -1189,6 +1190,82 @@ void combat_overlays(const Capture& cap, const std::uint8_t* layers, int w, int 
                     g_iface[k] = 0;
                 }
                 if (overlay_cards) overlay_card(members, xz, y);
+            }
+        }
+    }
+    // The facing chevrons (g_chevron_piece, claim_unit_sprites): the four
+    // 8x8s the game draws around the acting unit's head, in screen space.
+    // The two beside its head fit its frame and stood as mesh pixels at its
+    // place; the two over it fit no frame and were drawn where the flat game
+    // put them, so with the camera moved they parted from the unit (the
+    // user, 2026-12-14; states/0314_direction.state with
+    // KOL_PERSP_LOOK=0.8,0.6). As mesh pixels all four, the upper pair
+    // smeared the wall behind them along; floated like the cursor's hand,
+    // they kept their size while the look zoomed the unit.
+    // Each is a card of its own (as a damage number is) standing on a level
+    // plane through the middle of the four, at the head: the game's four
+    // directions lie on the ground's plane, so in the flat picture a
+    // chevron's row is its depth (row = xz / 4 - y / 2). The upper pair
+    // stands further back, the lower nearer, and the camera's tilt spreads
+    // them apart or brings them together as it does the floor (the user
+    // asked for them to feel 3D: closer with the camera down, apart with it
+    // up), and each lies on it (SpriteBlock::lie_flat). The plane is the middle's height; the middle stands at the
+    // unit's X + Z. KOL_CHEVRONS_ONE_CARD=1: one card for all four at the
+    // unit's place.
+    if (g_obj_top_valid) {
+        bool chevrons = false;
+        for (int k = 0; k < g_entry_n && k < 128 && !chevrons; ++k) chevrons = g_chevron_piece[k];
+        const std::uint32_t obj = chevrons ? kol::acting_object() : 0u;
+        const std::uint8_t* ew = obj ? guest_ew() : nullptr;
+        if (ew) {
+            static const bool one_card = std::getenv("KOL_CHEVRONS_ONE_CARD") != nullptr;
+            // Each lying on the plane, so the tilt also squeezes and
+            // stretches it (the user, the same day).
+            // KOL_CHEVRONS_UPRIGHT=1: each standing upright at its place.
+            static const bool upright_pieces = std::getenv("KOL_CHEVRONS_UPRIGHT") != nullptr;
+            const std::uint32_t oo = obj - 0x02000000u;
+            const int xz = rd16(ew, oo + 0x10u) + rd16(ew, oo + 0x14u), y = rd16(ew, oo + 0x12u);
+            // Each piece's pixels and their rows' span, by its OAM entry.
+            std::vector<std::uint32_t> px[128];
+            int r0[128], r1[128];
+            const std::size_t pixels = static_cast<std::size_t>(w) * h;
+            for (std::size_t k = 0; k < pixels; ++k) {
+                if (!g_iface[k]) continue;
+                const int top = g_obj_top[k];
+                if (top < 0 || top >= 128 || !g_chevron_piece[top]) continue;
+                const int row = static_cast<int>(k / w);
+                if (px[top].empty()) { r0[top] = row; r1[top] = row; }
+                r0[top] = std::min(r0[top], row);
+                r1[top] = std::max(r1[top], row);
+                px[top].push_back(static_cast<std::uint32_t>(k));
+            }
+            // The plane's height: the middle of the pieces' middles (in
+            // half rows, 2 * row) stands at the unit's X + Z.
+            long mid2 = 0;
+            int pieces = 0;
+            for (int e = 0; e < 128; ++e)
+                if (!px[e].empty()) { mid2 += r0[e] + r1[e] + 1; ++pieces; }
+            if (pieces > 0) {
+                // row(xz, Y) = xz / 4 - Y / 2 + ky + oy, so at the middle row
+                // m: Y = xz / 2 + 2 (ky + oy - m), m = mid2 / (2 pieces).
+                const float m = static_cast<float>(mid2) / (2.0f * static_cast<float>(pieces));
+                const int plane_y = static_cast<int>(std::lround(0.5f * static_cast<float>(xz) +
+                                                                 2.0f * (static_cast<float>(ky + oy) - m)));
+                for (int e = 0; e < 128; ++e) {
+                    if (px[e].empty()) continue;
+                    // The piece's middle row r = (r0 + r1 + 1) / 2 on the plane:
+                    // xz = 4 (r - ky - oy) + 2 Y.
+                    const int pxz = one_card ? xz : 2 * (r0[e] + r1[e] + 1) - 4 * (ky + oy) + 2 * plane_y;
+                    const int py = one_card ? y : plane_y;
+                    for (const std::uint32_t k : px[e]) {
+                        g_xz[k] = pxz;
+                        g_y[k] = py;
+                        g_kind[k] = kol::kSceneOverlay;
+                        if (!overlay_cards) set_sharp(k);
+                        g_iface[k] = 0;
+                    }
+                    if (overlay_cards) overlay_card(px[e], pxz, py, !one_card && !upright_pieces);
+                }
             }
         }
     }

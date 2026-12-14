@@ -786,6 +786,13 @@ inline bool g_cursor_piece[128];
 // semi-transparent) and the snow's flakes (0x166-0x168, plain), interface by
 // their place in OAM but neither the cursor's corner pieces nor its hand.
 inline bool g_weather_piece[128];
+// The facing chevrons among them: the four 8x8s (tiles 0x132-0x139: plain,
+// lit, and the lower pair's lit 0x138/0x139; palettes 0 and 1; priority 1) the game draws around the acting unit's head while a
+// direction is chosen. Placed in screen space, they stayed where the flat
+// game drew them while the unit's card moved with the camera (the user,
+// 2026-12-14: the arrows did not move with the camera as if over the
+// unit's head). build_scene_now anchors them to the acting unit's place.
+inline bool g_chevron_piece[128];
 
 // (kol_focus_sprites.cpp)
 bool weather_tile(std::uint16_t a2);

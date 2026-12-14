@@ -260,6 +260,11 @@ struct ScenePixels {
         // its colours as the game drew them (no light, no blur), drawn after
         // everything else. Its pixels in the scene show the ground under them.
         bool overlay = false;
+        // An overlay lying on the level plane at its place (the facing
+        // chevrons): each row a step of depth, 4 X + Z a row, as the floor's
+        // rows are, so the camera's tilt squeezes and stretches it. Its
+        // place (xz, y) is its middle row's.
+        bool lie_flat = false;
         float fx_cx = 0.0f, fx_top = 0.0f;
         int fx_seed = 0;
         // A sprite's fire (kFireActors): no BG1 fade (the scene's BG1

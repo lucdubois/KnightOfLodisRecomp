@@ -7573,6 +7573,17 @@ void warp_card_runs(WarpFrame& wf) {
                     } else {
                         v[0] = cam.cxp + (static_cast<float>(b.sx + i) + bend - cam.cxp) * s;
                         v[1] = rd + (static_cast<float>(b.sy + j) - ro) * s;
+                        if (b.lie_flat) {
+                            // Lying on the level plane through its place: a
+                            // row down is 4 of depth, as down a surface facing
+                            // up (WarpCam::corner, kSceneFlat). Its rows only:
+                            // across, the whole card keeps its place's scale
+                            // (each row at its own depth's made a trapezoid
+                            // that leaned with the look; the user, 2026-12-14:
+                            // they shouldn't distort from side to side).
+                            const float dc = d + 4.0f * (static_cast<float>(b.sy + j) - ro);
+                            v[1] = cam.row_drawn(dc, y, cam.scale(dc));
+                        }
                     }
                     cam.zoomed(v);
                 }

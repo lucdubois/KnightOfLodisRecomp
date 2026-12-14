@@ -27559,3 +27559,52 @@ spin, so the Thor holds a black frame (`hold: 2112 frames, 35195 ms`) and
 the desktop dumps black. Whether real hardware shows the pictures, or
 blanks them the same way, is not settled: no reference emulator on this
 machine. Not changed.
+
+## The facing chevrons stand with the unit (2026-12-14)
+
+The user: the direction arrows did not move with the camera as if they
+were over the unit's head. They are four 8x8 sprites (tiles 0x132-0x139: the
+lower pair's lit tiles are 0x138/0x139, found with a Right-then-Down
+replay after the first build missed them; priority 1, palette 0 and 1
+alternating as they blink) the game draws in
+screen space around the acting unit's head. The two beside its head fit
+its frame and stood as mesh pixels at its place; the two over it fit no
+frame and were drawn where the flat game put them, so with the look they
+parted from the unit (states/0314_direction.state, `KOL_PERSP_LOOK=0.8,0.6`,
+present dump at 54 and 60: the upper pair stayed put while the unit moved
+and grew).
+
+Now `claim_unit_sprites` marks them (`g_chevron_piece`, interface, like
+the cursor's corner pieces) and `combat_overlays` makes them overlay cards
+at the acting object's place (`[0x0202A5F0]`, X/Y/Z at +0x10/+0x12/+0x14),
+as a damage number is. Two ways tried first and dropped: floated like the
+cursor's hand (a second anchor in the warp's step 3b) they kept their
+size while the look zoomed the unit, so the gap between them and the head
+grew; as mesh pixels at the unit's place (all four) the upper pair smeared
+the wall behind them along. With the cards the present at rest matches the
+flat frame's layout and the look scales it with the unit (the cards and
+the unit's card are placed by the same formula: logged corners
+(128,105)-(160,120) -> (125.5,102.6)-(157.9,117.8), (136,116)-(152,148) ->
+(133.6,113.7)-(149.8,146.1)). `KOL_CHEVRONS_UNANCHORED=1`: as before.
+Both invariants hold (240 `66e13ab2`, anchor-off 284 `9054c456`).
+
+Then, asked for them to feel 3D (closer together with the camera down,
+further apart with it up, and squeezed and stretched with it): each
+chevron is a card of its own on a level plane through the middle of the
+four, at the head. In the flat picture a chevron's row is its depth on
+that plane (row = xz / 4 - Y / 2 + ky + oy), so the upper pair stands
+further back and the lower nearer; the plane's height puts the middle at
+the unit's X + Z. Each card lies on the plane too (`SpriteBlock::lie_flat`:
+a row down is 4 of depth, as on a floor), so the tilt
+(`f = 1 - 0.25 * look_y`) foreshortens it as it does the ground. At rest
+68 pixels on one row's edge differ from the upright cards; with the
+camera down the pair closes and each chevron flattens, with it up they
+part and stretch (present dumps at 60, `KOL_PERSP_LOOK=0,±0.9`).
+Then the user: they shouldn't distort from side to side. Each row had
+taken its own depth's scale across too, a trapezoid that leaned with the
+look; now only the rows follow the plane and the whole card keeps its
+place's scale across (sides upright under every look tried: 0,-0.9,
+0,0.9, 0.9,0.6).
+`KOL_CHEVRONS_UPRIGHT=1`: each upright at its place on the plane;
+`KOL_CHEVRONS_ONE_CARD=1`: one upright card for all four at the unit.
+Both invariants hold.

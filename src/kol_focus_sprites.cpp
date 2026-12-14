@@ -207,6 +207,7 @@ void OamClaim::decode() {
         c.n = 0;
         released[n] = false;
         g_cursor_piece[n] = false;
+        g_chevron_piece[n] = false;
         g_weather_piece[n] = ew == 8 && eh == 8 && weather_tile(a2);
         // Priority 0 is over every background: the game's interface layer
         // (cursors, the menu's hand, damage numbers). Unit parts are 1 or 2
@@ -260,6 +261,17 @@ void OamClaim::decode() {
                 released[n] = true;
                 g_cursor_piece[n] = true;
             }
+        }
+        // The facing chevrons (g_chevron_piece): interface, anchored to the
+        // acting unit by build_scene_now. Left to the frames, the ones in
+        // the unit's own frame stood up with it and the rest lay where the
+        // flat game drew them. KOL_CHEVRONS_UNANCHORED=1: as before.
+        static const bool chevrons_unanchored = std::getenv("KOL_CHEVRONS_UNANCHORED") != nullptr;
+        if (!chevrons_unanchored && ew == 8 && eh == 8 && !interface && !g_cursor_piece[n] &&
+            (a2 & 0x3FFu) >= 0x132u && (a2 & 0x3FFu) <= 0x139u && (a2 >> 12) <= 1u) {
+            interface = true;
+            released[n] = true;
+            g_chevron_piece[n] = true;
         }
         // Units first; a prop (a bag) only for an entry no unit's frame
         // takes, so a stale bag slot never takes a unit's part. A bag that
