@@ -217,6 +217,10 @@ git clone --recurse-submodules -b widescreen-bg-y-provider-and-vram-view \
 # 1. Generate the recompiled game code from the ROM and game.toml
 ../gbarecomp/build/gba_recompile --rom totkol.gba --config game.toml --out generated
 
+# 1b. The Japanese ROM's code (optional: adds the second program to a build
+#     and a package), from your Japanese ROM as totkol-jp.gba
+../gbarecomp/build/gba_recompile --rom totkol-jp.gba --config game_atoj.toml --out generated_atoj
+
 # 2. The HD instruments' sound bank (optional; needs the FluidR3 soundfont)
 tools/hd_audio/get_soundfont.sh
 python3 tools/hd_audio/build_bank.py --atten-factor 1.0
@@ -241,12 +245,12 @@ ROM's own recompiled code in `generated_atoj/`, and the Android build adds
 `libmain_jp.so` beside `libmain.so` when that folder exists. A package holds
 both programs side by side; the one started hands over to the other when the
 setup screen chooses the other version. How one source serves both ROMs is in
-[docs/REGIONS.md](docs/REGIONS.md). The recompiler configuration for the
-Japanese ROM is not published yet, so for now `generated_atoj/` cannot be
-made from this repository alone.
+[docs/REGIONS.md](docs/REGIONS.md). `game_atoj.toml` is `game.toml` translated
+to the Japanese ROM's addresses by the regionmap tools described there; it is
+generated, so a change goes in `game.toml` and is translated again.
 
-`generated/` is never committed and must be regenerated whenever `game.toml`
-changes. The release build leaves out the developer tools
+`generated/` and `generated_atoj/` are never committed and must be
+regenerated whenever their `game.toml` changes. The release build leaves out the developer tools
 (`-DKOL_DEV_TOOLS=OFF`; `tools/check_release_build.sh` checks it). A release is
 signed with a key that is not part of this repository.
 

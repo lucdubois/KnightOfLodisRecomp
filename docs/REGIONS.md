@@ -24,12 +24,15 @@ the evidence are in `koldecomp/regionmap/` (its README first).
   build: the code around it has to take that region's path. The readers it
   feeds are bounds-checked (an address under the ROM reads as nothing).
 - **The recompiled code** is per region: `generated/` and `generated_atoj/`
-  (from `regionmap/atoj/game.toml`, the USA `game.toml` translated).
+  (from `game_atoj.toml`, the USA `game.toml` translated; regionmap writes
+  it as `atoj/game.toml`, and a copy is committed here so the Japanese
+  program builds from this repository alone).
 
 ## Building it
 
-    # once: the Japanese ROM recompiled (regionmap/README.md), then
-    ln -s ../regionmap/atoj/generated generated_atoj
+    # once: the Japanese ROM recompiled (or, when regenerating the
+    # translation, regionmap/README.md and ln -s ../regionmap/atoj/generated generated_atoj)
+    ../gbarecomp/build/gba_recompile --rom totkol-jp.gba --config game_atoj.toml --out generated_atoj
     cmake -S . -B build-atoj -G Ninja -DCMAKE_BUILD_TYPE=Release -DKOL_REGION=ATOJ
     ninja -C build-atoj KnightOfLodisRecomp
 
