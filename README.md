@@ -91,9 +91,23 @@ Everything below is optional; the **Original** preset plays the game as it was.
   Without it, a built-in HLE BIOS is used, which is less tested.
 
 The setup screen tells the two ROMs apart by itself. With both in place, a
-button on it switches between them; from the game, **Options > Enhancement
-Options > Technical > Game** goes back to it. Each version has its own save,
+button on it switches between them; from the game, **Options >
+Enhancements > Technical > Game** goes back to it. Each version has its own save,
 save states and mod: a save from one does not carry over to the other.
+
+## Mods and translations
+
+A `.bps`, `.ips` or `.ups` patch made for your ROM is chosen on the setup screen or in
+**Options > Enhancements > Mod**; it is applied when the game starts, and your
+ROM file is never changed. A patch that only changes the game's data plays as it
+is. One that also changes the game's code needs that code built in; these are:
+
+- Simplified Chinese, `chs_Ver1.1` (the Japanese game)
+- Vietnamese (the USA game)
+- Brazilian Portuguese, the 2024 version by denim and ajkmetiuk (the USA game)
+
+Any other patch that changes code is refused, and the original game starts. No
+patch is included here: get it from its authors.
 
 ## Playing on Android
 

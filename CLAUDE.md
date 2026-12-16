@@ -1,4 +1,13 @@
-## HANDOFF — 2026-12-11: 1.4.0 PREPARED, NOT RELEASED (read this first)
+## HANDOFF — 2026-12-16: 1.5.0 released (read this first)
+
+**Released:** GitHub release "Knight of Lodis Recomp 1.5.0" (tag v1.5.0, main pushed; gbarecomp stays local, its commits up to 3e34700 are needed to build). Version 1.5.0 / 13. `build/release/`: `KnightOfLodisRecomp-1.5.0-macos-arm64.zip`, `-1.5.0-windows-x64.zip`, `-1.5.0-x86_64.AppImage`, `KnightOfLodisRecomp.apk` (com.totkol.game, key 23abc386..., check_release_build.sh clean); the never-released 1.4.1 APK is `KnightOfLodisRecomp-1.4.1.apk`; `symbols-1.5.0/` has all 8 programs (xz). Notes `docs/RELEASE_1.5.0.md` (was RELEASE_1.4.1.md); README has a mods section.
+
+- **Mods compiled in:** Vietnamese and pt-br (USA), Chinese (Japanese). Only `TO_KoL_Enhanced_v1.0.cpp` was held aside (build/held) and is back. `nm` on all 8 programs: 187 + 258 and 15 `gm_` routines (Linux shows one more each, the static initialiser), no Enhanced.
+- **Checked:** Mac, Windows (Wine) and the AppImage (Deck) give the same pictures: an old player folder (files unchanged, the Continue menu as in 1.4.0 but for the hand's bob), the Japanese hand-over, pt-br. Chinese and Vietnamese on the Mac only. Enhanced refused, the original starts. All FULLY_STATIC. Android emulator: 1.5.0 over 1.4.0, then ROM, BIOS and the pt-br patch through the picker, and its intro played.
+- **Not checked:** Top View in the packages or on the Thor; a real Windows PC; a patched game's own save file in the packages.
+- `--frames` counts presents: the pt-br intro's ~2,100-frame black hold does not show in a dump by frame number (compare `ppu_frames=` with `frames_presented=`). Replay keys are in PPU frames.
+
+## HANDOFF — 2026-12-11: 1.4.0 prepared (released the same day)
 
 **Built from main (this commit's parent code), not tagged, not pushed.** `build/release/`: `KnightOfLodisRecomp-1.4.0-macos-arm64.zip`, `-1.4.0-windows-x64.zip`, `-1.4.0-x86_64.AppImage` (Deck at .62 via the scratch ssh wrapper), `KnightOfLodisRecomp.apk` (com.totkol.game 1.4.0 / 11, key 23abc386..., check_release_build.sh clean on both libraries); the 1.3.1 APK renamed `KnightOfLodisRecomp-1.3.1.apk`; `symbols-1.4.0/` has all 8 programs (xz). Notes `docs/RELEASE_1.4.0.md`; README updated (mouse, name typing, keyboard with a controller).
 
