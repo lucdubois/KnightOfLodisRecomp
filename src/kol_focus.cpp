@@ -1516,6 +1516,9 @@ bool SceneBuild::camera_and_units() {
             // with the menu up long enough they outweighed the true ones, so
             // the map broke on closing it (DV_r_then_b).
             const int csx = rd16(iw, o + 0x1C), csy = rd16(iw, o + 0x1E);
+            slot_on = true;
+            slot_x = rd16(iw, o + 0x08), slot_y = rd16(iw, o + 0x0A), slot_z = rd16(iw, o + 0x0C);
+            slot_sx = csx, slot_sy = csy;
             if (csx < on_x0 || csx >= on_x1 || csy < on_y0 || csy >= on_y1) continue;
             cursor = true;
             cursor_xz = rd16(iw, o + 0x08) + rd16(iw, o + 0x0C);
@@ -4267,6 +4270,7 @@ void SceneBuild::rest() {
     //   kol_perspective.cpp). Without it nothing moves: it stands on the cell.
     g_floating.assign(static_cast<std::size_t>(w) * h, 0);
     g_floating_any = false;
+    g_top_cursor.clear();
     g_cursor_face.clear();
     if (cursor) build_weather_px(layers, w, h, ox, oy);
     // Only while the cursor is drawn. Its slot stays on screen under a menu
@@ -4280,7 +4284,8 @@ void SceneBuild::rest() {
     static const bool box_undrawn = std::getenv("KOL_CURSOR_BOX_UNDRAWN") != nullptr;
     bool cursor_drawn = box_undrawn || !g_obj_top_valid;
     for (int k = 0; k < g_entry_n && k < 128 && !cursor_drawn; ++k) cursor_drawn = g_cursor_piece[k];
-    if (cursor && cursor_drawn) {
+    if (kol::g_cam_cap_top() > 0.0f && g_obj_top_valid) top_cursor();
+    else if (cursor && cursor_drawn) {
         const bool float_hand = cap.perspective;
         const int fx = cursor_sx + kx + ox;
         const int fy = cursor_sy + ky + oy;
@@ -4421,6 +4426,7 @@ bool SceneBuild::run() {
     prop_light_pass();
     atlas();
     rest();
+    top_fill();
     return true;
 }
 }  // namespace kol_focus_detail

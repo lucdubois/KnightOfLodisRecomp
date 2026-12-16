@@ -254,13 +254,31 @@ void OamClaim::decode() {
         // (Not a snowflake: plain 8x8s too, beside the cursor they lay on
         // its cell.)
         if (cursor && ew == 8 && eh == 8 && !g_weather_piece[n]) {
-            const int cx = rx >= 256 ? rx - 512 : rx, cy = ry >= 160 ? ry - 256 : ry;
+            // The reading nearest the cursor, as the units' (fits): the hardware's
+            // own put every piece below the native 160 rows above the screen, so
+            // with the cursor in the bottom margin neither the ring nor the hand
+            // was the cursor's: both stayed flat, where the game draws them (the
+            // ring a diamond far below its cell in the top view, states/thor
+            // 0335 on the Mac, map 109). KOL_CURSOR_HW_PLACE=1: as before.
+            static const bool hw_place = std::getenv("KOL_CURSOR_HW_PLACE") != nullptr;
+            int cx = rx >= 256 ? rx - 512 : rx, cy = ry >= 160 ? ry - 256 : ry;
+            if (!hw_place) {
+                cx = rx + 512 * static_cast<int>(std::lround((cursor_hx - rx - ew / 2) / 512.0));
+                cy = ry + 256 * static_cast<int>(std::lround((cursor_hy - ry - eh / 2) / 256.0));
+            }
             if (cx >= cursor_hx - 16 && cx + ew <= cursor_hx + 16 &&
                 cy >= cursor_hy - 12 && cy + eh <= cursor_hy + 12) {
                 interface = true;
                 released[n] = true;
                 g_cursor_piece[n] = true;
             }
+        }
+        // In the top view they are the cursor's by their tiles, wherever it is:
+        // top_cursor draws it anew.
+        if (kol::g_cam_cap_top() > 0.0f && cursor_piece_entry(a2, ew, eh)) {
+            interface = true;
+            released[n] = true;
+            g_cursor_piece[n] = true;
         }
         // The facing chevrons (g_chevron_piece): interface, anchored to the
         // acting unit by build_scene_now. Left to the frames, the ones in

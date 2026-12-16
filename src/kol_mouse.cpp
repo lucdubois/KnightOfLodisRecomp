@@ -143,8 +143,8 @@
 //   unit moves the game's frame to it, a click on one is A (DISPATCH), the
 //   wheel steps a row (the list scrolls), a right click is R (the row with
 //   Start Game, which takes the pointer as the command menu does).
-// - The middle button is L, anywhere, at its release (the roster's VIEW
-//   MODE, and back).
+// - The middle button turns the top view on or off in a battle, at its release
+//   (asked 2026-12-16); elsewhere it is L (the roster's VIEW MODE, and back).
 // - The facing at the end of a turn (2026-12-08, asked: "the position of
 //   the mouse relative to the character changes the selected direction"):
 //   while the game's four chevrons are over the unit, it turns toward the
@@ -213,6 +213,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -289,6 +290,10 @@ unsigned long long g_epoch = ~0ull;
 long g_calls = 0;                // task calls since the state load (tests)
 // The camera: the mouse placed the cursor (or panned), so the follow is held.
 bool g_owns = false;
+// mouse_holds_view: armed as g_owns is, let go when the camera moves without a pan.
+bool g_view_held = false;
+int g_pan_settle = 0;                 // captures left in which the camera may still move by a pan
+std::uint32_t g_view_cam = 0;         // the camera's place at the last capture
 int g_last_cx = -1, g_last_cz = -1;   // the cursor's cell as last seen or written
 bool g_pan_set = false;               // a pan this frame, to (g_pan_tx, g_pan_ty)
 int g_pan_tx = 0, g_pan_ty = 0;
@@ -1500,6 +1505,18 @@ void pan_camera(float dx, float dy) {
     const int x1 = bus_read_u16(kCursor + kBoundMax), y1 = bus_read_u16(kCursor + kBoundMax + 2);
     if (x0 <= x1) x = std::clamp(x, x0, x1);
     if (y0 <= y1) y = std::clamp(y, y0, y1);
+    // From straight above, the middle of the view stays on the map too: the game's
+    // bounds are for rows its heights move, and a view held at a high cell's height
+    // went half a screen past the map's bottom. A row is 4 of X + Z.
+    if (const float mid = perspective_top_depth(); mid > -1.0e8f) {
+        const Map m = map_now();
+        int lo = INT_MAX, hi = INT_MIN;
+        for (int cz = 0; m.ok() && cz < m.d; ++cz)
+            for (int cx = 0; cx < m.w; ++cx)
+                if (m.height(cx, cz) >= 0) lo = std::min(lo, (cx + cz) * 32), hi = std::max(hi, (cx + cz) * 32 + 64);
+        const int at = cam_u16(kCamPos + 2);
+        if (lo < hi) y = std::clamp(y, std::min(at, at - static_cast<int>((mid - lo) / 4.0f)), std::max(at, at + static_cast<int>((hi - mid) / 4.0f)));
+    }
     if (x == cam_u16(kCamPos) && y == cam_u16(kCamPos + 2)) {
         g_pan_rx = g_pan_ry = 0.0f;   // against a bound: nothing kept for later
         return;
@@ -1510,7 +1527,8 @@ void pan_camera(float dx, float dy) {
     g_pan_set = true;
     g_pan_tx = x;
     g_pan_ty = y;
-    g_owns = true;
+    g_owns = g_view_held = true;
+    g_pan_settle = 4;
     if (g_trace)
         std::printf("mouse: call=%ld pan to (%d,%d) bounds (%d,%d)-(%d,%d)\n", g_calls, x, y, x0, y0, x1, y1);
 }
@@ -1534,7 +1552,9 @@ void pan_tick(bool ok) {
     }
     const float speed = g_key_pan_fast.load() ? kKeyPanFast : kKeyPan;
     cx += static_cast<float>(g_key_pan_x.load()) * speed;
-    cy += static_cast<float>(g_key_pan_y.load()) * speed;
+    // (From straight above a camera pixel down is two of the view's: half, for the
+    // same speed every way.)
+    cy += static_cast<float>(g_key_pan_y.load()) * speed * (1.0f - 0.5f * perspective_top_view());
     if (cx != 0.0f || cy != 0.0f) pan_camera(cx, cy);
 }
 
@@ -1613,7 +1633,7 @@ void on_task() {
                     fx, fy, p.warp ? "warp" : "flat", x, z, cx, cz, go ? " moved" : "", cam_u16(kCamPos),
                     cam_u16(kCamPos + 2));
     // The cursor is the mouse's: the camera stays.
-    if (hit && x == cx && z == cz) g_owns = true;
+    if (hit && x == cx && z == cz) g_owns = g_view_held = true;
     if (!go) return;
     bus_write_u32(kCursor + kPrevX, bus_read_u32(kCursor + kCellX));
     bus_write_u32(kCursor + kPrevZ, bus_read_u32(kCursor + kCellZ));
@@ -1621,7 +1641,7 @@ void on_task() {
     bus_write_u16(kCursor + kCellZ, static_cast<std::uint16_t>(z));
     g_last_cx = x;
     g_last_cz = z;
-    g_owns = true;
+    g_owns = g_view_held = true;
 }
 
 // The camera's glide (0x08027830), from the follow routine only: while the
@@ -5330,8 +5350,9 @@ std::uint16_t filter(std::uint16_t keys) {
         keys = static_cast<std::uint16_t>(keys & ~0x100u);
         --g_r_polls;
     }
-    // The middle button: L, anywhere (the roster's VIEW MODE and back).
-    if (middle) g_l_polls = kStockHold;
+    // The middle button: the top view on or off in a battle (asked 2026-12-16), as the
+    // right stick's click; L anywhere else (the roster's VIEW MODE and back).
+    if (middle && (battle_preparation() || !perspective_top_toggle())) g_l_polls = kStockHold;
     if (g_l_polls > 0) {
         keys = static_cast<std::uint16_t>(keys & ~kKeyL);
         --g_l_polls;
@@ -5419,6 +5440,15 @@ void parse_test() {
 }
 
 }  // namespace
+
+bool mouse_holds_view() {
+    if (!g_owns || !setting_on(Setting::MouseControl)) g_view_held = false;
+    const std::uint32_t cam = bus_read_u32(kCamPos);
+    if (g_pan_settle > 0) --g_pan_settle;
+    else if (cam != g_view_cam) g_view_held = false;
+    g_view_cam = cam;
+    return g_view_held;
+}
 
 bool mouse_keys_pan() { return setting_on(Setting::MouseControl) && pan_ok_now(); }
 

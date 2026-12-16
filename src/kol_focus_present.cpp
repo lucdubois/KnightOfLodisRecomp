@@ -1536,6 +1536,14 @@ bool scene_pixels(const std::uint8_t* layers, int w, int h, ScenePixels* out,
         out->atlas_end = nullptr;
         out->atlas_end_n = 0;
     }
+    out->cursor_on = g_info.cursor;
+    out->top_fill = g_top_fill.data();
+    out->top_fill_n = static_cast<int>(g_top_fill.size());
+    out->top_cursor = g_top_cursor.data();
+    out->top_cursor_n = static_cast<int>(g_top_cursor.size());
+    out->top_cursor_x = g_top_cursor_at[0];
+    out->top_cursor_xz = g_top_cursor_at[1];
+    out->top_cursor_y = g_top_cursor_at[2];
     out->cursor_xz = g_info.cursor_xz; out->cursor_y = g_info.cursor_y;
     out->fall_card = g_info.fall_card;
     out->fall_ready = g_info.fall_ready;

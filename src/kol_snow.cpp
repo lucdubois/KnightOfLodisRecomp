@@ -242,7 +242,7 @@ void snow_build(const ScenePixels& sp, int w, int h, const RainCam& cam,
             s = den > 0.25f * cam.K ? cam.K / den : 4.0f;
             *x = cam.cxp + (col - cam.cxp) * s;
             *y = cam.base + (cam.dref + (d - cam.dref) * s * cam.pitch) * 0.25f -
-                 (cam.yref + (Y - cam.yref) * s) * 0.5f;
+                 (cam.yref + (Y - cam.yref) * s * cam.rise) * 0.5f;
             if (cam.zoom != 1.0f) {
                 *x = cam.cx + (*x - cam.cx) * cam.zoom;
                 *y = cam.cy + (*y - cam.cy) * cam.zoom;

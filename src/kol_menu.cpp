@@ -612,12 +612,12 @@ const Row kMain[] = {
     // the 3DS's own switches are on Display and Graphics. Save States since
     // 2026-11-30 (kol3ds takes the state requests between frames), and
     // Achievements (kol3ds's cheevos3ds: HTTP and the system's keyboard).
-    {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
+    {Kind::Page, 10, "Game Options", "The game's own options: cursor,\nmessages, navigation, sound."},
     {Kind::Page, 11, "Enhancements", "The 3D battlefield, its light,\nthe picture's scaling, cheats."},
     {Kind::Page, 7, "Save States", "Every numbered state:\ntap one to load it."},
     {Kind::Page, 8, "Achievements", "RetroAchievements: log in and\nsee what you have unlocked."},
 #else
-    {Kind::Page, 10, "Game Options", "The game's own options, as\nits OPTION command shows them."},
+    {Kind::Page, 10, "Game Options", "The game's own options: cursor,\nmessages, navigation, sound."},
     {Kind::Page, 11, "Enhancements", "Presets, display, graphics,\nsound, gameplay, cheats, mods."},
     {Kind::Page, 7, "Save States", "Every numbered state:\ntap one to load it."},
     {Kind::Page, 8, "Achievements", "RetroAchievements: log in and\nsee what you have unlocked."},
@@ -725,6 +725,12 @@ const Row kGraphics[] = {
     {Kind::View, 0, "View Size", "Size of the battlefield view.\nWider shows more of the map."},
     {Kind::Setting, static_cast<int>(Setting::Perspective), "Perspective",
      "The battlefield shrinks with\ndistance, like a real camera."},
+    {Kind::Setting, static_cast<int>(Setting::TopView), "Top View",
+#if defined(__ANDROID__)
+     "Battles from straight above.\nR3 too. Needs Perspective."},
+#else
+     "Battles from straight above.\nR3 or T. Needs Perspective."},
+#endif
     {Kind::Blur, 0, "Depth of Field", "Blurs terrain far from the\ncursor, this strongly."},
     {Kind::Occlusion, 0, "Ambient Occl.", "Shades ground near higher\nground. Not at Original size."},
     {Kind::Shadows, 0, "Shadows", "Higher ground casts shadows,\nsun at the top right."},
@@ -1249,12 +1255,6 @@ int parent_page(int page) {
 
 // Back to the parent page, the hand on the row that opened this one.
 void leave_page() {
-    // The game's own OPTION command opened the menu on its options: back
-    // closes it, to the game's menu, as the game's window did.
-    if (g_page == 10 && g_game_option.load(std::memory_order_acquire)) {
-        g_open = false;
-        return;
-    }
     if (g_page == 13 && !g_sh_folder.empty()) {   // a shaders subfolder: up one first
         const auto slash = g_sh_folder.find_last_of('/');
         g_sh_folder = slash == std::string::npos ? std::string() : g_sh_folder.substr(0, slash);
@@ -3964,8 +3964,8 @@ int on_game_option_init(std::uint32_t, int, ArmCpuState* cpu) {
         {
             std::lock_guard<std::mutex> lock(g_mu);
             g_open = true;
-            g_page = 10;   // its options' page, on the first of them
-            g_sel = 1;
+            g_page = 0;   // the main page (asked 2026-12-16; its options' page before), on Game Options
+            g_sel = 0;
             g_scroll = 0;
             g_value_help = false;
             g_pressed = g_dragging = false;
@@ -3979,9 +3979,12 @@ int on_game_option_init(std::uint32_t, int, ArmCpuState* cpu) {
 }
 
 int on_game_option_poll(std::uint32_t, int, ArmCpuState* cpu) {
-    if (!g_game_option.load(std::memory_order_acquire)) return 0;   // (not ours: the game's own, KOL_GAME_OPTION)
-    bool open;
-    {
+    // Waiting with no menu of ours behind it: a state saved from the menu the game's
+    // OPTION opened (Save States, or L3 + R), loaded in another run. Closed, back to
+    // the System menu: the game's own poll ran on a window never set up and the game
+    // hung (2026-12-16). (KOL_GAME_OPTION=1, the game's window: no hook here.)
+    bool open = false;
+    if (g_game_option.load(std::memory_order_acquire)) {
         std::lock_guard<std::mutex> lock(g_mu);
         open = g_open;
     }

@@ -187,6 +187,7 @@ inline std::vector<FlameAt> g_flame_at;
 inline bool is_flame(std::size_t k) { return k < g_flame.size() && g_flame[k] != 0; }
 inline bool is_smoke(std::size_t k) { return k < g_flame.size() && g_flame[k] == 2; }
 inline std::vector<std::uint8_t> g_covered;   // pixels the terrain pass drew
+inline std::vector<kol::TopFill> g_top_fill;   // ScenePixels::top_fill (kol_focus_top.cpp)
 inline std::vector<std::int16_t> g_cell_owner;   // the cell that drew each pixel
 // The pixels of a split cell's drawn span, its top and the wall behind it (DrawnCells::split_z):
 // what an as_drawn split cell leaves as drawn (kol_focus_present range_mask), not its walls.
@@ -846,6 +847,16 @@ inline std::vector<std::int32_t> g_under_xz, g_under_y;
 inline std::vector<std::uint8_t> g_under_kind;
 inline ObjEntry g_entries[128];
 inline int g_entry_n = 0;
+// Whether an entry is one of the grid cursor's sprites: its corner pieces (8 x 8,
+// tiles 0x12E left / right, 0x12F top / bottom) or its hand (8 x 16, 0x130), OBJ palette
+// 0, always the same tiles.
+constexpr unsigned kCursorSide = 0x12Eu, kCursorEnd = 0x12Fu, kCursorHand = 0x130u;
+inline bool cursor_hand_entry(unsigned a2, int ew, int eh) { return (a2 & 0xF3FFu) == kCursorHand && ew == 8 && eh == 16; }
+inline bool cursor_piece_entry(unsigned a2, int ew, int eh) {
+    return ((a2 & 0xF3FFu) == kCursorSide || (a2 & 0xF3FFu) == kCursorEnd) && ew == 8 && eh == 8;
+}
+inline std::vector<kol::CursorPx> g_top_cursor;   // the top view's cursor (top_cursor)
+inline int g_top_cursor_at[3] = {0, 0, 0};        // its (X - Z) / 2, X + Z, Y
 // The game's shadow blob under a unit is a pair of 8 x 8 parts (tiles
 // 0x14B and 0x14C). On stairs it is drawn on the ground below the unit, out
 // of its frame, and fit no unit on some frames: it went to interface and
@@ -1728,6 +1739,10 @@ struct SceneBuild {
     int cursor_xz = 0, cursor_y = 0;
     int cursor_sx = 0, cursor_sy = 0;   // before the camera is added
     int cursor_x = 0, cursor_z = 0;     // its world place
+    // The cursor's slot wherever it is, in view or not (top_cursor): its world place,
+    // and the game's screen place for it.
+    bool slot_on = false;
+    int slot_x = 0, slot_y = 0, slot_z = 0, slot_sx = 0, slot_sy = 0;
     // The map's records (cell_rules): the ROM, the map's table, and each
     // byte's answers memoised a frame (record_of, record_rule, is_obstacle).
     const std::uint8_t* rom = nullptr;
@@ -1786,6 +1801,96 @@ struct SceneBuild {
     const std::uint8_t* house_art();
     void house_backs();         // after the boxes
     void terrain_backs();       // ... and the terrain's own
+    void top_cursor();          // (kol_focus_top.cpp)
+    void top_fill();            // last (kol_focus_top.cpp)
+    bool top_fill_kept();
+    // The roof place whose art stands in for the closed roof at (X, Z), y high there:
+    // the same height on the slope across the ridge (a house is drawn in the editor as
+    // several roofs, a slope or a corner each, so it is looked for on whatever roof is
+    // there), else another cell's. `shows` as top_fill's. False when
+    // there is none. `steps` counts the places looked at.
+    // `how`: 0 the same place of another cell at the same height, 1 / 2 across the ridge
+    // along X / Z, 3 another cell's at any height.
+    struct RoofArt { float X, Z, y; int how; };
+    // The stand-in of a place (dX, dZ) from one whose stand-in is `a`, carried on from it;
+    // false where it does not go on.
+    template <class F>
+    bool roof_art_next(const RoofArt& a, float dX, float dZ, float y, RoofArt* out, F&& shows) {
+        RoofArt n{a.X + (a.how == 1 ? -dX : dX), a.Z + (a.how == 2 ? -dZ : dZ), 0.0f, a.how};
+        int own = 0;
+        if (!house_top(n.X, n.Z, &n.y) || (a.how != 3 && std::abs(n.y - y) > 0.6f) || roof_art_px(n, &own, shows) < 0) return false;
+        *out = n;
+        return true;
+    }
+    // The grid cursor's corner pieces lie on the ground and are no art for elsewhere (the
+    // cursor on a roof was copied all over it).
+    bool cursor_px(int k) const { return g_cursor_face.size() == g_xz.size() && g_cursor_face[static_cast<std::size_t>(k)]; }
+    // The scene pixel of a roof place, -1 when the picture does not show it; *own = 2 as
+    // a lifted square's own.
+    template <class F>
+    int roof_art_px(const RoofArt& a, int* own, F&& shows) {
+        const int px = static_cast<int>(std::floor(0.5f * (a.X - a.Z))) + ox + kx;
+        const int py = static_cast<int>(std::floor(0.25f * (a.X + a.Z) - 0.5f * a.y)) + oy + ky;
+        const int s = roof_px(px, py) && !cursor_px(py * w + px) ? shows(px, py, a.y, 6.0f, false, a.X + a.Z) : 0;
+        if (s) *own = s;
+        return s ? py * w + px : -1;
+    }
+    template <class F>
+    bool top_roof_art(float X, float Z, float y, RoofArt* out, int* steps, F&& shows) {
+        bool along_x = false;
+        for (std::size_t i = 0; i < roofs.size(); ++i)
+            if (const RoofExtent& x = roof_ext[i]; !roofs[i].open && X >= x.X0 && X < x.X1 && Z >= x.Z0 && Z < x.Z1) {
+                along_x = roofs[i].along_x;
+                break;
+            }
+        constexpr float kAcross = 160.0f;
+        // (A roof falls at most this much a unit: what is D off in height is D / kFall away.)
+        constexpr float kFall = 2.0f;
+        int own = 0;
+        for (const bool across_x : {!along_x, along_x})
+            for (const float dir : {1.0f, -1.0f})
+                for (float t = 1.0f; t <= kAcross;) {
+                    RoofArt a{across_x ? X + dir * t : X, across_x ? Z : Z + dir * t, 0.0f, across_x ? 1 : 2};
+                    ++*steps;
+                    if (!house_top(a.X, a.Z, &a.y)) break;
+                    const float miss = std::abs(a.y - y) - 0.6f;
+                    if (miss <= 0.0f && roof_art_px(a, &own, shows) >= 0) {
+                        *out = a;
+                        return true;
+                    }
+                    t += miss > 0.0f ? std::max(0.5f, miss / kFall) : 2.0f;
+                }
+        // None at that height across the ridge: the same place of the nearest cell of
+        // the house whose roof is seen there, at that height if there is one.
+        for (const float tol : {0.6f, 1.0e9f})
+            for (int r = 1; r <= 5; ++r)
+                for (int i = -r; i <= r; ++i)
+                    for (const int j : {r - std::abs(i), std::abs(i) - r}) {
+                        RoofArt a{X + 32.0f * static_cast<float>(i), Z + 32.0f * static_cast<float>(j), 0.0f, tol < 1.0f ? 0 : 3};
+                        ++*steps;
+                        if (house_top(a.X, a.Z, &a.y) && std::abs(a.y - y) <= tol && roof_art_px(a, &own, shows) >= 0) {
+                            *out = a;
+                            return true;
+                        }
+                        if (j == 0) break;
+                    }
+        return false;
+    }
+    // The top of a house at (X, Z): its roof, or the flat top of a cell of it.
+    bool house_top(float X, float Z, float* y) {
+        if (roof_only_y(X, Z, y, false)) return true;
+        const int cx = static_cast<int>(std::floor(X / 32.0f)), cz = static_cast<int>(std::floor(Z / 32.0f));
+        if (!in_grid(cx, cz) || house_at(gi(cx, cz)) < 0) return false;
+        *y = 16.0f * static_cast<float>(cell_height(cx, cz));
+        return true;
+    }
+    // A pixel of a roof's slope (not a gable's wall), or of a house cell's flat top.
+    bool roof_px(int px, int py) const {
+        if (px < 0 || py < 0 || px >= w || py >= h) return false;
+        const std::size_t k = static_cast<std::size_t>(py) * w + px;
+        if (g_face.size() != g_xz.size() || g_face[k] != 0) return false;
+        return (k < g_roofed.size() && g_roofed[k]) || (g_kind[k] == kol::kSceneFlat && house_at(g_cell_owner[k]) >= 0);
+    }
     std::uint64_t house_art_id = 0;   // the table house_backs reads (0: none yet)
     // The cells' drawn heights (once a frame, for the shadow map and the
     // torchlight) and their key.

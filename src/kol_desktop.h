@@ -52,11 +52,13 @@ bool desktop_restart_on_setup();
 std::string desktop_handover();
 
 // The right stick's click, from kol_actions' pad hook (down 1, up 0), with
-// whether the left stick is held. A short click alone opens or closes the
-// options menu, on every platform (on Android the second screen, or the
-// overlay on a device with one, shows it); with L3 held it is not a click
-// (L3 is the state combos').
+// whether the left stick is held. A short click alone turns the top view on or
+// off. With L3 held it is not a click (L3 is the state combos').
 void desktop_r3(int down, bool l3_held);
+// The left stick's, the same way: on a desktop its click opens or closes the options
+// menu when it is let go, unless a save-state combo (L3 + R, L3 + L) or the right
+// stick's click (`r3_pressed`) came with it. Nothing on Android, which has BACK.
+void desktop_l3(int down, bool r3_pressed);
 
 // Options > Display (a desktop's; 2026-11-20, players on Windows: Alt+Enter
 // did nothing with a controller connected). The window or full screen, and

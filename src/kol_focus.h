@@ -73,6 +73,30 @@ struct FallVapor {
     std::vector<float> cells;   // (coverage, tone) x w x h
 };
 
+// A piece of the battlefield seen from above that the picture does not show (Top
+// View; kol_focus_top.cpp): `len` columns from scene column `col`, one row of 4 units
+// of X + Z from `d`, at height y (ye, yd: its rise a column, a unit of X + Z), and the
+// scene pixel `k` whose art, with the len - 1 right of it, stands in for it (`own`: as
+// the lifted square there draws it, from the atlas). len 0: a whole cell's top, its back
+// corner at (col, d), drawn a little large under everything at its depth so no hairline
+// opens between surfaces; its art the cell top whose back corner is k. len -1: the same,
+// all of it k's colour.
+struct TopFill {
+    int col, len;
+    float d, y, ye, yd;
+    int k;
+    bool own;
+};
+
+// The grid cursor of the top view, drawn on its cell by the warp (kol_focus_top
+// top_cursor): a texel (dx, dy) of the game's picture from the cell's middle, of the
+// hand (which stands there) or of the target's corners (which lie on the cell).
+struct CursorPx {
+    std::int8_t dx, dy;
+    std::uint8_t r, g, b;
+    bool hand;
+};
+
 struct ScenePixels {
     int w = 0, h = 0, ox = 0, oy = 0, kx = 0, ky = 0;
     // The view in the frame: all of it, unless the frame is a scene composed
@@ -88,6 +112,12 @@ struct ScenePixels {
     // Nonzero: interface over a lifted prop that an overlay card draws (the
     // prop's card keeps the prop's own colour there). Null when none.
     const std::uint8_t* ovl_card = nullptr;
+    const TopFill* top_fill = nullptr;   // (Top View; none otherwise)
+    int top_fill_n = 0;
+    const CursorPx* top_cursor = nullptr;   // (Top View; none otherwise)
+    int top_cursor_n = 0, top_cursor_x = 0;   // ... and its X - Z over 2
+    int top_cursor_xz = 0, top_cursor_y = 0;
+    bool cursor_on = false;   // the cursor is out, at (cursor_xz, cursor_y)
     int cursor_xz = 0, cursor_y = 0;
     // A spell's effect (the combat camera for a spell, kol_perspective.cpp):
     // the picture the game draws flat for it -- Summon Darkness's floating

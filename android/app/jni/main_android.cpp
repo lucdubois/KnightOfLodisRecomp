@@ -1294,6 +1294,13 @@ Java_com_koldecomp_game_MainActivity_nativeSettingOn(JNIEnv*, jclass,
                                                              : JNI_FALSE;
 }
 
+JNIEXPORT jint JNICALL
+Java_com_koldecomp_game_MainActivity_nativeMenuPadToggle(JNIEnv*, jclass) {
+    const bool was = kol::menu_is_open();
+    const bool open = kol::menu_pad_toggle();
+    return open ? 1 : was ? 0 : -1;
+}
+
 JNIEXPORT void JNICALL
 Java_com_koldecomp_game_MainActivity_nativeSettingSet(JNIEnv*, jclass,
                                                       jint index,

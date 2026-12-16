@@ -141,6 +141,7 @@ add_executable(KnightOfLodisRecomp
     src/kol_focus_present.cpp
     src/kol_focus_queries.cpp
     src/kol_focus_roofs.cpp
+    src/kol_focus_top.cpp
     src/kol_focus_shadows.cpp
     src/kol_focus_sprites.cpp
     src/kol_focus_windows.cpp

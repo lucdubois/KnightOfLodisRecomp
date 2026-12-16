@@ -34,7 +34,7 @@ bool perspective_flat_enabled();
 // perspective_pick_camera is false when the last picture was not warped
 // (the perspective off, or a picture it declined). Any thread.
 struct PerspectivePick {
-    float base = 0, dref = 0, yref = 0, K = 1, pitch = 1, zoom = 1;   // (WarpCam's)
+    float base = 0, dref = 0, yref = 0, K = 1, pitch = 1, zoom = 1, rise = 1;   // (WarpCam's)
     float cx = 0, cy = 0, cxp = 0;
     float col0 = 0;                  // the scene column of X - Z = 0 (ox + kx)
     float shift_x = 0, shift_y = 0;  // a scene pixel less these is the view's (its place, less the pan)
@@ -47,6 +47,14 @@ void perspective_pick_project(const PerspectivePick& p, float X, float Y, float 
 // right, top, bottom) for the shrunken far side to reach the view's edges.
 // The near side grows, so the bottom needs none.
 void perspective_overscan(int view_w, int view_h, unsigned out[4]);
+
+// How far the camera is tilted to look straight down (Options > Top View), 0 .. 1,
+// of the frame the hook is on.
+float perspective_top_view();
+// The X + Z in the middle of the top view's last picture, or -1e9 (not in it, or turning).
+float perspective_top_depth();
+// The right stick's click: Options > Top View on or off. Nothing (false) in a story scene, without Perspective or off the battle map.
+bool perspective_top_toggle();
 
 // Per row of the scene composed with that overscan (n rows, 0 = its top),
 // how many of the side columns are needed: only rows drawn smaller than they
@@ -71,6 +79,7 @@ void perspective_capture();
 // ... what it took: the strike's ease, the look (0 x, 1 y).
 float g_cam_cap_strike();
 float g_cam_cap_look(int i);
+float g_cam_cap_top();   // the top view's t (perspective_top_view) of the picture
 
 bool perspective_overscan_rows(int view_w, int view_h, const unsigned overscan[4],
                                unsigned char* rows, int n);

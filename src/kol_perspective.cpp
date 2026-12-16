@@ -51,6 +51,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <unordered_map>
 #include <vector>
@@ -198,6 +199,7 @@ float ease(float t) { return t * t * (3.0f - 2.0f * t); }
 // combat camera's) or raises it (up). Eased toward the stick, and back to
 // exactly nothing when it is let go.
 float g_look_x = 0.0f, g_look_y = 0.0f;     // the look drawn
+float g_top_t = 0.0f;                       // the top view, 0 off .. 1 straight down (top_camera)
 float g_look_tx = 0.0f, g_look_ty = 0.0f;   // where the stick is
 constexpr float kLookShift = 1.2f;
 constexpr float kLookEase = 0.2f;           // of the way to the stick, a frame
@@ -395,6 +397,7 @@ std::vector<Quad> g_quads;
 // A scene pixel drawn again after the cards (ScenePixels::over_sprite): a
 // Quad of the scene's (a run of one pixel) with this slot.
 constexpr int kOverSpriteSlot = -4;
+constexpr int kTopFillSlot = -5;   // a piece of ScenePixels::top_fill (its index in `row`)
 std::vector<std::uint8_t> g_prop_lift;   // nonzero: a pixel lifted off for a prop
 std::vector<std::uint8_t> g_hole_filled;   // a prop's hole under interface, filled from the right
 std::vector<int> g_quad_key;
@@ -422,7 +425,7 @@ std::atomic<bool> g_have_ref{false};
 std::atomic<float> g_yref{0.0f};
 // The camera as captured for the frame the warp draws (perspective_capture):
 // the live values move on with the guest while the worker runs.
-struct CamCapture { float strike_t = 0.0f, look_x = 0.0f, look_y = 0.0f; };
+struct CamCapture { float strike_t = 0.0f, look_x = 0.0f, look_y = 0.0f, top = 0.0f; bool hold = false; };
 CamCapture g_cam_cap;
 
 // KOL_PERSP_TRIM_CHECK=1: compose every side column, and count the places
@@ -1618,7 +1621,7 @@ LightAnchor light_anchor(const kol::ScenePixels& sp, int w, int h, const kol::Ra
     const float den = cam.K + cam.dref - d;
     float sc = den > 0.25f * cam.K ? cam.K / den : 4.0f;
     float x = cam.cxp + (col - cam.cxp) * sc;
-    float y = cam.base + (cam.dref + (d - cam.dref) * sc * cam.pitch) * 0.25f - (cam.yref + (Y - cam.yref) * sc) * 0.5f;
+    float y = cam.base + (cam.dref + (d - cam.dref) * sc * cam.pitch) * 0.25f - (cam.yref + (Y - cam.yref) * cam.rise * sc) * 0.5f;
     if (cam.zoom != 1.0f) {
         x = cam.cx + (x - cam.cx) * cam.zoom;
         y = cam.cy + (y - cam.cy) * cam.zoom;
@@ -3015,6 +3018,10 @@ void apply_lighting(const kol::ScenePixels& sp, const std::uint8_t* layers,
 struct WarpCam {
     float base = 0.0f, dref = 0.0f, yref = 0.0f, K = 1.0f, pitch = 1.0f, zoom = 1.0f;
     float cx = 0.0f, cy = 0.0f, cxp = 0.0f;
+    // The top view (Options > Top View, g_top_t): heights' share of their rows, 1 as
+    // the game draws them, 0 seen from straight above (every surface on its own ground,
+    // a wall a line). What stands on a place (a unit, a tree) keeps its size: upright().
+    float rise = 1.0f;
     // s at depth d, 4 where the perspective's denominator is clamped.
     float scale(float d) const {
         const float den = K + dref - d;
@@ -3022,9 +3029,9 @@ struct WarpCam {
     }
     float row_of(float d, float y) const { return base + d * 0.25f - y * 0.5f; }
     // The combat camera's pitch takes that much of depth's rows (about the
-    // reference), none of height's.
+    // reference), none of height's. (rise before s: 1 there must not change the rounding.)
     float row_drawn(float d, float y, float s) const {
-        return base + (dref + (d - dref) * s * pitch) * 0.25f - (yref + (y - yref) * s) * 0.5f;
+        return base + (dref + (d - dref) * s * pitch) * 0.25f - (yref + (y - yref) * rise * s) * 0.5f;
     }
     // Where point (px, py) of an upright thing standing at (d, y) is drawn,
     // at its scale s (v: x, y): its own height times s, about cxp.
@@ -3071,6 +3078,12 @@ struct WarpCam {
         } else {
             // Down an upright thing, a pixel is its own height times s.
             upright(d, y, scale(d), static_cast<float>(i), static_cast<float>(j), v);
+            // (A wall's pixel has its own height, so its corner is within a row or two
+            // of its place: those rows are height too, which the top view flattens.)
+            if (rise != 1.0f) {
+                const float r = static_cast<float>(j) - row_of(d, y);
+                if (std::abs(r) <= 2.0f) v[1] -= r * scale(d) * (1.0f - rise);
+            }
         }
         zoomed(v);
     }
@@ -3103,6 +3116,11 @@ using IceCam = WarpCam;
 // found side to side motion odd). `wobble` moves the column it samples (the water's
 // ripple). `surface` holds 1 on the surface's own pixels (passed over).
 // KOL_ICE_FIXED_VIEW=1: the game's view always.
+// As the top view turns up (WarpCam::rise), a wall's height goes to nothing on
+// screen and its mirror with it, while a card (a unit, a tree) keeps its size:
+// the terrain is met by a line of sight of its own (`back_w`), straight up in the
+// end, where only what hangs over the surface is mirrored. With the cards' for
+// both, a wall gone to a line still lay whole in the water (the user, 2026-12-16).
 struct RayHit {
     const std::uint8_t* col = nullptr;   // the thing met, or null
     float below = 0.0f;                  // its foot's distance up from the pixel (rows of the game's view)
@@ -3150,19 +3168,21 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
     const std::size_t k = static_cast<std::size_t>(y) * w + x;
     const int uw = sp.xz[k];
     float kv = 2.0f;
+    const float rise = cam && !fixed_view ? cam->rise : 1.0f;
     if (cam && !fixed_view && sp.y) {
         const float dd = static_cast<float>(uw), yy = static_cast<float>(sp.y[k]);
         const float den = cam->K + cam->dref - dd;
         const float sc = den > 0.25f * cam->K ? cam->K / den : 4.0f;
         const float ds = den > 0.25f * cam->K ? sc * sc / cam->K : 0.0f;
         const float dr_dd = sc * cam->pitch * 0.25f +
-                            ds * ((dd - cam->dref) * cam->pitch * 0.25f - (yy - cam->yref) * 0.5f);
+                            ds * ((dd - cam->dref) * cam->pitch * 0.25f - (yy - cam->yref) * rise * 0.5f);
         if (dr_dd > 1e-4f) kv = std::clamp(0.5f * sc / dr_dd, 0.5f, 12.0f);
     }
     const bool drift = cam && !fixed_view;
     const float s0 = drift ? cam->scale(static_cast<float>(uw)) : 1.0f;
     const float climb = 1.0f / (kv * 0.25f + 0.5f);   // height a pixel up
     const float back = kv * climb;                     // X + Z a pixel up (2 in the game's view)
+    const float back_w = rise == 1.0f ? back : kv * rise / (kv * rise * 0.25f + 0.5f);   // ... to meet the terrain
     const int reach = std::min(200, static_cast<int>(240.0f / back));
     // Past the reach a thing has faded out (its foot's distance up is the
     // fade's length there), but the sky does not: a ray that has passed over
@@ -3253,6 +3273,9 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
         if (sp.iface[q] && iface_stops) break;
         int us = sp.xz[q];
         bool unit_card = false;
+        // Standing at its full height in the top view (else the terrain's).
+        bool stands = rise != 1.0f && sp.kind && sp.y && sp.kind[q] == kol::kSceneUpright &&
+                      std::abs(static_cast<float>(ry) - cam->row_of(static_cast<float>(us), static_cast<float>(sp.y[q]))) > 2.0f;
         const std::uint8_t* col = &src[q * 3];
         if (sp.lift && sp.lift[q] && sp.lift[q] <= sp.block_count && sp.atlas_rgb && sp.atlas_opaque) {
             const kol::ScenePixels::SpriteBlock& b = sp.blocks[sp.lift[q] - 1];
@@ -3266,7 +3289,10 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
             const bool end_plate = sp.atlas_end && ai < sp.atlas_end_n && sp.atlas_end[ai];
             if (rxc >= b.sx && rxc < b.sx + b.w && ry >= b.sy && ry < b.sy + b.h && sp.atlas_opaque[ai] &&
                 !end_plate) {
-                us = b.xz;
+                // (Lifted terrain as it turns: each pixel's own place, not the
+                // nearest of its square.)
+                if (rise == 1.0f || !b.surface) us = b.xz;
+                if (!b.surface) stands = true;
                 col = sp.atlas_rgb + ai * 3;
                 unit_card = !b.prop && !b.surface && !unit_in_front;
             } else if (sp.under_xz && sp.under_kind && !unit_in_front) {
@@ -3279,12 +3305,14 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
                     break;
                 }
                 us = sp.under_xz[q];
+                stands = false;
             }
         } else if (sky_px(sp, q)) {
             out.sky = col;
             break;
         }
-        const float ray = static_cast<float>(uw) - back * static_cast<float>(tt);
+        const float step = stands ? back : back_w;
+        const float ray = static_cast<float>(uw) - step * static_cast<float>(tt);
         if (static_cast<float>(us) + 2.0f < ray) continue;   // behind the ray: on, past it
         if (unit_card && static_cast<float>(us) > ray + back + 2.0f) continue;   // crossed its depth already
         // On a polished floor a thing far in front of the ray hangs over it
@@ -3294,9 +3322,11 @@ RayHit reflect_ray(const kol::ScenePixels& sp, const std::uint8_t* src, const st
         // own lowest pixel's colour, a comb of light and dark columns (the same
         // at -1). The ice and the water keep theirs.
         if (pass_hanging && static_cast<float>(us) > ray + back + 2.0f) continue;
+        // Nor, as the view turns up, terrain standing in front of the line of sight.
+        if (rise != 1.0f && !stands && static_cast<float>(us) > ray + step + 2.0f + 400.0f * rise) continue;
         if (tt > reach) break;   // past the reach: blocked, faded out
         out.col = col;
-        out.below = back * static_cast<float>(tt) * 0.25f;   // the depth gap / 4
+        out.below = step * static_cast<float>(tt) * 0.25f;   // the depth gap / 4
         if (sky_at_hit || !unit_card) break;
         // A unit's: the sky it would have reached, behind it. Taken at the
         // unit's row, a ray stopped low took the light fade by the horizon,
@@ -5152,6 +5182,70 @@ void warp_places(WarpFrame& wf) {
     wf.kind = g_kind.data();
 }
 
+// The top view (Options > Top View, kol::perspective_top_view): the same camera
+// tilted up until it looks straight down, by the captured t, eased. Depth's rows go
+// from the game's half to all of them (a cell, 32 x 16 px in the game's view, is 32 x
+// 32 on its corner), heights to none, and the distance's shrink goes away. The
+// place that stays put is the cursor's, else the surface in the view's middle:
+// about the mean height, a cursor on a high roof left the view.
+// While the mouse holds the view (kol::mouse_holds_view) nothing follows the
+// cursor: the game's camera is still, so each cell of another height or depth
+// shifted the whole map under the pointer (the user, 2026-12-16). The height stays
+// and the depth goes only with the camera, 4 a row, so a drag keeps the
+// ground under the pointer.
+struct TopAnchor { bool on = false, held = false; float d = 0.0f, y = 0.0f, off = 0.0f; };
+TopAnchor g_top_anchor;
+std::atomic<float> g_top_depth{-1.0e9f};   // perspective_top_depth
+void top_camera(const WarpFrame& wf, WarpCam& cam) {
+    const float t = ease(g_cam_cap.top);
+    if (t <= 0.0f) {
+        g_top_anchor.on = false;
+        g_top_depth.store(-1.0e9f, std::memory_order_relaxed);
+        return;
+    }
+    const kol::ScenePixels& sp = *wf.sp;
+    float d = cam.dref, y = cam.yref;
+    if (sp.cursor_on) {
+        d = static_cast<float>(sp.cursor_xz);
+        y = static_cast<float>(sp.cursor_y);
+    } else {
+        // (The nearest placed pixel down the middle column.)
+        const int px = wf.view_x + wf.view_w / 2, mid = wf.view_y + wf.view_h / 2;
+        for (int i = 0; i < wf.view_h / 2; ++i) {
+            const std::size_t a = static_cast<std::size_t>(mid + i) * wf.w + px, b = static_cast<std::size_t>(mid - i) * wf.w + px;
+            const std::size_t k = wf.kind[a] == kol::kSceneFlat ? a : b;
+            if (wf.kind[k] != kol::kSceneFlat) continue;
+            d = static_cast<float>(wf.xz[k]);
+            y = static_cast<float>(wf.yy[k]);
+            break;
+        }
+    }
+    TopAnchor& a = g_top_anchor;
+    if (!a.on) a = {true, false, d, y, 0.0f};
+    else if (g_cam_cap.hold) {
+        if (a.held) a.d = a.off - 4.0f * cam.base;
+    } else {
+        constexpr float kEase = 0.15f;
+        a.d += (d - a.d) * kEase;
+        a.y += (y - a.y) * kEase;
+        if (std::abs(d - a.d) < 0.25f) a.d = d;
+        if (std::abs(y - a.y) < 0.25f) a.y = y;
+    }
+    a.held = g_cam_cap.hold;
+    if (a.held) a.off = a.d + 4.0f * cam.base;
+    static const bool log = kol::env_true("KOL_TOP_ANCHOR_LOG");
+    if (log) std::fprintf(stderr, "kol-top: cursor %d,%d anchor d=%.1f y=%.1f base=%.0f%s\n", sp.cursor_xz, sp.cursor_y, a.d, a.y, cam.base, a.held ? " held" : "");
+    g_top_depth.store(t > 0.99f ? a.d : -1.0e9f, std::memory_order_relaxed);
+    cam.dref += (a.d - cam.dref) * t;
+    cam.yref += (a.y - cam.yref) * t;
+    constexpr float kFar = 400000.0f;   // (no shrink with distance)
+    cam.K = 1.0f / (1.0f / cam.K + (1.0f / kFar - 1.0f / cam.K) * t);
+    cam.pitch += (2.0f - cam.pitch) * t;
+    cam.rise = 1.0f - t;
+    cam.zoom += (1.0f - cam.zoom) * t;
+    cam.cxp += (cam.cx - cam.cxp) * t;
+}
+
 // The reference and the camera (warp_provider): the height the warp scales
 // about, eased, the depth that keeps its size, and the combat camera and
 // the stick's look (camera()), into wf.cam.
@@ -5221,6 +5315,7 @@ void warp_camera(WarpFrame& wf) {
         cam.rest_zoom = rest.Z;
         cam.rest_cxp = cam.cx + rest.dx;
     }
+    top_camera(wf, cam);
     wf.cam = cam;
     wf.check = check;
 }
@@ -6108,7 +6203,10 @@ void warp_backdrop(WarpFrame& wf) {
                 // recoloured one, kEdgeFadeMaps: map 93's birds left a blue
                 // spot of their shape in the green.)
                 // ... and a card's hole over a recoloured sky (card_hole).
-                if ((over && faded_iface(sp, layers, sp.floating, k)) || card_hole(k)) std::copy_n(fill, 3, dst);
+                // ... and the cursor's hand in the top view: the smoothed sky round its
+                // old place showed its shape.
+                if ((over && (faded_iface(sp, layers, sp.floating, k) || (g_cam_cap.top > 0.0f && sp.floating && sp.floating[k]))) ||
+                    card_hole(k)) std::copy_n(fill, 3, dst);
                 else std::copy_n((over ? sp.under_rgb : scene) + k * 3, 3, dst);
                 if (sky(k)) fill = scene + k * 3;
             } else {
@@ -6667,6 +6765,8 @@ void warp_flat(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
     // 3b. The floating hand, flat and whole, moved as the point at its middle
     // moves: it stands at the cursor's place like a unit, so that point goes
     // where an upright thing there goes. It keeps its size, as interface does.
+    // (Not in the top view: top_cursor_over.)
+    if (g_cam_cap.top > 0.0f) g_float_px.clear();
     const bool moved = !g_float_px.empty() || sp.tile_text;
     if (moved) {
         g_moved.assign(view_pixels, 0);
@@ -6696,6 +6796,57 @@ void warp_flat(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
     // 3c. Debug > Tile Info's readout (draw_tile_text).
     if (sp.tile_text) draw_tile_text(sp.tile_text, view_w, view_h);
     wf.moved = moved;
+}
+
+// The top view's cursor (ScenePixels::top_cursor), over the picture and under the HUD:
+// the corners' texels on the cell's face, a row of theirs 4 units of depth; the
+// hand's as an upright thing's at the cell, moved whole, its own size.
+void top_cursor_over(const kol::ScenePixels& sp, const WarpCam& cam, gbarecomp::PresentWarpMesh* mesh) {
+    if (!sp.top_cursor_n) return;
+    static std::vector<float> xy;
+    static std::vector<std::uint8_t> rgba;
+    static std::vector<int> idx;
+    xy.assign(mesh->over_xy, mesh->over_xy + (mesh->over_xy ? mesh->over_vertices * 2 : 0));
+    rgba.assign(mesh->over_rgba, mesh->over_rgba + (mesh->over_rgba ? mesh->over_vertices * 4 : 0));
+    idx.assign(mesh->over_indices, mesh->over_indices + (mesh->over_indices ? mesh->over_index_count : 0));
+    const float d = static_cast<float>(sp.top_cursor_xz), y = static_cast<float>(sp.top_cursor_y);
+    const float ic = static_cast<float>(sp.ox + sp.kx + sp.top_cursor_x), jc = cam.row_of(d, y);
+    const float vx = static_cast<float>(sp.vx), vy = static_cast<float>(sp.vy);
+    const auto ground = [&](int dx, int dy, float* v) {
+        const float dc = d + 4.0f * static_cast<float>(dy), s = cam.scale(dc);
+        v[0] = cam.cxp + (ic + static_cast<float>(dx) - cam.cxp) * s;
+        v[1] = cam.row_drawn(dc, y, s);
+        cam.zoomed(v);
+    };
+    // (The hand by its middle, 35 rows over the cell, on whole pixels.)
+    float hm[2];
+    cam.upright(d, y, cam.scale(d), ic, jc - 35.0f, hm);
+    cam.zoomed(hm);
+    const float hx = std::round(hm[0] - vx), hy = std::round(hm[1] - vy) + 35.0f;
+    for (int i = 0; i < sp.top_cursor_n; ++i) {
+        const kol::CursorPx& p = sp.top_cursor[i];
+        float a[2], b[2];
+        if (p.hand) {
+            a[0] = hx + p.dx; a[1] = hy + p.dy;
+            b[0] = a[0] + 1.0f; b[1] = a[1] + 1.0f;
+        } else {
+            ground(p.dx, p.dy, a);
+            ground(p.dx + 1, p.dy + 1, b);
+            // (On whole pixels: the software renderer drops quads at fractions.)
+            a[0] = std::round(a[0] - vx); b[0] = std::round(b[0] - vx);
+            a[1] = std::round(a[1] - vy); b[1] = std::round(b[1] - vy);
+            if (b[0] <= a[0] || b[1] <= a[1]) continue;
+        }
+        const int v0 = static_cast<int>(xy.size() / 2);
+        xy.insert(xy.end(), {a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]});
+        for (int c = 0; c < 4; ++c) rgba.insert(rgba.end(), {p.r, p.g, p.b, 255});
+        idx.insert(idx.end(), {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3});
+    }
+    mesh->over_xy = xy.data();
+    mesh->over_rgba = rgba.data();
+    mesh->over_vertices = static_cast<int>(xy.size() / 2);
+    mesh->over_indices = idx.data();
+    mesh->over_index_count = static_cast<int>(idx.size());
 }
 
 // 4. The mesh: a vertex per pixel corner.
@@ -7223,7 +7374,7 @@ bool mesh_keep_check() {
     return on;
 }
 bool same_cam(const WarpCam& a, const WarpCam& b) {
-    return a.base == b.base && a.dref == b.dref && a.yref == b.yref && a.K == b.K && a.pitch == b.pitch &&
+    return a.base == b.base && a.dref == b.dref && a.yref == b.yref && a.K == b.K && a.pitch == b.pitch && a.rise == b.rise &&
            a.zoom == b.zoom && a.cx == b.cx && a.cy == b.cy && a.cxp == b.cxp && (a.far != nullptr) == (b.far != nullptr) &&
            a.far_share == b.far_share && a.rest_K == b.rest_K && a.rest_pitch == b.rest_pitch &&
            a.rest_zoom == b.rest_zoom && a.rest_cxp == b.rest_cxp;
@@ -7304,7 +7455,7 @@ void mesh_keep_store(const WarpFrame& wf) {
 // to be made (false; then mesh_keep_store).
 bool mesh_keep_take(WarpFrame& wf) {
     MeshKeep& m = g_mesh_keep;
-    if (!mesh_keep_on() || wf.check || !mesh_keep_same(wf)) {
+    if (!mesh_keep_on() || wf.check || wf.cam.rise != 1.0f || !mesh_keep_same(wf)) {
         ++m.misses;
         return false;
     }
@@ -7699,7 +7850,9 @@ void warp_buckets(WarpFrame& wf) {
     g_quad_key.resize(g_quads.size());
     for (std::size_t q = 0; q < g_quads.size(); ++q) {
         const Quad& Q = g_quads[q];
-        if (Q.slot == kOverSpriteSlot) {
+        if (Q.slot == kTopFillSlot) {
+            g_quad_key[q] = std::min(Q.key, buckets - 3);
+        } else if (Q.slot == kOverSpriteSlot) {
             g_quad_key[q] = buckets - 2;   // with the units' cards, after them (pushed later)
         } else if (Q.slot >= 0) {
             g_quad_key[q] = Q.key >= 0 ? std::min(Q.key, buckets - 3) : Q.key == -2 ? buckets - 1 : buckets - 2;
@@ -7741,6 +7894,120 @@ void warp_buckets(WarpFrame& wf) {
                    std::memcmp(g_sorted.data(), g_sorted_last.data(), g_sorted.size() * sizeof(Quad)) == 0;
 }
 
+// The index list in the top view. Where two surfaces meet in the picture but not
+// in the world (a step's edge over the ground behind it), each ends at its own edge:
+// stretched to the nearer one's, as in the game's view, the ground behind ran in
+// streaks across all that the step hid. Between them lies ScenePixels::top_fill.
+void top_zip(WarpFrame& wf) {
+    const kol::ScenePixels& sp = *wf.sp;
+    const WarpCam& cam = wf.cam;
+    const int w = wf.w, vw = wf.vw;
+    constexpr int kSlot = kol::ScenePixels::kSpriteSlot;
+    constexpr int kSlotCorners = (kSlot + 1) * (kSlot + 1);
+    const int verts = static_cast<int>(wf.verts);
+    g_xy.resize(wf.all_verts * 2);
+    g_uv.resize(wf.all_verts * 2);
+    g_idx.clear();
+    g_idx_valid = false;
+    auto add = [&](float x, float y, float u, float v) {
+        g_xy.push_back(x); g_xy.push_back(y);
+        g_uv.push_back(u); g_uv.push_back(v);
+        return static_cast<int>(g_xy.size() / 2) - 1;
+    };
+    static std::vector<int> top, bot;
+    static std::vector<float> line;
+    for (const Quad& Q : g_sorted) {
+        if (Q.slot == kTopFillSlot) {
+            static const bool no_fill = kol::env_set("KOL_TOP_NO_FILL");
+            if (no_fill) continue;
+            const kol::TopFill& f = sp.top_fill[Q.row];
+            float u = static_cast<float>(f.k % w), v = static_cast<float>(f.k / w);
+            if (f.own) {
+                const auto& b = sp.blocks[wf.lift[f.k] - 1];
+                const auto [ax, ay] = kol::slot_origin(b.slot, sp.atlas_per_row);
+                u += static_cast<float>(ax - b.sx);
+                v += static_cast<float>(wf.h + ay - b.sy);
+            }
+            if (f.len <= 0) {   // a cell's whole top, its corners back, right, front, left
+                constexpr float kOut = 1.5f;   // scene px past its edges
+                static constexpr int kC[4][2] = {{0, 0}, {16, 8}, {0, 16}, {-16, 8}};
+                int c4[4];
+                bool near = false;
+                for (int c = 0; c < 4; ++c) {
+                    const float ox = kC[c][0] * (1.0f + kOut / 16.0f), oy = 8.0f + (kC[c][1] - 8) * (1.0f + kOut / 16.0f);
+                    const float d = f.d + 4.0f * oy, s = cam.scale(d);
+                    float p[2] = {cam.cxp + (static_cast<float>(f.col) + ox - cam.cxp) * s, cam.row_drawn(d, f.y, s)};
+                    cam.zoomed(p);
+                    near = near || (p[0] >= wf.view_x - 40 && p[0] <= wf.view_x + wf.view_w + 40 &&
+                                    p[1] >= wf.view_y - 40 && p[1] <= wf.view_y + wf.view_h + 40);
+                    c4[c] = f.len == 0 ? add(p[0], p[1], u + static_cast<float>(kC[c][0]) * 0.9f, v + 8.0f + static_cast<float>(kC[c][1] - 8) * 0.9f)
+                                       : add(p[0], p[1], u + 0.5f, v + 0.5f);
+                }
+                if (near) g_idx.insert(g_idx.end(), {c4[0], c4[1], c4[3], c4[1], c4[2], c4[3]});
+                continue;
+            }
+            int q[4];
+            float at[4][2];
+            bool in = false;
+            for (int c = 0; c < 4; ++c) {
+                const float dc = static_cast<float>((c & 1) * f.len), dd = (c >> 1) * 4.0f;
+                const float d = f.d + dd, s = cam.scale(d);
+                at[c][0] = cam.cxp + (static_cast<float>(f.col) + dc - cam.cxp) * s;
+                at[c][1] = cam.row_drawn(d, f.y + (dc - 0.5f) * f.ye + (dd - 2.0f) * f.yd, s);
+                cam.zoomed(at[c]);
+                in = in || (at[c][0] >= wf.view_x - 2 && at[c][0] <= wf.view_x + wf.view_w + 2 &&
+                            at[c][1] >= wf.view_y - 2 && at[c][1] <= wf.view_y + wf.view_h + 2);
+            }
+            if (!in) continue;
+            for (int c = 0; c < 4; ++c) q[c] = add(at[c][0], at[c][1], u + static_cast<float>((c & 1) * f.len), v + static_cast<float>(c >> 1));
+            g_idx.insert(g_idx.end(), {q[0], q[1], q[2], q[1], q[3], q[2]});
+            continue;
+        }
+        if (Q.slot >= 0) {
+            const int t0 = verts + Q.slot * kSlotCorners + Q.row * (kSlot + 1), t1 = t0 + (kSlot + 1);
+            g_idx.insert(g_idx.end(), {t0 + Q.a, t0 + Q.b, t1 + Q.a, t0 + Q.b, t1 + Q.b, t1 + Q.a});
+            continue;
+        }
+        // A run's edge: the shared corners where its own pixel's surface placed them,
+        // its own elsewhere.
+        auto edge = [&](int row, std::vector<int>& out) {
+            out.clear();
+            const std::uint8_t* keep = g_keep.data() + static_cast<std::size_t>(row) * vw;
+            // (Its own bends are kept too: the kept corners are the shared ones', and
+            // where a nearer surface placed those, the line from the ground up onto a
+            // wall was drawn straight across, a fan of lines beside map 6's houses.)
+            const int n = Q.b - Q.a + 1;
+            line.resize(static_cast<std::size_t>(n) * 2);
+            for (int i = 0; i < n; ++i)
+                cam.corner(w, wf.xz, wf.yy, wf.kind, Q.row * w + std::min(Q.a + i, Q.b - 1), Q.a + i, row, &line[static_cast<std::size_t>(i) * 2]);
+            for (int i = 0; i < n; ++i) {
+                const float* at = &line[static_cast<std::size_t>(i) * 2];
+                const int col = Q.a + i;
+                const bool bend = i > 0 && i + 1 < n &&
+                                  (std::abs(at[2] - 2.0f * at[0] + at[-2]) > 0.1f || std::abs(at[3] - 2.0f * at[1] + at[-1]) > 0.1f);
+                if (i != 0 && i + 1 != n && !keep[col] && !bend) continue;
+                const std::size_t c = static_cast<std::size_t>(row) * vw + col;
+                const bool shared = std::abs(at[0] - g_xy[c * 2]) <= 0.05f && std::abs(at[1] - g_xy[c * 2 + 1]) <= 0.05f;
+                out.push_back(shared ? static_cast<int>(c) : add(at[0], at[1], static_cast<float>(col), static_cast<float>(row)));
+            }
+        };
+        edge(Q.row, top);
+        edge(Q.row + 1, bot);
+        std::size_t i = 0, k = 0;
+        auto col = [&](int v) { return g_uv[static_cast<std::size_t>(v) * 2]; };
+        while (i + 1 < top.size() || k + 1 < bot.size()) {
+            if (k + 1 >= bot.size() || (i + 1 < top.size() && col(top[i + 1]) <= col(bot[k + 1]))) {
+                g_idx.insert(g_idx.end(), {top[i], top[i + 1], bot[k]});
+                ++i;
+            } else {
+                g_idx.insert(g_idx.end(), {top[i], bot[k + 1], bot[k]});
+                ++k;
+            }
+        }
+    }
+    wf.mesh_verts = g_xy.size() / 2;
+}
+
 // The strips' own vertices, then every run zipped into triangles (the
 // mesh's index list).
 void warp_zip(WarpFrame& wf) {
@@ -7769,6 +8036,10 @@ void warp_zip(WarpFrame& wf) {
         g_xy[static_cast<std::size_t>(v) * 2 + 1] = g_own_xy[c * 2 + 1];
         g_uv[static_cast<std::size_t>(v) * 2] = static_cast<float>(c % vw);
         g_uv[static_cast<std::size_t>(v) * 2 + 1] = static_cast<float>(c / vw);
+    }
+    if (wf.cam.rise != 1.0f) {
+        top_zip(wf);
+        return;
     }
     const std::size_t mesh_verts = all_verts + own_n;
     wf.mesh_verts = mesh_verts;
@@ -7926,7 +8197,7 @@ void warp_output(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
     {
         kol::PerspectivePick p;
         p.base = cam.base; p.dref = cam.dref; p.yref = cam.yref;
-        p.K = cam.K; p.pitch = cam.pitch; p.zoom = cam.zoom;
+        p.K = cam.K; p.pitch = cam.pitch; p.zoom = cam.zoom; p.rise = cam.rise;
         p.cx = cam.cx; p.cy = cam.cy; p.cxp = cam.cxp;
         p.col0 = static_cast<float>(sp.ox + sp.kx);
         p.shift_x = static_cast<float>(view_x) - pan_x;
@@ -7972,10 +8243,11 @@ void warp_output(WarpFrame& wf, gbarecomp::PresentWarpMesh* mesh) {
     field_all(sp, g_backdrop.data(), g_backdrop.size() / 3, true);   // the flash over the sky too
     mesh_pictures(mesh, moved, lift ? &sp : nullptr);
     kol::RainCam rc = rain_cam(sp);
-    rc.dref = cam.dref; rc.yref = cam.yref; rc.K = cam.K; rc.pitch = cam.pitch; rc.zoom = cam.zoom;
+    rc.dref = cam.dref; rc.yref = cam.yref; rc.K = cam.K; rc.pitch = cam.pitch; rc.zoom = cam.zoom; rc.rise = cam.rise;
     rc.cx = cam.cx; rc.cy = cam.cy; rc.cxp = cam.cxp;
     kol::rain_build(sp, w, h, rc, mesh);
     kol::snow_build(sp, w, h, rc, mesh);
+    top_cursor_over(sp, cam, mesh);
     hud_glow_over(sp, mesh, w, h, rc);
 }
 
@@ -8076,6 +8348,11 @@ int warp_provider(const std::uint8_t* layers, std::uint8_t* scene, int w, int h,
         pick_invalid();
         return 0;
     }
+    if (wf.cam.rise != 1.0f)   // (in with the map by their depth, before what is seen there)
+        for (int i = 0; i < sp.top_fill_n; ++i)
+            g_quads.push_back(Quad{0, 1, i, kTopFillSlot,
+                                   // (A whole cell's, len 0 or less, under the pieces even at the map's far corner.)
+                                   std::max(sp.top_fill[i].len > 0 ? 1 : 0, (static_cast<int>(sp.top_fill[i].d) - wf.dmin) / 4 - 1)});
     wt.lap("mesh.buckets");
     warp_buckets(wf);
     wt.lap("mesh.zip");
@@ -8102,7 +8379,7 @@ bool perspective_pick_camera(PerspectivePick* out) {
 void perspective_pick_project(const PerspectivePick& p, float X, float Y, float Z, float* vx, float* vy) {
     WarpCam cam;
     cam.base = p.base; cam.dref = p.dref; cam.yref = p.yref;
-    cam.K = p.K; cam.pitch = p.pitch; cam.zoom = p.zoom;
+    cam.K = p.K; cam.pitch = p.pitch; cam.zoom = p.zoom; cam.rise = p.rise;
     cam.cx = p.cx; cam.cy = p.cy; cam.cxp = p.cxp;
     const float d = X + Z;
     const float s = cam.scale(d);
@@ -8173,6 +8450,10 @@ void perspective_overscan(int view_w, int view_h, unsigned out[4]) {
     out[0] = out[1] = held.side;
     out[2] = held.top;
     out[3] = 0u;
+    // From above, what stands higher or lower than the place that stays put lies
+    // off the view as the game draws it, over the top or under the bottom: all the
+    // rows the PPU composes past the view (gbarecomp kMaxOverscan, 48).
+    if (g_top_t > 0.0f) out[2] = out[3] = 48u;
 }
 
 bool perspective_overscan_rows(int view_w, int view_h, const unsigned overscan[4],
@@ -8218,6 +8499,8 @@ void perspective_strike_install() {
     g_runtime_fn_entry_hook = strike_entry;
 }
 
+bool perspective_top_toggle();
+bool perspective_enabled();
 void perspective_strike_tick(bool perspective) {
     // KOL_PERSP_NO_STRIKE=1 keeps the camera still; KOL_PERSP_STRIKE_FORCE=1
     // holds the combat camera on (for testing it anywhere).
@@ -8329,11 +8612,37 @@ void perspective_strike_tick(bool perspective) {
     const float up = !force_look && reach == 1.0f && stick_y < 0.0f ? up_more : 1.0f;
     g_look_ty = !perspective || no_look || sun_held || map_still ? 0.0f
         : reach * up * kLookRangeY * (force_look ? forced[1] : stick_y);
+    // The top view looks straight down whatever the stick does: a lean showed next to
+    // nothing but the dark art round the barrels.
+    if (g_top_t > 0.0f) g_look_tx = g_look_ty = 0.0f;
     g_look_x += (g_look_tx - g_look_x) * kLookEase;
     g_look_y += (g_look_ty - g_look_y) * kLookEase;
     if (std::abs(g_look_x - g_look_tx) < 0.003f) g_look_x = g_look_tx;
     if (std::abs(g_look_y - g_look_ty) < 0.003f) g_look_y = g_look_ty;
     if (!perspective) g_look_x = g_look_y = 0.0f;
+    // KOL_TOP_TOGGLE_AT=<n>,<n>,...: the right stick's click at those ticks, headless.
+    static const char* const toggles = std::getenv("KOL_TOP_TOGGLE_AT");
+    if (toggles) {
+        static long tick = 0;
+        ++tick;
+        for (const char* p = toggles; p && *p; p = std::strchr(p, ','), p = p ? p + 1 : p)
+            if (std::atol(p) == tick) perspective_top_toggle();
+    }
+    // The top view, over 16 frames each way. KOL_TOP_VIEW=<0..1> holds it there.
+    static const float top_held = kol::env_num("KOL_TOP_VIEW", -1.0f);
+    constexpr float kTopStep = 1.0f / 16.0f;
+    const bool top = perspective && kol::setting_on(kol::Setting::TopView) && in_battle;
+    g_top_t = top_held >= 0.0f ? (perspective ? std::min(1.0f, top_held) : 0.0f)
+        : !perspective ? 0.0f
+        : top ? std::min(1.0f, g_top_t + kTopStep) : std::max(0.0f, g_top_t - kTopStep);
+}
+float perspective_top_view() { return g_top_t; }
+float perspective_top_depth() { return g_top_depth.load(std::memory_order_relaxed); }
+bool perspective_top_toggle() {
+    // (The frame's own: no battle map on screen, no warp.)
+    if (!perspective_enabled() || kol::story_event()) return false;
+    kol::setting_set(kol::Setting::TopView, !kol::setting_on(kol::Setting::TopView));
+    return true;
 }
 
 bool perspective_combat_camera() { return g_strike_t > 0.0f || g_strike_active; }
@@ -8358,7 +8667,10 @@ void perspective_capture() {
     g_cam_cap.strike_t = g_strike_t;
     g_cam_cap.look_x = g_look_x;
     g_cam_cap.look_y = g_look_y;
+    g_cam_cap.top = g_top_t;
+    g_cam_cap.hold = mouse_holds_view();
 }
+float g_cam_cap_top() { return g_cam_cap.top; }
 float g_cam_cap_strike() { return g_cam_cap.strike_t; }
 float g_cam_cap_look(int i) { return i ? g_cam_cap.look_y : g_cam_cap.look_x; }
 

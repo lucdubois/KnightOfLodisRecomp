@@ -109,6 +109,7 @@ set(KOL_SOURCES
     "${KOL_ROOT}/src/kol_focus_present.cpp"
     "${KOL_ROOT}/src/kol_focus_queries.cpp"
     "${KOL_ROOT}/src/kol_focus_roofs.cpp"
+    "${KOL_ROOT}/src/kol_focus_top.cpp"
     "${KOL_ROOT}/src/kol_focus_shadows.cpp"
     "${KOL_ROOT}/src/kol_focus_sprites.cpp"
     "${KOL_ROOT}/src/kol_focus_windows.cpp"

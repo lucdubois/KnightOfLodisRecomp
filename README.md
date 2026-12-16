@@ -133,8 +133,10 @@ keep, and moves the other to a `backup-<date>` folder inside it.
   is from an unknown publisher: choose **More info**, then **Run anyway**.
 
 On first start a setup window asks for the ROM, and optionally the BIOS and a
-mod: click a box, or drag the file onto the window. A click of the right stick
-or **Esc** opens the options menu; its last row quits the game. To log in to
+mod: click a box, or drag the file onto the window. **Esc**, or a click of the left
+stick, opens the options menu; its last row quits the game.
+In a battle a click of the right stick shows the map from straight above, and
+another brings the view back. To log in to
 RetroAchievements, open **Options > Achievements > Account** and type your
 name and password (on the Steam Deck, **Steam + X** shows Steam's keyboard).
 
@@ -161,8 +163,8 @@ opens the folder. On Android the Files app shows a `logs` folder under
 **Mouse** (Options > Enhancements > Controls > Mouse Control, on by default):
 on the battle map the cursor follows the pointer; a left click is A, a right
 click B (R on an empty cell). Click and hold, then drag, to pan the map; drag
-with the right button, or two fingers on a trackpad, to tilt the 3D view. The
-wheel scrolls lists, and on the battle map steps to the next or previous unit.
+with the right button, or two fingers on a trackpad, to tilt the 3D view; a
+middle click shows the map from above, and back. The wheel scrolls lists, and on the battle map steps to the next or previous unit.
 In menus and lists a click chooses and a right click goes back; a long press
 shows an item's HELP. The pointer hides while you play with a controller or
 the arrow keys, and comes back when you move the mouse.
@@ -183,6 +185,7 @@ controller is connected):
 | Esc or F10 | Options menu | `` ` `` (left of 1) | Rewind (when the Rewind cheat is on) |
 | 2, or Tab | Fast-forward (held, or a toggle: Options > Gameplay) | Alt+Return | Full screen |
 | Shift+F1 or F5 | Save a state | F1 or F6 | Load the latest state |
+| T | Battle from above, and back | | |
 
 To change them, put a `keybinds.ini` in the game's folder:
 

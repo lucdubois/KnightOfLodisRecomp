@@ -23763,6 +23763,12 @@ controller leaves the game. The "- Enhancements -" heading is gone.
 - The game's own OPTION command (its system menu) opens the menu on Game
   Options, first option, and Back/B there closes it, back to the game's
   menu, as its own window did (`g_game_option`).
+  **Since 2026-12-16 (asked) it opens the whole menu**, on the main page with the hand
+  on Game Options; B there goes back to the game's menu. A state saved in there (the
+  game waiting for its window to close) hung the game when loaded in another run:
+  the poll hook let the game's own poll run on a window never set up. With no menu
+  of ours open it now always answers "closed", and such a state goes back to the
+  System menu.
 
 Checked (KOL_MENU_PPM): the main page, Enhancements, Game Options
 (the cartridge's names and HELP), B from Graphics -> Enhancements on
@@ -27743,3 +27749,80 @@ a fast panel"); `GBARECOMP_PRESENT_NO_AHEAD=1` = before.
 Thor, the 12:03 APK, the same scene: 0-2 intervals of three refreshes in each
 of eight readings of 127 frames (two with none), the rest two; every picture
 but 9 shown at the one refresh, whenever its drawing ended. One launch only.
+
+## The battlefield from straight above: Top View (2026-12-16, first version)
+
+Asked whether a top-down view of a battle is possible with what there is. It is
+the perspective's own camera tilted up (`kol_perspective` `top_camera`): the
+pitch doubles, heights stop moving things (`WarpCam::rise` 1 -> 0), nothing
+shrinks with distance. The map keeps its diamond, so the D-pad goes the same
+ways. Units and props stay upright cards at their feet. Light, shadows, water and
+the move range come along. The view turns about the cursor's cell.
+
+- **R3** (a click of the right stick) turns it on and off in a battle, 16 frames
+  each way; also Options > Graphics > Top View (`top_view=`, off by default, in no
+  preset, needs Perspective). R3 opened the options menu before. Android has BACK
+  for it: with two screens BACK now opens that menu too, on the second screen, and no
+  longer the old list of settings (`MainActivity.toggleMenu`, kept for when the menu
+  cannot be drawn). On a desktop and the Steam Deck L3 opens it, when let
+  go, unless a shoulder went down with it (L3 + R saves, L3 + L loads: gbarecomp
+  `g_host_pad_l3_combo`) or R3 did. With the mouse a middle click is R3's in a battle, and on the keyboard T;
+  in the preparation and off the battle map it stays L.
+- The cursor's hand stands over its cell there as a unit would (left out at first,
+  then put back at the user's wish, the same day). The stick
+  does not lean the camera there.
+- With the cursor below the native 160 rows, its ring and hand stayed where the flat
+  game draws them, the ring a diamond (Mac state 0335, map 109, 480x270, mouse).
+  The corner pieces' OAM row was read as the hardware's (160 and up = above the
+  screen), so none was known as the cursor's. They now take the reading nearest the
+  cursor, as units do; the normal view had the same miss in its bottom margin (the
+  ring did not follow the camera there). `KOL_CURSOR_HW_PLACE=1` = old. (That
+  switch is the normal view's only, since the next note.)
+- Then the cursor is drawn anew from above (same day: after a drag from the map's top
+  to its low cells the target stood alone off the map, or jumped off it as the cursor
+  moved). The game's sprites are only made near where its flat view has the cell, which
+  from above can be far from where the cell is seen: past the picture, read a wrap
+  off, behind a pot. `SceneBuild::top_cursor` takes their pixels out (by their tiles:
+  0x12E, 0x12F the corners, 0x130 the hand) and the warp draws the same tiles on the
+  cell, over everything but the HUD (`top_cursor_over`); the back corner is left out
+  where a unit stands on the cell. Fast moves on 0335, 144 pictures: the target was
+  away from its cell in 74 before, 0 now. A drag there also stops with the map's end in
+  the view's middle (`perspective_top_depth`, kol_mouse pan_camera): held at a high
+  cell's height, the game's own bounds let it go past. `KOL_TOP_CURSOR_LOG=1`.
+- With the pad the view keeps the cursor's cell in its place (the game's camera goes
+  with it). With the mouse the camera is held still, and that moved the whole map at
+  each cell of another height or depth: while the mouse holds the view
+  (`kol::mouse_holds_view`: it placed the cursor or panned, and the game has not moved
+  its camera since) the height stays and the depth goes only with the camera, so a
+  drag keeps the ground under the pointer. The pan keys go half as far up and down
+  there. `KOL_TOP_ANCHOR_LOG=1` prints the place held.
+- No depth of field there: it fades out as the view turns up and back in as it turns
+  down (`KOL_BLUR_LOG=1` prints it).
+- Reflections: a unit or a tree stays upright and keeps its whole mirror; a wall goes
+  to a line, and so does its mirror (`reflect_ray`'s `back_w`, the terrain's own line
+  of sight by `WarpCam::rise`).
+- **What the game never drew** (the ground behind a step, a roof's far slope) is
+  made up: `kol_focus_top.cpp` `top_fill` lists those pixels, each with a pixel of
+  the picture that stands in for it. Ground: the same pixel of another cell, of the
+  same terrain record, near, in the move range or not alike. Roofs: the same height
+  across the ridge, else another cell of the house. Nothing of it changes the game.
+- In this view the mesh is not stretched from a surface to the one behind it
+  (`top_zip`): each ends at its own edge and the fill lies between.
+- Cost: the first version's roof search took ~175 ms a picture on map 6 (Mac). It is
+  now kept from picture to picture, carried on from the pixel beside, and cut off at
+  40,000 places a picture; a roof not found yet shows one colour, ~10 pictures. About
+  2 ms a picture then, on the Mac, 0.8 of it the key that says nothing changed.
+  **Not measured on the Thor**; the mesh kept between pictures is off in this view.
+
+Switches: `KOL_TOP_VIEW=<0..1>` holds it, `KOL_TOP_TOGGLE_AT=<tick>,...` clicks R3,
+`KOL_TOP_NO_FILL=1`, `KOL_TOP_NO_CACHE=1`, `KOL_TOP_CACHE_LOG=1`, `KOL_TOP_FILL_LOG=1`.
+
+Checked: off, pictures byte-identical to the build before (0308, 0328, ER, CT, with
+looks); invariants 66e13ab2 / 9054c456. Seen from above: maps 2, 6, 55, 86, the
+water state BN, a move and an attack range (CT, CO), a scroll over all of map 6 and
+the turn both ways. Stills: `shots/top_view/`.
+
+Not right, or not looked at: rain falls toward the viewer and is not seen; with Lifted Props off,
+plants have black patches; dormers
+look folded; dark steps off the field's edge on map 86; maps with a 3D model;
+attacks and spells while in the view.

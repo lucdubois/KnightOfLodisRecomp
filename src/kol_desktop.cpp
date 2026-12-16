@@ -30,6 +30,7 @@
 #include "kol_dev.h"
 #include "kol_menu.h"
 #include "kol_mouse.h"
+#include "kol_perspective.h"
 #include "kol_settings.h"
 #include "kol_setup.h"
 #include "kol_sheet.h"
@@ -412,6 +413,16 @@ int key_hook(int scancode, int down) {
     if (keyboard_live) {
         if (scancode == SDL_SCANCODE_ESCAPE) {
             if (down) menu_pad_toggle();
+            return 1;
+        }
+        // T: the top view, as a click of the right stick (asked 2026-12-16); not
+        // where keybinds.ini gives T to a button.
+        if (scancode == SDL_SCANCODE_T &&
+            std::find(std::begin(gbarecomp::g_host_key_binds), std::end(gbarecomp::g_host_key_binds), scancode) ==
+                std::end(gbarecomp::g_host_key_binds)) {
+            static bool held = false;
+            if (down && !held && !menu_is_open()) perspective_top_toggle();   // not a key's repeat
+            held = down != 0;
             return 1;
         }
         if (scancode == SDL_SCANCODE_A || scancode == SDL_SCANCODE_S) {
@@ -1050,14 +1061,19 @@ std::vector<std::string> desktop_prepare(int argc, char** argv, bool* ok) {
 
 #endif
 
-// The right stick's click, on every platform (the Thor too, 2026-11-18: it
-// was the desktop's alone and the user expected it there). Down and up
-// within kClickMs with the left stick never held meanwhile (L3 is the state
-// combos' modifier) opens or closes the options menu.
+// The right stick's click, on every platform: down and up within kClickMs with the
+// left stick never held meanwhile (L3 is the state combos' modifier) turns the top
+// view on or off (asked 2026-12-16; it opened the options menu until then, which
+// Android's BACK does too).
+// On a desktop (the Steam Deck too), where a controller has no other way to the menu,
+// the LEFT stick's click opens or closes it: as it is let go, and only if no shoulder
+// went down with it (L3 + R saves, L3 + L loads) nor the right stick's click (asked
+// 2026-12-16).
 #include <atomic>
 #include <chrono>
 
 #include "kol_menu.h"
+#include "kol_perspective.h"
 
 namespace kol {
 namespace {
@@ -1077,6 +1093,18 @@ void desktop_r3(int down, bool l3_held) {
     }
     if (l3_held) g_r3_click.store(false, std::memory_order_relaxed);
     if (!g_r3_click.exchange(false, std::memory_order_relaxed)) return;
-    if (click_now_ms() - g_r3_down_at.load(std::memory_order_relaxed) <= kClickMs) menu_pad_toggle();
+    if (click_now_ms() - g_r3_down_at.load(std::memory_order_relaxed) <= kClickMs && !menu_is_open()) perspective_top_toggle();
+}
+
+void desktop_l3(int down, bool r3_pressed) {
+#if !defined(__ANDROID__) && !defined(__3DS__)
+    static std::atomic<bool> click{false};
+    if (r3_pressed) { click.store(false, std::memory_order_relaxed); return; }
+    if (down) { click.store(true, std::memory_order_relaxed); return; }
+    if (click.exchange(false, std::memory_order_relaxed) && !gbarecomp::g_host_pad_l3_combo)
+        std::fprintf(stderr, "menu: %s by L3\n", menu_pad_toggle() ? "opened" : "closed");
+#else
+    (void)down; (void)r3_pressed;
+#endif
 }
 }  // namespace kol

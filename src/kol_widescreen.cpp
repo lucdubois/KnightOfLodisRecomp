@@ -2602,7 +2602,10 @@ void kol_extended_view_frame(const gbarecomp::ExtendedViewFrameInfo* f) {
     // (the same split the margin policy below relies on), so those layers,
     // and sprites drawn over them, stay sharp; KOL_EDGE_BLUR_HUD=1 blurs them
     // too, for an A/B.
-    const bool edge_blur = g_battle_scene && !env_on("KOL_NO_EDGE_BLUR") &&
+    // None in the top view (asked): it goes as the view turns up, and comes back
+    // as it turns down.
+    const float top_keep = 1.0f - kol::perspective_top_view();
+    const bool edge_blur = g_battle_scene && top_keep > 0.0f && !env_on("KOL_NO_EDGE_BLUR") &&
         (kol::setting_on(kol::Setting::DepthOfField) || env_on("KOL_EDGE_BLUR"));
     // Perspective (BACK menu; KOL_PERSPECTIVE=1 forces it on for desktop
     // runs, KOL_NO_PERSPECTIVE=1 off): the map drawn smaller with distance at
@@ -2622,8 +2625,8 @@ void kol_extended_view_frame(const gbarecomp::ExtendedViewFrameInfo* f) {
         return v && *v ? static_cast<float>(std::atof(v)) : -1.0f;
     }();
     gbarecomp::g_present_edge_blur = !edge_blur ? 0.0f
-        : blur_override >= 0.0f ? blur_override
-        : perspective ? 0.35f : 0.5f;
+        : (blur_override >= 0.0f ? blur_override
+           : perspective ? 0.35f : 0.5f) * top_keep;
     // The blur as lens discs, of the radius the player picked (BACK menu,
     // Options; KOL_DOF_RADIUS=<frame px> overrides, 0 = the layered blur).
     // Where the renderer has no GL (Metal on a Mac) the layered blur above
@@ -2633,7 +2636,10 @@ void kol_extended_view_frame(const gbarecomp::ExtendedViewFrameInfo* f) {
         return v && *v ? static_cast<float>(std::atof(v)) : -1.0f;
     }();
     gbarecomp::g_present_focus_radius = !edge_blur ? 0.0f
-        : radius_override >= 0.0f ? radius_override : kol::blur_radius();
+        : (radius_override >= 0.0f ? radius_override : kol::blur_radius()) * top_keep;
+    static const bool blur_log = env_on("KOL_BLUR_LOG");
+    if (blur_log) std::fprintf(stderr, "kol-blur: top=%.3f strength=%.3f radius=%.3f\n", 1.0f - top_keep,
+                               gbarecomp::g_present_edge_blur, gbarecomp::g_present_focus_radius);
     gbarecomp::g_present_sharp_layers =
         edge_blur && !env_on("KOL_EDGE_BLUR_HUD") ? ui_layers() : 0u;
     // The light without the perspective (kol_perspective's flat_provider):

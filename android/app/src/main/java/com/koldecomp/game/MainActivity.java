@@ -28,6 +28,8 @@ public class MainActivity extends SDLActivity {
     private static native String nativeSettingLabel(int index);
     private static native boolean nativeSettingOn(int index);
     private static native void nativeSettingSet(int index, boolean on);
+    /** The options menu opened (1) or closed (0), as from the pad; -1: it cannot be drawn yet. */
+    private static native int nativeMenuPadToggle();
     private static native int nativeWidthCount();
     private static native String nativeWidthLabel(int index);
     private static native int nativeWidthCurrent();
@@ -116,8 +118,12 @@ public class MainActivity extends SDLActivity {
             // One screen (no second panel, or Debug > No Second Screen): the
             // game pauses and the options menu comes up over it.
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (SecondScreen.single()) SecondScreen.toggleOverlayMenu();
-                else toggleMenu();
+                // Two screens: the options menu on the second one, as its corner
+                // button opens it (asked 2026-12-16, when R3 became the top
+                // view's). The old list only while that menu cannot be drawn.
+                if (mMenu != null && mMenu.isShowing()) toggleMenu();
+                else if (SecondScreen.single()) SecondScreen.toggleOverlayMenu();
+                else if (nativeMenuPadToggle() < 0) toggleMenu();
             }
             return true;
         }

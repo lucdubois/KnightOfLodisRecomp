@@ -69,6 +69,7 @@ enum class Setting {
     Rewind,           // Cheats: L2 and the on-screen button go back in time (gbarecomp rewind); off by default
     VSync,            // desktop: each picture waits for the display's refresh, none torn (gbarecomp g_host_vsync); on by default
     MouseControl,     // desktop: the battle map's cursor follows the mouse, a left click is A (kol_mouse); on by default, never on Android
+    TopView,          // the battlefield seen from straight above (kol_perspective top_camera); off by default
     Count
 };
 

@@ -300,7 +300,7 @@ const char* const kKeys[kCount] = {"highlight", "second_screen",
                                    "fast_walk", "quick_enemy", "fast_attack", "own_rain", "wet_rain",
                                    "smooth_boxes", "debug_numbered_states", "fast_spells", "smooth_sky", "own_snow", "smooth_pacing",
                                    "debug_no_second_screen", "swap_face", "rewind", "vsync",
-                                   "mouse_control"};
+                                   "mouse_control", "top_view"};
 const char* const kLabels[kCount] = {"See-through move range",
                                      "Second screen panel",
                                      "Rain across the whole screen",
@@ -347,7 +347,8 @@ const char* const kLabels[kCount] = {"See-through move range",
                                      "Swap face buttons (A/B, X/Y)",
                                      "Rewind (L2)",
                                      "V-Sync (each picture waits for the display's refresh; no tearing)",
-                                     "Mouse control (the cursor follows the mouse; a left click is A)"};
+                                     "Mouse control (the cursor follows the mouse; a left click is A)",
+                                     "Top view (the battlefield seen from straight above)"};
 
 // enhancements.cfg's settings_version=: 2 since lifting went back into
 // Enhanced (2026-11-20); a file without it is older, and is moved to the new

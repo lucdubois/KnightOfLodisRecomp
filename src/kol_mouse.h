@@ -21,6 +21,12 @@ bool mouse_keys_pan();
 // False at rest. Called once a frame, on the guest's thread (kol_perspective).
 bool mouse_look(float* x, float* y);
 
+// Whether the map's picture is the mouse's to keep still: the mouse placed
+// the cursor or panned, and the game has not moved its camera since. The top
+// view then does not follow the cursor's cell (kol_perspective top_camera).
+// Once a captured frame, on the guest's thread.
+bool mouse_holds_view();
+
 // Typing a name on the keyboard (desktop, USA game): true while a name grid
 // is up and the keyboard types into it (the host's text mode on; no key of
 // the keyboard is the game's). Text and keys come from kol_desktop's hooks.

@@ -16,7 +16,7 @@ struct ScenePixels;
 struct RainCam {
     float base = 0.0f;     // the scene row of the place (0, 0): row = base + d / 4 - Y / 2
     float col0 = 0.0f;     // the scene column of X - Z = 0 (ox + kx)
-    float dref = 0.0f, yref = 0.0f, K = 1.0f, pitch = 1.0f, zoom = 1.0f;
+    float dref = 0.0f, yref = 0.0f, K = 1.0f, pitch = 1.0f, zoom = 1.0f, rise = 1.0f;
     float cx = 0.0f, cy = 0.0f, cxp = 0.0f;
     int vx = 0, vy = 0, vw = 0, vh = 0;   // the view in the scene
     bool flat = false;
