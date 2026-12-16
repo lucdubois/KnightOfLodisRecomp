@@ -6428,6 +6428,42 @@ void warp_edge_paint(WarpFrame& wf) {
     // (states/CM_hand_distorts.state).
     paint_mesh_kind(kind, xz, iface, floating, scene, pixels);
     ring_lens(sp, scene, w, wf.h);
+
+    // KOL_COORD_TRACE=1: each scene pixel's colour is its own place (x & 255,
+    // y, blue 32 + 64 (x >> 8)), a lifted wall's or prop's texel the same with
+    // blue 48 + ...: a moved picture then says where each of its pixels was
+    // sampled from (where it stretches). Off: nothing.
+    static const bool trace = std::getenv("KOL_COORD_TRACE") != nullptr;
+    if (!trace) return;
+    auto place = [&](std::uint8_t* c, std::size_t x, std::size_t y, int blue) {
+        c[0] = static_cast<std::uint8_t>(x & 255u);
+        c[1] = static_cast<std::uint8_t>(y);
+        c[2] = static_cast<std::uint8_t>(blue + 64 * static_cast<int>(x >> 8));
+    };
+    for (std::size_t k = 0; k < pixels; ++k) place(scene + k * 3, k % static_cast<std::size_t>(w), k / static_cast<std::size_t>(w), 32);
+    // KOL_COORD_TRACE=<path> (not 1): also, each picture, eight int32 a
+    // scene pixel: scene code, kind, X + Z, Y as drawn, lifted (1 a wall, 2 a
+    // prop, 3 another card), the mesh's kind, X + Z and Y there. First the width, height.
+    static const char* const path = std::getenv("KOL_COORD_TRACE");
+    if (path[0] && path[1])
+        if (std::FILE* f = std::fopen(path, "wb")) {
+            const std::int32_t head[2] = {w, static_cast<std::int32_t>(pixels / static_cast<std::size_t>(w))};
+            std::fwrite(head, 4, 2, f);
+            for (std::size_t k = 0; k < pixels; ++k) {
+                const int l = sp.lift ? sp.lift[k] : 0;
+                const int how = l <= 0 || l > sp.block_count ? 0 : sp.blocks[l - 1].surface ? 1 : sp.blocks[l - 1].prop ? 2 : 3;
+                const std::int32_t v[8] = {sp.scene_codes ? sp.scene_codes[k] : -1, sp.kind[k], static_cast<std::int32_t>(sp.xz[k]),
+                                           static_cast<std::int32_t>(sp.y[k]), how, kind[k],
+                                           static_cast<std::int32_t>(xz[k]), static_cast<std::int32_t>(g_y[k])};
+                std::fwrite(v, 4, 8, f);
+            }
+            std::fclose(f);
+        }
+    for (int bi = 0; bi < sp.block_count; ++bi)
+        if (sp.blocks[bi].prop || sp.blocks[bi].surface)
+            for_card_texels(sp, w, wf.h, bi, true, [&](int, int, int px, int py, std::size_t, std::size_t t) {
+                place(sp.atlas_rgb + t * 3, static_cast<std::size_t>(px), static_cast<std::size_t>(py), 48);
+            });
 }
 
 // 3. Flat: the HUD (BG2|BG3 and sprites over them) and interface sprites.
@@ -7511,7 +7547,25 @@ void warp_card_runs(WarpFrame& wf) {
                                                           : nearer(nearer(own(X - 1, Y - 1), own(X, Y - 1)),
                                                                    nearer(own(X - 1, Y), own(X, Y)));
                         if (best < 0) { v[0] = static_cast<float>(X); v[1] = static_cast<float>(Y); continue; }
-                        cam.corner(w, fxz, fy, fk, best, X, Y, v);
+                        // On the square's edge, the next square's pixels on the
+                        // same surface count too, as they do for that square:
+                        // each by its own alone put the corner the two share in
+                        // two places, and a column of what is behind showed down
+                        // a lifted wall (map 6, 2026-12-16; as close as a piece's
+                        // pixels are, kol_focus kPieceDy / kPieceDxz).
+                        // KOL_LIFT_EDGE_OWN=1: its own pixels alone, as before.
+                        static const bool edge_own = kol::env_set("KOL_LIFT_EDGE_OWN");
+                        int at = best;
+                        if (!edge_own && (i == 0 || j == 0 || i == b.w || j == b.h))
+                            for (const int qy : {Y - 1, Y})
+                                for (const int qx : {X - 1, X}) {
+                                    if (qx < 0 || qy < 0 || qx >= w || qy >= wf.h) continue;
+                                    const int q = qy * w + qx, l = lift[q];
+                                    if (l == 0 || l == bi + 1 || l > sp.block_count || !sp.blocks[l - 1].surface) continue;
+                                    if (std::abs(fy[q] - fy[best]) > 8 || std::abs(fxz[q] - fxz[best]) > 16 || fk[q] != fk[best]) continue;
+                                    at = nearer(at, q);
+                                }
+                        cam.corner(w, fxz, fy, fk, at, X, Y, v);
                     }
                 }
                 const auto [sax0, say0] = kol::slot_origin(b.slot, sp.atlas_per_row);

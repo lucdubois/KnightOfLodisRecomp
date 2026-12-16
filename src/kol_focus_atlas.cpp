@@ -1480,7 +1480,10 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
             static thread_local int step_map = -1;
             static thread_local bool step_lift = false;
             if (step_map != fx_map) { step_map = fx_map; step_lift = in_list(kWallLiftStepMaps, fx_map); }
-            if (!any_back && !step_lift && g_back_kind[k] != kol::kSceneUpright && !(g_modeled.size() == n && g_modeled[k]) &&
+            const bool house = g_house_open.size() == n && g_house_open[k] == 1;   // (SceneBuild::house_backs)
+            // (And where BG0 is known to hold the surface behind: terrain_backs.)
+            const bool open = g_back_open.size() == n && g_back_open[k] == 1 && !(g_modeled.size() == n && g_modeled[k]);
+            if (!any_back && !step_lift && !house && !open && g_back_kind[k] != kol::kSceneUpright && !(g_modeled.size() == n && g_modeled[k]) &&
                 g_y[k] - g_back_y[k] <= 16 && g_xz[k] - g_back_xz[k] <= 32)
                 continue;
             want[k] = 1;
@@ -1527,6 +1530,14 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
         // stick held down (map 36, Thor state 0272). KOL_LIFT_NO_INLAY=1: every
         // pixel the ground behind's.
         static const bool no_inlay = kol::env_set("KOL_LIFT_NO_INLAY");
+        // What BG0 holds under pixel k of the terrain (terrain_backs): 1 the
+        // surface behind, 2 the front's own, 0 unclear, or not the terrain's.
+        auto shows_of = [&](std::size_t k) -> int {
+            if (g_back_open.size() != n || (g_modeled.size() == n && g_modeled[k]) ||
+                (g_house_open.size() == n && g_house_open[k]) || (g_awning.size() == n && g_awning[k]))
+                return 0;
+            return g_back_open[k];
+        };
         static thread_local std::vector<std::uint8_t> g_inlay;
         static thread_local std::vector<std::size_t> inlay_q;
         g_inlay.assign(no_inlay ? 0 : n, 0);
@@ -1544,6 +1555,38 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
                 for (int x = 0; x < w; ++x) {
                     const std::size_t k = static_cast<std::size_t>(y) * w + x;
                     if (!want[k]) continue;
+                    // A house's (SceneBuild::house_backs): BG0 holds what is
+                    // behind it. But beside a pixel of the house that stays in
+                    // the scene, the house runs on one pixel under the lifted
+                    // one: the two meshes' edges there do not meet to the
+                    // pixel, and the ground behind showed through as specks and
+                    // a light column down the gable (map 6).
+                    if (g_house_open.size() == n && g_house_open[k] == 1) {
+                        bool seam = false;
+                        for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1) && !seam; ++yy)
+                            for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1) && !seam; ++xx) {
+                                const std::size_t q = static_cast<std::size_t>(yy) * w + xx;
+                                seam = !want[q] && !g_lift[q] && g_house_open[q] == 2;
+                            }
+                        g_inlay[k] = seam ? 1 : 2;
+                        inlay_q.push_back(k);
+                        continue;
+                    }
+                    // Any other terrain's where BG0 says which of the two it
+                    // holds (SceneBuild::terrain_backs), with the same overlap
+                    // beside the front's pixels that stay.
+                    if (const int shows = shows_of(k)) {
+                        bool own_px = shows == 2;
+                        for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1) && !own_px; ++yy)
+                            for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1) && !own_px; ++xx) {
+                                const std::size_t q = static_cast<std::size_t>(yy) * w + xx;
+                                own_px = !want[q] && !g_lift[q] && g_kind[q] != kol::kSceneNone &&
+                                         std::abs(g_y[q] - g_y[k]) <= kDy && std::abs(g_xz[q] - g_xz[k]) <= kDxz;
+                            }
+                        g_inlay[k] = own_px ? 1 : 2;
+                        inlay_q.push_back(k);
+                        continue;
+                    }
                     int own = 0, back = 0;
                     for (int yy = std::max(0, y - kR); yy <= std::min(h - 1, y + kR); ++yy)
                         for (int xx = std::max(0, x - kR); xx <= std::min(w - 1, x + kR); ++xx) {
@@ -1748,7 +1791,9 @@ int lift_wall_surfaces_run(int w, int h, bool walls_on, bool split) {
                         g_under_kind[k] = g_back_kind[k];
                         // (The same colour under it, or round it: copy_round, above.)
                         bool own_place = false;
-                        if (!lift_same && ((inlay_r && inlay_r[k] == 1) || same_under(k) || copy_round(tx + x, ty + y))) {
+                        const bool house = g_house_open.size() == n && g_house_open[k] == 1;
+                        if (!lift_same && ((inlay_r && inlay_r[k] == 1) ||
+                                           (!house && shows_of(k) != 1 && (same_under(k) || copy_round(tx + x, ty + y))))) {
                             own_place = true;
                             g_under_xz[k] = g_xz[k];
                             g_under_y[k] = g_y[k];

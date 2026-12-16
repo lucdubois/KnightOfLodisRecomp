@@ -967,6 +967,16 @@ inline std::vector<std::int32_t> g_back_xz, g_back_y;
 inline std::vector<std::uint8_t> g_back_kind;
 // The pixels a roof placed this frame (the house's own art, see the roofs).
 inline std::vector<std::uint8_t> g_roofed;
+// A house's pixels (the editor's closed roofs, their walls and boxes) the game
+// drew on BG1 over the terrain behind the house: Lifted Walls opens them onto
+// it (SceneBuild::house_backs): 1; 2 a house's that stays. Empty: none.
+inline std::vector<std::uint8_t> g_house_open;
+// Where BG1 has the terrain in front, whether BG0 holds the surface behind it
+// (1) or the front's own art (2), 0 unclear (SceneBuild::terrain_backs). Empty:
+// not known.
+inline std::vector<std::uint8_t> g_back_open;
+// The house art table wants the maps' tiles captured (Capture::bg1_chars).
+inline std::atomic<bool> g_house_art_want{false};
 // The pixels an awning (an open roof) placed: its cloth, which the props at
 // its feet (its posts) must not take as theirs. Empty with no open roof.
 inline std::vector<std::uint8_t> g_awning;
@@ -1767,6 +1777,16 @@ struct SceneBuild {
     struct Box { float X0, X1, Z0, Z1, E, T; bool along_x; int x, z; };
     std::vector<Box> boxes;
     bool any_open = false;   // an awning among the roofs
+    // Each cell's house (gi; -1 none): the closed roofs' cells, those that
+    // touch one house. Empty without Lifted Walls' house rule (house_rule).
+    std::vector<std::int16_t> house_of;
+    std::uint64_t house_key = 0;   // house_of's hash, 0 with none
+    int house_at(int cell) const { return house_of.empty() || cell < 0 ? -1 : house_of[static_cast<std::size_t>(cell)]; }
+    void house_cells();         // in roofs_and_shade
+    const std::uint8_t* house_art();
+    void house_backs();         // after the boxes
+    void terrain_backs();       // ... and the terrain's own
+    std::uint64_t house_art_id = 0;   // the table house_backs reads (0: none yet)
     // The cells' drawn heights (once a frame, for the shadow map and the
     // torchlight) and their key.
     int* heights = nullptr;
@@ -1800,6 +1820,16 @@ struct SceneBuild {
     bool roof_hit = false;
     bool roof_par_serial_now = false;   // KOL_ROOF_PAR_CHECK's second run: the roofs on one thread
     std::uint64_t roof_key = 0;
+    // The 8-pixel cells the roofs' and boxes' passes run over (RoofPatch),
+    // null: every one. patch_skip steps px to its cell's end.
+    const std::uint8_t* roof_cells = nullptr;
+    int roof_cells_row = 0;
+    bool roof_checking = false;   // the check's own run
+    bool patch_skip(int& px, int py) const {
+        if (!roof_cells || roof_cells[static_cast<std::size_t>(py) * roof_cells_row + (px >> 3)]) return false;
+        px |= 7;
+        return true;
+    }
     // The props (prop_base): whether lifted (props, walls), the scene's size.
     std::size_t pixels = 0;
     bool lift_on = false, walls_on = false;
@@ -1845,6 +1875,9 @@ struct SceneBuild {
     bool wall_lit(int face, float X, float Z, float hit, bool awnings);
     std::uint8_t lit_ao(bool lit) const { return static_cast<std::uint8_t>(std::lround(255.0f * (lit ? 1.0f : 1.0f - sh_s))); }
     void roofs_pass();         // scene.roofs
+    void roof_classes(std::vector<std::uint8_t>& out) const;
+    void roof_patch_begin();   // the last picture's roofs kept up (RoofPatch)
+    void roof_patch_end();
     void boxes_pass();         // scene.boxes
     bool prop_pixel(std::size_t k);
     template <class F> void mask_pixels(const char* const* rows, int count, int x0, int y0, F&& f);

@@ -2530,6 +2530,7 @@ void SceneBuild::roofs_and_shade() {
             roof_cell_list = list_store.data();
         }
     }
+    house_cells();
     for (const kol::TileBox& b : kol::tile_edit_boxes(map)) {
         const float mx = 32.0f * b.x + 16.0f + 4.0f * b.dx8, mz = 32.0f * b.z + 16.0f + 4.0f * b.dz8;
         boxes.push_back({mx - 2.0f * b.size_x8, mx + 2.0f * b.size_x8, mz - 2.0f * b.size_z8, mz + 2.0f * b.size_z8,
@@ -2794,6 +2795,8 @@ void SceneBuild::terrain_pass() {
     // Lifting BG1 (see lift_props_on) keeps what each pixel showed before.
     const bool record_back = lift_walls_on() && cap.perspective && cap.under_ok;
     mix(record_back ? 0x9E3779B9u : 0u);
+    mix(static_cast<std::uint32_t>(house_key));
+    mix(static_cast<std::uint32_t>(house_key >> 32));
     // The places alone (no light, no sun), for the BG1 shapes' cache.
     place_key = pass_key;
     mixf(ao_s); mixf(sh_s); mixf(ao_reach_v); mixf(sun_x); mixf(sun_z);
@@ -2816,6 +2819,8 @@ void SceneBuild::terrain_pass() {
         smix(terrain_map);
         smix(drawn_key);
         smix(record_back ? 0x9E3779B9u : 0u);
+        smix(static_cast<std::uint32_t>(house_key));
+        smix(static_cast<std::uint32_t>(house_key >> 32));
         smixf(ao_s); smixf(sh_s); smixf(ao_reach_v); smixf(sun_x); smixf(sun_z);
         smix(sh_s > 0.0f ? g_shadow_key : 0u);
         // (Not world_dirty: whether this pass writes the world places is the
@@ -2930,8 +2935,17 @@ void SceneBuild::terrain_pass() {
     // A pixel the terrain pass draws (a cell's, a rounded box's): what it
     // showed kept for Lifted Walls (record_back), then its place (row r,
     // height y), kind, cell and face.
+    // (A house's cell over another of the same house keeps what was behind the
+    // house: the terrain, not the house's own far cell. See house_backs.)
+    static const bool edge_backs = kol::env_set("KOL_LIFT_NO_TERRAIN_ART");
     auto put_px = [&](std::size_t k, int r, int y, bool flat, int face, int cell) {
-        if (record_back && g_covered[k]) {
+        const int house = house_at(cell);
+        // (Nor the next cell's edge, a pixel over on the same surface: the line
+        // between two cells of a pier kept the pier behind it, never lifted and
+        // dragged the water. Map 2, Thor state 0328.)
+        const bool edge = record_back && !edge_backs && g_back_kind[k] != kol::kSceneNone &&
+                          std::abs(g_y[k] - y) <= 8 && std::abs(g_xz[k] - (4 * (r - ky) + 2 * y)) <= 8;
+        if (record_back && g_covered[k] && !edge && (house < 0 || house_at(g_cell_owner[k]) != house)) {
             g_back_xz[k] = g_xz[k]; g_back_y[k] = g_y[k]; g_back_kind[k] = g_kind[k];
             if (shade_on) g_back_ao[k] = g_ao[k];
         }
@@ -4398,6 +4412,7 @@ bool SceneBuild::run() {
     glow_pass();
     roofs_pass();
     boxes_pass();
+    terrain_backs();
     model_pass();
     prop_base();
     cutouts();
@@ -5301,7 +5316,7 @@ void present_capture() {
         c.palette_lag = g_scene_sunset_live > 0.0f && !sunset_storm_step() && fr < set_at + 600;
     }
     c.bg1_chars.clear();
-    if (c.extent_ok && bg1_prop_map(c.map))
+    if (c.extent_ok && (bg1_prop_map(c.map) || g_house_art_want.load(std::memory_order_relaxed)))
         if (const std::uint8_t* io = ppu->latched_io()) {
             const unsigned bg1cnt = io[0x0A] | (io[0x0B] << 8);
             const std::uint8_t* vram = bus->vram_ptr();

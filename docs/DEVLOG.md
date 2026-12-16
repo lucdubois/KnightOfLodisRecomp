@@ -27608,3 +27608,138 @@ place's scale across (sides upright under every look tried: 0,-0.9,
 `KOL_CHEVRONS_UPRIGHT=1`: each upright at its place on the plane;
 `KOL_CHEVRONS_ONE_CARD=1`: one upright card for all four at the unit.
 Both invariants hold.
+
+## Lifted Walls: behind a house, the terrain the game drew (2026-12-16)
+
+Map 6 (states/thor/0308, also GL and FA): with the camera moved, the
+ground behind the houses' roofs and beside the chimneys stretched. The
+user pointed out that nothing needs inventing there: with BG1 hidden, the
+terrain behind the house is on BG0.
+
+Cause: a lifted pixel goes onto `g_back_*`, the last surface drawn under it.
+On a house that was mostly another cell of the same house, so the pixel
+was refused and stayed, dragging what lay round it.
+
+- A house (kol_focus_roofs.cpp `house_cells`) = roofed cells that touch,
+  plus the flat cells between them as high as their eave. A house's cell
+  drawn over another of the same house no longer replaces the back, so the
+  back stays the last surface that is not this house.
+- BG0 does not hold terrain behind every house pixel: some of it is house
+  art, and lifting there would open a hole (FA). `house_art` sorts BG0's
+  tiles, once a map: a tile also seen on open ground is terrain, one also
+  seen on a house is house art, any other goes by its colours. Where it
+  is house art the pixel stays.
+- Lifted and staying pixels of one house overlap by a pixel, so no light
+  line shows between them.
+- kol_perspective: a lifted square's corners on a 32-px edge also count the
+  next square's pixels of the same surface; without it a crack ran down
+  the wall at the edge. This applies to every map.
+
+Switches: `KOL_LIFT_NO_HOUSES=1` and `KOL_LIFT_EDGE_OWN=1` = before;
+`KOL_HOUSE_ART_LOG=1` prints the tile counts; `KOL_COORD_TRACE=1|<path>`
+colours each scene pixel by its place (a stretch = one colour repeated).
+
+Checked on the Mac, camera at rest and moved: maps 6 (three states), 13, 95
+and 3 looked at, old against new; castle (ER, EP, two looks): 0 and 5-9
+pixels differ. The pass cache and the parallel checks agree. Both invariants
+hold (66e13ab2 / 9054c456). At rest map 6 differs by about 3900 pixels,
+mostly 1-px shifts. Still: shots/lift_stretch/map6_houses_before_after.png.
+
+Left: a few stretched steps right of GL's chimney looking down-right, and a
+little behind map 95's roof with the camera up (wall art on BG0 there).
+Boxes that are not on a house (crates, ledges) are as before.
+
+Thor (state 0308, the stick moving, simpleperf over 10 s): 60 fps in five
+readings, 0-3 long frames each. Picture thread 12-13 ms a frame of 16.7 at
+about 2.5 GHz, game thread about 12, GPU 19-20%. The house rule is about 3%
+of the picture thread, some 0.4 ms (house_backs 2.2, house_cells 0.7,
+house_art 0.2). The roof pass itself is 12% and as old as the roofs: on the
+Mac it costs the same with the rule off. Its cache hits 120 of 318 pictures
+with nothing but the units' idle frames moving (`KOL_ROOF_CACHE_CHECK=1`),
+0 mismatches.
+
+## Lifted Walls: BG0 says what is behind, on any terrain (2026-12-16)
+
+Map 2 (states/thor/0328): the water behind the long pier stretched into bars
+with the camera up or to the right. The pier's top is on BG1 and BG0 holds
+water under all of it, but a lifted pixel opened onto the water only where it
+lay nearer the pier's back edge than its front (the inlay rule), a strip of 2
+or 3 pixels. Past it the pier itself was kept underneath and dragged.
+
+- kol_focus_roofs.cpp `terrain_backs`: once a map, each BG0 tile under BG1
+  is judged: does it hold the surface behind, or the front's own art? By the
+  kinds of surface the same tile is seen on in the open (map record + top,
+  +X wall, +Z wall), else by its colours and the tiles round it. Where it
+  holds the surface behind, the pixel opens onto it whatever edge is nearest;
+  one pixel of overlap stays beside pixels that do not lift. Unclear tiles
+  keep the rules from before.
+- The line between two cells of one top kept the next cell as what is behind
+  (the same surface, a pixel over) and so never lifted: put_px now leaves the
+  older surface there.
+- The dark line along a top's back edge, a pixel outside it, joins the top.
+- The water's ripple and reflection (water_mask) go by the cell behind under
+  a lifted pixel, not the pier's own: the uncovered water was plain and
+  brighter.
+
+`KOL_LIFT_NO_TERRAIN_ART=1` = before; `KOL_HOUSE_ART_LOG=1` prints the tile
+counts, `KOL_TERRAIN_ART_DUMP=<pgm>` draws the table.
+
+Looked at old against new, three to five looks: maps 2, 16 (0083), 36 (0270,
+0272), 111 (0321), 6 (0308, GL), 86 (JZ), 55 (ER, EP). Map 36's streaks
+behind the parapets go as well; no map looked worse. Invariants 66e13ab2 /
+9054c456. Still: shots/lift_stretch/map2_pier_before_after.png.
+
+Thor: map 2 (0328) 60 fps in seven readings, picture thread 10-11.5 ms a
+frame, terrain_backs 2.05% of it. Then trimmed (only runs of tiles that show
+the surface behind are walked; 18 pictures byte-identical): Mac 0.15 ->
+0.07 ms, and 0.57% of the thread on map 6 (0308).
+
+## The roofs kept up, not drawn again (2026-12-16)
+
+Roofs and boxes were 12% of the Thor's picture thread on map 6: a unit's idle
+frame in front of a house changed what their cache keys on, and every roof
+was worked out again (the cache answered 120 of 318 pictures with the camera
+still).
+
+- kol_focus_roofs.cpp `RoofPatch`: the last result is kept while the camera,
+  the cells, the sun and the roofs stay the same. Each picture's classes (the
+  ground's layer, an outline's colour or not) are compared with the kept
+  one's, and the passes run again only over the 8-pixel cells within reach of
+  a change: two pixels for the result, two more for what it reads. About 700
+  px a redo. A map with an awning keeps the old cache (its cloth goes by
+  colour along whole rows). A camera pan draws all of them, without the old
+  key's cost.
+- `house_cells` is kept while the roofs and the grid stay the same, and the
+  pass keys take its hash, not its 9216 cells.
+
+`KOL_ROOF_NO_PATCH=1` = the old cache everywhere; `KOL_ROOF_CACHE_CHECK=1`
+runs the whole pass after each and compares.
+
+Checked: 0 mismatches on 0308 (still, and with the cursor moving), GL, GN, FZ,
+EY, FA; every picture's hashes equal to the build before on 0308 (still and
+moving) and GN. Invariants 66e13ab2 / 9054c456. Mac, 0308: the scene's build
+4.1 -> 3.05 ms a picture.
+
+Thor, the same scene with the stick moving (the 11:56 APK): roofs, boxes and
+house steps went from about 16% of the picture thread to about 2%; the thread
+18.0-19.8 -> 16.8-17.6 G cycles in 10 s (about 11.5 ms a frame). 60 fps on
+average, but 18-35 long frames in each 127: next section.
+
+## Pictures shown a refresh early, then one late (2026-12-16)
+
+The Thor's 127 last frames on 0308: 71 intervals of two refreshes, 27 of one,
+27 of three, with the game's own times 16.7 ms apart throughout. A picture
+whose drawing ended more than ~5.5 ms before its asked time was shown 5.2 ms
+before it, the others 3.2 ms after. SurfaceFlinger (atrace: `commit ... vsyncIn
+10.2ms`, 8.33 ms a refresh) aims a refresh further than the one its commit
+goes up at, so it took a picture for the refresh after and showed it a
+refresh early. Whether the frames' ends fall on that edge depends on where the
+game's clock starts against the panel's, so it comes and goes between
+launches (the morning's readings had 0-3 long frames); the lighter roofs also
+end frames a little sooner. gbarecomp `display_present_time` now asks for a
+refresh later on a panel faster than 100 Hz (ENHANCEMENTS "A refresh later on
+a fast panel"); `GBARECOMP_PRESENT_NO_AHEAD=1` = before.
+
+Thor, the 12:03 APK, the same scene: 0-2 intervals of three refreshes in each
+of eight readings of 127 frames (two with none), the rest two; every picture
+but 9 shown at the one refresh, whenever its drawing ended. One launch only.

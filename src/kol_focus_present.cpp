@@ -374,6 +374,8 @@ const std::uint8_t* water_mask(const std::uint8_t* layers, int w, int h) {
     for (const ModelRecessAo& r : kModelRecessAo)
         if (r.map == g_cap.map && r.water_y >= 0) recess_water_y = r.water_y;
     const bool model_px = recess_water_y >= 0 && g_modeled.size() == pixels;
+    static const bool own_cell = kol::env_set("KOL_LIFT_NO_TERRAIN_ART");
+    const bool behind = !own_cell && g_under_xz.size() == pixels;
     for (std::size_t k = 0; k < pixels; ++k) {
         const int c = g_cell_owner[k];
         bool lifted;
@@ -385,7 +387,15 @@ const std::uint8_t* water_mask(const std::uint8_t* layers, int w, int h) {
             continue;
         }
         if (!map_ground_px(layers, k, c, lift, under_ok, frame_top, &lifted, &kind)) continue;
-        const bool wet = cell_water[c] != 0;
+        bool wet = cell_water[c] != 0;
+        // (Under a lifted pixel, the water of the cell behind it, where it
+        // shows that: its own cell is the pier's. Map 2, Thor state 0328.)
+        if (lifted && behind && g_under_xz[k] != g_xz[k]) {
+            const int dif = 2 * (static_cast<int>(k % w) - g_info.ox - g_info.kx);   // X - Z
+            const int X = (g_under_xz[k] + dif) >> 1, Z = (g_under_xz[k] - dif) >> 1;
+            const int qx = X >> 5, qz = Z >> 5;
+            wet = in_grid(qx, qz) && cell_water[gi(qx, qz)] != 0;
+        }
         // The surface; anything else the terrain pass placed is the shore
         // (a step's falling water too).
         g_water[k] = wet && kind == kol::kSceneFlat ? 1 : 2;
