@@ -40,6 +40,14 @@ The right stick's click used to open our options menu. It now switches the view,
 - **Steam Deck and computers:** click the left stick (L3), or press Esc. L3 + R still saves a state and L3 + L still loads one.
 - **The game's own OPTION command** now opens the whole menu, not only the game's options.
 
+### If the mouse does not work somewhere
+
+On a computer, some scenes may still ignore the mouse. You can carry on with the normal keyboard controls: the arrows move, X confirms (A), Z goes back (B), Return is Start and Right Shift is Select.
+
+On the battle map, the arrows pan the map while Mouse Control is on. To move the cursor with them, press Esc and turn off **Options > Enhancements > Controls > Mouse Control**. You can turn it back on at any time.
+
+If you find a scene like this, please tell us which one.
+
 ### Three translations that change the game's code
 
 Most mods only change the game's data, and those have always worked. These three also change some of the game's code, which we run compiled, so they could not play before. This release carries that code for the patch versions named below. A later version of a patch would need a later release.
